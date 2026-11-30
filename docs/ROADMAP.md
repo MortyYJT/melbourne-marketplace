@@ -18,6 +18,13 @@ M0-02 compose ─────┘                                              �
                                                                   └─> M3 trade ───┴─> M3 E2E ─> demo UI ─> MVP
 ```
 
+## D — Public deployment (priority: owner needs a public URL from 2026-12-01)
+- D-01 Landing + skeleton online: static project page (what it is, architecture diagram,
+  tech decisions, live status of each milestone, GitHub link) served by the web container;
+  gateway `/api/v1/health`. `server-lite` compose + deploy script per ADR-009. Depends: M0-01.
+- D-02 Redeploy after each milestone merges (user auth after M1, listings after M2, trade loop
+  after M3).
+
 ## M0 — Engineering skeleton
 
 ### M0-01 Toolchain + Maven multi-module skeleton
