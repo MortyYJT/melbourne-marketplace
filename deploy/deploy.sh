@@ -166,9 +166,12 @@ else
     [ ! -e "$release" ] || { record 'activation=refused; release already exists'; exit 1; }
     printf '%s\n' "$EDGE_NETWORK" > "$stage/EDGE_NETWORK"
     # Refuse an unmanaged legacy deployment before replacing any existing containers.
-    if [ -z "$previous" ] && [ -n "$(compose_release "$stage" ps -q)" ]; then
-        record 'activation=refused; migrate the existing marketplace project first'
-        exit 1
+    if [ -z "$previous" ]; then
+        existing=$(compose_release "$stage" ps -q)
+        if [ -n "$existing" ]; then
+            record 'activation=refused; migrate the existing marketplace project first'
+            exit 1
+        fi
     fi
     compose_release "$stage" build
     save_image_ids "$stage" > "$stage/IMAGE_IDS"

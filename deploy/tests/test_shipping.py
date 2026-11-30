@@ -185,7 +185,7 @@ if args[0]!='compose':sys.exit(0)
 assert args[args.index('-p')+1]=='marketplace'
 operation=args[args.index('-f')+2]
 fail=release==os.environ.get('FAIL_RELEASE')
-if operation=='build' and fail and os.environ.get('FAIL_PHASE')=='build':sys.exit(1)
+if operation in ['build','ps'] and fail and os.environ.get('FAIL_PHASE')==operation:sys.exit(1)
 if operation=='ps':
  if state.exists():print('owned-container')
 elif operation=='up':
@@ -282,6 +282,15 @@ elif operation=='exec':
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(os.readlink(self.root / 'current'), 'releases/b')
         self.assertEqual(os.readlink(self.root / 'previous'), 'releases/a')
+
+    def test_inventory_failure_aborts_before_touching_an_unknown_deployment(self):
+        self.env.update(FAIL_RELEASE='first', FAIL_PHASE='ps')
+        result = self.activate(self.stage('first'))
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse((self.root / 'active').exists())
+        self.assertFalse((self.root / 'current').exists())
+        calls=[json.loads(line)[1] for line in (self.root/'docker-log').read_text().splitlines()]
+        self.assertFalse(any('up' in call or 'build' in call for call in calls))
 
     def test_revision_registry_is_a_resolvable_link(self):
         self.assertEqual(self.activate(self.stage('a')).returncode, 0)
