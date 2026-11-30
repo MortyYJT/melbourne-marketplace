@@ -1,0 +1,15 @@
+.git
+**/target
+**/.DS_Store
+**/*.log
+**/.env
+**/.env.*
+.idea
+.vscode
+.cindy-worktrees
+infrastructure
+docs
+note
+benchmarks
+web
+deploy

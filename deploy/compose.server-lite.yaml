@@ -1,0 +1,71 @@
+name: marketplace
+
+x-jvm: &jvm
+  restart: unless-stopped
+  mem_limit: 256m
+  networks: [backend]
+
+services:
+  web:
+    image: nginx:alpine
+    restart: unless-stopped
+    mem_limit: 32m
+    volumes:
+      - ../web:/usr/share/nginx/html:ro
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on: [gateway]
+    networks:
+      backend:
+      edge:
+        aliases: [marketplace-web]
+
+  gateway:
+    <<: *jvm
+    image: marketplace/gateway:${IMAGE_TAG:-local}
+    build:
+      context: ..
+      args:
+        MODULE: marketplace-gateway
+        MAVEN_MIRROR_URL: ${MAVEN_MIRROR_URL:-}
+    environment:
+      USER_URL: http://user:8081
+      LISTING_URL: http://listing:8082
+      TRADE_URL: http://trade:8083
+    depends_on: [user, listing, trade]
+
+  user:
+    <<: *jvm
+    image: marketplace/user:${IMAGE_TAG:-local}
+    build:
+      context: ..
+      args:
+        MODULE: marketplace-user
+        MAVEN_MIRROR_URL: ${MAVEN_MIRROR_URL:-}
+
+  listing:
+    <<: *jvm
+    image: marketplace/listing:${IMAGE_TAG:-local}
+    build:
+      context: ..
+      args:
+        MODULE: marketplace-listing
+        MAVEN_MIRROR_URL: ${MAVEN_MIRROR_URL:-}
+
+  trade:
+    <<: *jvm
+    image: marketplace/trade:${IMAGE_TAG:-local}
+    build:
+      context: ..
+      args:
+        MODULE: marketplace-trade
+        MAVEN_MIRROR_URL: ${MAVEN_MIRROR_URL:-}
+
+  # PostgreSQL and Redis join this private network when M1 needs persistence.
+  # No database, Redis, Nacos, RocketMQ or search service is started by this skeleton.
+
+networks:
+  backend:
+    internal: true
+  edge:
+    external: true
+    name: ${EDGE_NETWORK:?Set EDGE_NETWORK to the existing reverse proxy network}

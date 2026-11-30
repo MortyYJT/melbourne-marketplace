@@ -50,3 +50,7 @@ Use `./mvnw -pl marketplace-user -am verify` to build one service and its reacto
 | `marketplace-search` | Derived search index | 8084 / MVC (Tomcat) |
 
 Each application exposes `/actuator/health`. Context-load tests run without external infrastructure. The parent POM manages versions, while each module declares the libraries it actually uses; see [ADR-001](docs/adr/ADR-001-version-matrix.md) for the selected versions and remaining compatibility work.
+
+## Public demo deployment
+
+The [server-lite deployment guide](deploy/README.md) describes the static landing page, nginx ingress through the existing Caddy network, four bounded-memory JVM containers, health verification and rollback. It is a single-node demonstration with simulated payments; marketplace features remain planned. Build images on the target server using `deploy/deploy.sh`; no database or messaging infrastructure is required for the current skeleton.
