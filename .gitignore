@@ -16,3 +16,4 @@ benchmarks/results/tmp/
 .cindy-worktrees/
 deploy/jars/
 deploy/tests/__pycache__/
+deploy/prepared/

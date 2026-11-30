@@ -21,7 +21,7 @@ services:
 
   gateway:
     <<: *jvm
-    image: marketplace/gateway:${IMAGE_TAG:-local}
+    image: marketplace/${RELEASE_ID:-local}/gateway:${IMAGE_TAG:-local}
     build:
       context: .
       dockerfile: Dockerfile.runtime
@@ -35,7 +35,7 @@ services:
 
   user:
     <<: *jvm
-    image: marketplace/user:${IMAGE_TAG:-local}
+    image: marketplace/${RELEASE_ID:-local}/user:${IMAGE_TAG:-local}
     build:
       context: .
       dockerfile: Dockerfile.runtime
@@ -44,7 +44,7 @@ services:
 
   listing:
     <<: *jvm
-    image: marketplace/listing:${IMAGE_TAG:-local}
+    image: marketplace/${RELEASE_ID:-local}/listing:${IMAGE_TAG:-local}
     build:
       context: .
       dockerfile: Dockerfile.runtime
@@ -53,7 +53,7 @@ services:
 
   trade:
     <<: *jvm
-    image: marketplace/trade:${IMAGE_TAG:-local}
+    image: marketplace/${RELEASE_ID:-local}/trade:${IMAGE_TAG:-local}
     build:
       context: .
       dockerfile: Dockerfile.runtime

@@ -1,4 +1,6 @@
-"""Shipping contract checks; every network command is replaced by a local stub."""
+"""Release contracts using a real Git fixture; remote commands never contact a server."""
+import hashlib
+import json
 import os
 from pathlib import Path
 import shutil
@@ -9,98 +11,254 @@ import unittest
 SOURCE = Path(__file__).resolve().parents[1]
 
 
+def executable(path, text):
+    path.write_text(text)
+    path.chmod(0o755)
+
+
 class ShippingTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
-        (self.root / 'deploy').mkdir()
-        (self.root / 'web').mkdir()
-        shutil.copy(SOURCE / 'ship.sh', self.root / 'deploy/ship.sh')
-        self.bin = self.root / 'bin'
-        self.bin.mkdir()
-        self.log = self.root / 'commands.log'
-        self.env = {
-            **os.environ, 'PATH': str(self.bin) + ':' + os.environ['PATH'],
-            'COMMAND_LOG': str(self.log), 'DEPLOY_HOST': 'test@example.invalid',
-            'DEPLOY_DIR': '/srv/demo space', 'DEPLOY_SSH_OPTS': '-i ~/.ssh/test -o IdentitiesOnly=yes',
-            'EDGE_NETWORK': 'edge-test',
-        }
-        self.executable(self.root / 'mvnw', '''#!/bin/sh
-printf 'maven:%s\\n' "$*" >> "$COMMAND_LOG"
-for service in gateway user listing trade; do
-    mkdir -p "marketplace-$service/target"
-    printf '%s' "$service" > "marketplace-$service/target/marketplace-$service-0.1.0-SNAPSHOT.jar"
+        self.repo = self.root / 'repo'
+        shutil.copytree(SOURCE, self.repo / 'deploy', ignore=shutil.ignore_patterns('jars', 'prepared', '__pycache__'))
+        (self.repo / 'web').mkdir()
+        (self.repo / 'web/index.html').write_text('tracked page')
+        (self.repo / '.gitignore').write_text('target/\n.env\ndeploy/prepared/\n')
+        executable(self.repo / 'mvnw', '''#!/bin/sh
+printf '%s\\n' "$*" >> "$COMMAND_LOG"
+[ "$*" = '-B -q -DskipTests clean package' ] || exit 9
+for s in gateway user listing trade; do
+ mkdir -p "marketplace-$s/target"
+ printf 'tracked jar' > "marketplace-$s/target/marketplace-$s-0.1.0-SNAPSHOT.jar"
 done
 ''')
+        for args in [('init', '-q'), ('config', 'user.name', 'MortyYJT'),
+                     ('config', 'user.email', 'MortyYJT@users.noreply.github.com'), ('add', '.'),
+                     ('commit', '-qm', 'fixture')]:
+            subprocess.run(['git', *args], cwd=self.repo, check=True)
+        self.sha = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=self.repo, text=True).strip()
+        self.bin = self.root / 'bin'
+        self.bin.mkdir()
+        self.log = self.root / 'commands'
+        self.env = {**os.environ, 'PATH': str(self.bin) + ':' + os.environ['PATH'],
+                    'COMMAND_LOG': str(self.log), 'DEPLOY_HOST': 'test@example.invalid',
+                    'EDGE_NETWORK': 'edge-test'}
         for name in ['rsync', 'ssh', 'sleep']:
-            self.executable(self.bin / name, f'''#!/bin/sh
-printf '{name}:' >> "$COMMAND_LOG"
-printf '<%s>' "$@" >> "$COMMAND_LOG"
-printf '\\n' >> "$COMMAND_LOG"
+            executable(self.bin / name, f'''#!/bin/sh
+printf '{name}:%s\\n' "$*" >> "$COMMAND_LOG"
+[ '{name}' != rsync ] || exit "${{RSYNC_RESULT:-0}}"
 ''')
-        self.executable(self.bin / 'git', '#!/bin/sh\nprintf "0123456789ab\\n"\n')
 
-    def executable(self, path, text):
-        path.write_text(text)
-        path.chmod(0o755)
+    def ship(self, *args):
+        return subprocess.run(['sh', 'deploy/ship.sh', *args], cwd=self.repo, env=self.env,
+                              capture_output=True, text=True)
 
-    def run_ship(self, *args):
-        return subprocess.run(['sh', 'deploy/ship.sh', *args], cwd=self.root,
-                              env=self.env, capture_output=True, text=True)
-
-    def test_prepare_only_packages_four_jars_without_network_or_sleep(self):
-        self.env.pop('DEPLOY_HOST')
-        self.env.pop('EDGE_NETWORK')
-        result = self.run_ship('--prepare-only')
+    def test_snapshot_ignores_dirty_untracked_and_ignored_files(self):
+        (self.repo / 'web/index.html').write_text('dirty page')
+        (self.repo / 'web/.env').write_text('secret')
+        (self.repo / 'deploy/.env').write_text('secret')
+        (self.repo / 'web/untracked.html').write_text('untracked')
+        executable(self.repo / 'mvnw', '#!/bin/sh\nexit 99\n')
+        result = self.ship('--prepare-only')
         self.assertEqual(result.returncode, 0, result.stderr)
-        commands = self.log.read_text().splitlines()
-        self.assertEqual(commands, ['maven:-B -q -DskipTests package'])
-        for service in ['gateway', 'user', 'listing', 'trade']:
-            self.assertEqual((self.root / f'deploy/jars/marketplace-{service}.jar').read_text(), service)
+        bundle = Path(result.stdout.split('Prepared bundle: ', 1)[1].strip())
+        self.assertEqual((bundle / 'REVISION').read_text().strip(), self.sha)
+        self.assertEqual((bundle / 'web/index.html').read_text(), 'tracked page')
+        self.assertEqual((bundle / 'deploy/jars/marketplace-user.jar').read_text(), 'tracked jar')
+        self.assertFalse(list(bundle.rglob('.env')))
+        self.assertFalse((bundle / 'web/untracked.html').exists())
+        self.assertEqual(self.log.read_text().splitlines(), ['-B -q -DskipTests clean package'])
 
-    def test_shipping_uses_one_transfer_then_thirty_seconds_then_one_ssh(self):
-        result = self.run_ship()
-        self.assertEqual(result.returncode, 0, result.stderr)
-        commands = self.log.read_text().splitlines()
-        self.assertEqual([line.split(':', 1)[0] for line in commands], ['maven', 'rsync', 'sleep', 'ssh'])
-        self.assertIn('<-az><--delete>', commands[1])
-        self.assertIn('<deploy><web>', commands[1])
-        self.assertIn('test@example.invalid:', commands[1])
-        self.assertIn('-i ~/.ssh/test -o IdentitiesOnly=yes', commands[1])
-        self.assertEqual(commands[2], 'sleep:<30>')
-        self.assertIn('0123456789ab', commands[3])
-        self.assertIn('edge-test', commands[3])
-        self.assertIn('deploy/deploy.sh', commands[3])
-        # Execute only the remote command against a local fake deploy script to check shell quoting.
-        remote = commands[3].split('><test@example.invalid><', 1)[1][:-1]
-        target = self.root / 'remote space'
-        (target / 'deploy').mkdir(parents=True)
-        self.executable(target / 'deploy/deploy.sh', '#!/bin/sh\nprintf "%s|%s" "$IMAGE_TAG" "$EDGE_NETWORK"\n')
-        remote = remote.replace('/srv/demo space', str(target))
-        check = subprocess.run(['sh', '-c', remote], capture_output=True, text=True)
-        self.assertEqual(check.returncode, 0, check.stderr)
-        self.assertEqual(check.stdout, '0123456789ab|edge-test')
+    def test_same_revision_retry_has_fresh_private_destination(self):
+        destinations = []
+        for _ in range(2):
+            result = self.ship()
+            self.assertEqual(result.returncode, 0, result.stderr)
+            lines = self.log.read_text().splitlines()
+            transfer = [line for line in lines if line.startswith('rsync:')][-1]
+            destinations.append(transfer.rsplit(' ', 1)[1])
+            self.assertIn('--rsync-path', transfer)
+            self.assertIn('mkdir -m 700', transfer)
+            self.assertTrue(destinations[-1].startswith('test@example.invalid:marketplace/.staging/'))
+            self.assertEqual([l.split(':', 1)[0] for l in lines[-3:]], ['rsync', 'sleep', 'ssh'])
+            self.assertEqual(lines[-2], 'sleep:30')
+        self.assertNotEqual(*destinations)
+        self.assertTrue(all(self.sha[:12] in d for d in destinations))
 
-    def test_default_destination_expands_home_on_the_remote_side(self):
-        self.env.pop('DEPLOY_DIR')
-        result = self.run_ship()
-        self.assertEqual(result.returncode, 0, result.stderr)
-        commands = self.log.read_text().splitlines()
-        self.assertIn('"$HOME"/', commands[1])
-        remote = commands[3].split('><test@example.invalid><', 1)[1][:-1]
-        home = self.root / 'remote home'
-        (home / 'marketplace/deploy').mkdir(parents=True)
-        self.executable(home / 'marketplace/deploy/deploy.sh', '#!/bin/sh\nprintf "remote home reached"\n')
-        check = subprocess.run(['sh', '-c', remote], env={**os.environ, 'HOME': str(home)},
-                               capture_output=True, text=True)
-        self.assertEqual(check.returncode, 0, check.stderr)
-        self.assertEqual(check.stdout, 'remote home reached')
+    def test_interrupted_transfer_never_activates(self):
+        self.env['RSYNC_RESULT'] = '23'
+        result = self.ship()
+        self.assertEqual(result.returncode, 23)
+        lines = self.log.read_text().splitlines()
+        self.assertFalse(any(l.startswith(('ssh:', 'sleep:')) for l in lines))
 
-    def test_missing_host_fails_before_packaging_or_network(self):
-        self.env.pop('DEPLOY_HOST')
-        self.assertNotEqual(self.run_ship().returncode, 0)
-        self.assertFalse(self.log.exists())
+    def local_receiver(self):
+        server = self.root / 'server'
+        server.mkdir()
+        self.env.update(HOME=str(server), REAL_RSYNC=shutil.which('rsync', path=os.environ['PATH']))
+        executable(self.bin / 'rsync', """#!/usr/bin/env python3
+import os, pathlib, subprocess, sys, time
+args=sys.argv[1:]
+if os.environ.get('INTERRUPT_RSYNC') and '--server' not in args:
+ p=subprocess.Popen([os.environ['REAL_RSYNC'],'--bwlimit=1',*args])
+ for _ in range(500):
+  if list(pathlib.Path(os.environ['HOME']).glob('marketplace/.staging/*/web/*')):break
+  time.sleep(.01)
+ else:p.terminate();p.wait();sys.exit(98)
+ p.terminate();p.wait();sys.exit(23)
+os.execv(os.environ['REAL_RSYNC'],[os.environ['REAL_RSYNC'],*args])
+""")
+        executable(self.bin / 'ssh', """#!/usr/bin/env python3
+import os, subprocess, sys
+command=' '.join(sys.argv[2:])
+if 'exec rsync' in command:
+ sys.exit(subprocess.run(['sh','-c',command]).returncode)
+with open(os.environ['COMMAND_LOG'],'a') as f:f.write('activation-stub\\n')
+""")
+        return server
+
+    @unittest.skipUnless(shutil.which('rsync'), 'rsync is required for local protocol tests')
+    def test_real_rsync_uses_private_fresh_staging_and_never_copies_env(self):
+        server = self.local_receiver()
+        (self.repo / 'deploy/.env').write_text('must not transfer')
+        destinations = []
+        for _ in range(2):
+            result = self.ship()
+            self.assertEqual(result.returncode, 0, result.stderr)
+            stages = list((server / 'marketplace/.staging').iterdir())
+            destinations.append(len(stages))
+            for stage in stages:
+                self.assertEqual(stage.stat().st_mode & 0o777, 0o700)
+                self.assertEqual((stage / 'REVISION').read_text().strip(), self.sha)
+                self.assertFalse(list(stage.rglob('.env')))
+        self.assertEqual(destinations, [1, 2])
+
+    @unittest.skipUnless(shutil.which('rsync'), 'rsync is required for local protocol tests')
+    def test_real_interrupted_rsync_leaves_live_files_untouched(self):
+        server = self.local_receiver()
+        live = server / 'marketplace/releases/live'
+        live.mkdir(parents=True)
+        (live / 'sentinel').write_text('previous release')
+        (server / 'marketplace/current').symlink_to('releases/live')
+        (self.repo / 'web/large.bin').write_bytes(os.urandom(65536))
+        subprocess.run(['git','add','web/large.bin'],cwd=self.repo,check=True)
+        subprocess.run(['git','commit','-qm','large transfer fixture'],cwd=self.repo,check=True)
+        self.env['INTERRUPT_RSYNC'] = '1'
+        result = self.ship()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual((live / 'sentinel').read_text(), 'previous release')
+        self.assertEqual(os.readlink(server / 'marketplace/current'), 'releases/live')
+        self.assertNotIn('activation-stub', self.log.read_text())
+        self.assertEqual(len(list((server / 'marketplace/.staging').iterdir())), 1)
+
+    def test_unsafe_remote_paths_rejected_before_build(self):
+        for path in ['~/marketplace', '../live', '/srv/demo space', '/srv/a;touch-x', 'a//b', '/']:
+            with self.subTest(path=path):
+                self.env['DEPLOY_DIR'] = path
+                self.assertNotEqual(self.ship().returncode, 0)
+                self.assertFalse(self.log.exists())
+
+
+class ActivationTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        self.addCleanup(self.make_writable)
+        self.bin = self.root / 'bin'
+        self.bin.mkdir()
+        self.env = {**os.environ, 'PATH': str(self.bin) + ':' + os.environ['PATH'],
+                    'TEST_ROOT': str(self.root), 'EDGE_NETWORK': 'edge-test', 'HEALTH_ATTEMPTS': '2'}
+        for name in ['free', 'sleep']:
+            executable(self.bin / name, '#!/bin/sh\nexit 0\n')
+        executable(self.bin / 'docker', '''#!/usr/bin/env python3
+import json, os, pathlib, sys
+root=pathlib.Path(os.environ['TEST_ROOT']); args=sys.argv[1:]
+release=os.environ.get('RELEASE_ID',''); state=root/'active'
+with (root/'docker-log').open('a') as f:f.write(json.dumps([release,args])+'\\n')
+if args[0]!='compose':sys.exit(0)
+assert args[args.index('-p')+1]=='marketplace'
+operation=args[args.index('-f')+2]
+fail=release==os.environ.get('FAIL_RELEASE')
+if operation=='ps':
+ if state.exists():print('owned-container')
+elif operation=='up':
+ state.write_text(release)
+ if fail and os.environ.get('FAIL_PHASE')=='up':sys.exit(1)
+ if os.environ.get('ROLLBACK_FAIL') and not fail:sys.exit(1)
+elif operation=='down':
+ if state.exists():state.unlink()
+elif operation=='exec':
+ print(json.dumps({'status':'DOWN' if fail and os.environ.get('FAIL_PHASE')=='health' else 'UP'}))
+''')
+
+    def make_writable(self):
+        for path in self.root.rglob('*'):
+            if not path.is_symlink():
+                path.chmod(0o700 if path.is_dir() else 0o600)
+
+    def stage(self, name):
+        stage = self.root / '.staging' / name
+        (stage / 'deploy').mkdir(parents=True)
+        shutil.copy(SOURCE / 'deploy.sh', stage / 'deploy/deploy.sh')
+        (stage / 'deploy/compose.server-lite.yaml').write_text('fixture')
+        (stage / 'web').mkdir()
+        (stage / 'web/index.html').write_text(name)
+        (stage / 'REVISION').write_text('a' * 40 + '\n')
+        manifest = []
+        for path in sorted(stage.rglob('*')):
+            if path.is_file():
+                manifest.append(hashlib.sha256(path.read_bytes()).hexdigest() + '  ' + str(path.relative_to(stage)))
+        (stage / 'SHA256SUMS').write_text('\n'.join(manifest) + '\n')
+        return stage
+
+    def activate(self, stage):
+        return subprocess.run(['sh', str(stage / 'deploy/deploy.sh')], env={**self.env, 'IMAGE_TAG': 'a'*12},
+                              capture_output=True, text=True)
+
+    def test_success_promotes_immutable_release_after_health(self):
+        for name in ['first', 'second']:
+            result = self.activate(self.stage(name))
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(os.readlink(self.root / 'current'), 'releases/second')
+        self.assertEqual(os.readlink(self.root / 'previous'), 'releases/first')
+        self.assertEqual((self.root / 'releases/first/web/index.html').read_text(), 'first')
+        self.assertEqual((self.root / 'releases/first/web/index.html').stat().st_mode & 0o222, 0)
+
+    def test_failed_activation_restores_previous_deployment(self):
+        self.assertEqual(self.activate(self.stage('first')).returncode, 0)
+        for phase in ['up', 'health']:
+            name = 'failed-' + phase
+            self.env.update(FAIL_RELEASE=name, FAIL_PHASE=phase)
+            result = self.activate(self.stage(name))
+            self.assertNotEqual(result.returncode, 0)
+            self.assertEqual(os.readlink(self.root / 'current'), 'releases/first')
+            self.assertEqual((self.root / 'active').read_text(), 'first')
+            self.assertIn('rollback=restored', (self.root / 'attempts' / (name + '.log')).read_text())
+
+    def test_first_failure_cleans_candidate_and_leaves_no_current(self):
+        self.env.update(FAIL_RELEASE='first', FAIL_PHASE='health')
+        self.assertNotEqual(self.activate(self.stage('first')).returncode, 0)
+        self.assertFalse((self.root / 'current').exists())
+        self.assertFalse((self.root / 'active').exists())
+        self.assertIn('rollback=first-deploy-cleaned', (self.root / 'attempts/first.log').read_text())
+
+    def test_rollback_failure_is_recorded(self):
+        self.assertEqual(self.activate(self.stage('first')).returncode, 0)
+        self.env.update(FAIL_RELEASE='bad', FAIL_PHASE='up', ROLLBACK_FAIL='1')
+        self.assertNotEqual(self.activate(self.stage('bad')).returncode, 0)
+        self.assertIn('rollback=failed', (self.root / 'attempts/bad.log').read_text())
+
+    def test_incomplete_transfer_does_not_touch_live_release(self):
+        self.assertEqual(self.activate(self.stage('first')).returncode, 0)
+        stage = self.stage('broken')
+        (stage / 'web/index.html').write_text('truncated upload')
+        self.assertNotEqual(self.activate(stage).returncode, 0)
+        self.assertEqual((self.root / 'active').read_text(), 'first')
+        self.assertEqual(os.readlink(self.root / 'current'), 'releases/first')
+        self.assertFalse((self.root / 'releases/broken').exists())
 
 
 if __name__ == '__main__':

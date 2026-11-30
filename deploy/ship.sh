@@ -6,38 +6,63 @@ case "${1:-}" in
     '')
         : "${DEPLOY_HOST:?Set DEPLOY_HOST to the SSH destination}"
         : "${EDGE_NETWORK:?Set EDGE_NETWORK to the existing Caddy Docker network}"
+        case "$DEPLOY_HOST" in -*|*[!A-Za-z0-9_.@-]*) echo 'Use an SSH alias, DNS name or IPv4 destination.' >&2; exit 2 ;; esac
+        case "$EDGE_NETWORK" in ''|*[!A-Za-z0-9_.-]*) echo 'Invalid edge network name.' >&2; exit 2 ;; esac
         ;;
     --prepare-only) ;;
-    *) printf 'Usage: deploy/ship.sh [--prepare-only]\n' >&2; exit 2 ;;
+    *) echo 'Usage: deploy/ship.sh [--prepare-only]' >&2; exit 2 ;;
 esac
 
-./mvnw -B -q -DskipTests package
-mkdir -p deploy/jars
+deploy_dir=${DEPLOY_DIR:-marketplace}
+case "$deploy_dir" in ''|/|*/|*//*|*[!A-Za-z0-9_./-]*) echo 'Unsupported deployment path.' >&2; exit 2 ;; esac
+# Restrict components instead of relying on remote-shell expansion or rsync quoting.
+components=${deploy_dir#/}
+old_ifs=$IFS
+IFS=/
+for component in $components; do
+    case "$component" in ''|[!A-Za-z0-9_]*|.|..) echo 'Unsupported deployment path component.' >&2; exit 2 ;; esac
+done
+IFS=$old_ifs
+
+revision=$(git rev-parse HEAD)
+image_tag=$(printf '%s' "$revision" | cut -c1-12)
+work=$(mktemp -d "${TMPDIR:-/tmp}/marketplace-ship.XXXXXXXX")
+trap 'rm -r "$work"' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+attempt=$(printf '%s-%s' "$image_tag" "${work##*/}" | tr '[:upper:]' '[:lower:]')
+mkdir "$work/source"
+mkdir -m 700 "$work/payload"
+git archive --format=tar "$revision" -o "$work/source.tar"
+tar -xf "$work/source.tar" -C "$work/source"
+(cd "$work/source" && ./mvnw -B -q -DskipTests clean package)
+payload="$work/payload"
+mkdir -p "$payload/deploy/jars"
+# Only runtime files enter the bundle; tests, local configuration and build scratch stay local.
+for file in Dockerfile.runtime .dockerignore compose.server-lite.yaml nginx.conf deploy.sh; do
+    cp "$work/source/deploy/$file" "$payload/deploy/$file"
+done
+cp -R "$work/source/web" "$payload/web"
 for service in gateway user listing trade; do
     module="marketplace-$service"
-    cp "$module/target/$module-0.1.0-SNAPSHOT.jar" "deploy/jars/$module.jar"
+    cp "$work/source/$module/target/$module-0.1.0-SNAPSHOT.jar" "$payload/deploy/jars/$module.jar"
 done
-printf 'Prepared four executable JARs in deploy/jars/.\n'
-[ "${1:-}" != --prepare-only ] || exit 0
+printf '%s\n' "$revision" > "$payload/REVISION"
+(cd "$payload" && find REVISION deploy web -type f -exec shasum -a 256 {} + > SHA256SUMS)
 
-shell_quote() {
-    printf "'"
-    printf '%s' "$1" | sed "s/'/'\\\\''/g"
-    printf "'"
-}
+if [ "${1:-}" = --prepare-only ]; then
+    mkdir -p deploy/prepared
+    mv "$payload" "deploy/prepared/$attempt"
+    printf 'Prepared bundle: %s/deploy/prepared/%s\n' "$PWD" "$attempt"
+    exit 0
+fi
 
-image_tag=$(git rev-parse --short=12 HEAD)
-deploy_dir=${DEPLOY_DIR:-'~/marketplace'}
-case "$deploy_dir" in
-    '~/'*) remote_dir="\"\$HOME\"/$(shell_quote "${deploy_dir#\~/}")" ;;
-    *) remote_dir=$(shell_quote "$deploy_dir") ;;
-esac
-
-# No source trailing slashes: keep deploy/ and web/ as sibling directories on the server.
-rsync -az --delete --exclude '.hallmark/' --exclude '__pycache__/' \
-    -e "ssh ${DEPLOY_SSH_OPTS:-}" deploy web "$DEPLOY_HOST:$remote_dir/"
-# The server rejects SSH connections opened less than 30 seconds apart.
+stage="$deploy_dir/.staging/$attempt"
+# mkdir without -p for the attempt refuses collisions, including retries of the same revision.
+receiver="set -eu; umask 077; cd \"\$HOME\"; mkdir -p '$deploy_dir/.staging'; mkdir -m 700 '$stage'; exec rsync"
+rsync -az --delete --rsync-path "$receiver" -e "ssh ${DEPLOY_SSH_OPTS:-}" \
+    "$payload/" "$DEPLOY_HOST:$stage/"
 sleep 30
-remote_command="cd $remote_dir && export IMAGE_TAG=$(shell_quote "$image_tag") EDGE_NETWORK=$(shell_quote "$EDGE_NETWORK") && exec sh deploy/deploy.sh"
-# SSH options are intentionally split into arguments, never evaluated as shell code.
-ssh ${DEPLOY_SSH_OPTS:-} "$DEPLOY_HOST" "$remote_command"
+# Validated paths/names contain no shell metacharacters; SSH options are split, never eval'd.
+ssh ${DEPLOY_SSH_OPTS:-} "$DEPLOY_HOST" \
+    "cd \"\$HOME\" && export IMAGE_TAG='$image_tag' EDGE_NETWORK='$EDGE_NETWORK' && exec sh '$stage/deploy/deploy.sh'"
