@@ -185,6 +185,7 @@ if args[0]!='compose':sys.exit(0)
 assert args[args.index('-p')+1]=='marketplace'
 operation=args[args.index('-f')+2]
 fail=release==os.environ.get('FAIL_RELEASE')
+if operation=='build' and fail and os.environ.get('FAIL_PHASE')=='build':sys.exit(1)
 if operation=='ps':
  if state.exists():print('owned-container')
 elif operation=='up':
@@ -281,6 +282,22 @@ elif operation=='exec':
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(os.readlink(self.root / 'current'), 'releases/b')
         self.assertEqual(os.readlink(self.root / 'previous'), 'releases/a')
+
+    def test_revision_registry_is_a_resolvable_link(self):
+        self.assertEqual(self.activate(self.stage('a')).returncode, 0)
+        self.assertEqual((self.root / 'revisions' / ('a'*40)).resolve(), (self.root / 'releases/a').resolve())
+
+    def test_failed_build_also_rejects_a_conflicting_payload_retry(self):
+        self.assertEqual(self.activate(self.stage('a')).returncode, 0)
+        self.env.update(FAIL_RELEASE='b', FAIL_PHASE='build')
+        self.assertNotEqual(self.activate(self.stage('b', 'b'*40)).returncode, 0)
+        conflict = self.stage('b-conflict', 'b'*40)
+        (conflict / 'web/index.html').write_text('different payload')
+        self.manifest(conflict)
+        result = self.activate(conflict)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('revision-conflict', result.stdout)
+        self.assertEqual(os.readlink(self.root / 'current'), 'releases/a')
 
     def test_rollback_failure_is_recorded(self):
         self.assertEqual(self.activate(self.stage('first')).returncode, 0)

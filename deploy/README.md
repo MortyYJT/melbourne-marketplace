@@ -76,7 +76,8 @@ marketplace/
   releases/<attempt>/       # complete, checksum-verified, read-only bundles
   current -> releases/...   # last successfully activated release
   previous -> releases/...  # release preceding current
-  revisions/<full-sha> -> releases/... # canonical immutable payload per revision
+  revisions/<full-sha> -> ../releases/... # canonical immutable payload
+  revisions/<full-sha>.payload # immutable checksum/network identity, even if build fails
   attempts/<attempt>.log    # activation and rollback results
   .deploy-lock/             # exclusive activation lock, removed on normal exit
 ```
@@ -90,7 +91,9 @@ uses images named `marketplace/<release-id>/<service>:<git-short-sha>`, so anoth
 revision cannot retag the images needed for rollback. `IMAGE_IDS` and
 `EDGE_NETWORK` are recorded runtime metadata alongside the checksummed payload.
 
-A full-SHA registry binds a revision to one immutable payload. A retry with the
+A full-SHA registry binds a revision to one immutable payload. The checksum and
+network identity is recorded before building, so even a failed build cannot be
+retried with different bytes under the same revision. A retry with the
 same checksums and network reuses that release and its recorded images; it never
 rebuilds or overwrites them. A different payload or network for the same revision
 is rejected as a conflict before changing live state. If the canonical release
@@ -217,3 +220,19 @@ same-SHA retry and a failed candidate restoring a real previous stack.
 For source-in-Docker builds instead of shipping, the unchanged root Dockerfile
 remains available: `docker build --build-arg MODULE=marketplace-gateway -t
 marketplace/gateway:source .` (optional `MAVEN_MIRROR_URL` build argument).
+
+The opt-in integration driver `python3 deploy/tests/local_acceptance.py` exercises
+real Docker/Compose and rsync in disposable local source/target roots. It refuses
+to run if the marketplace project is already in use. It creates A/B fixture
+commits, injects dirty/ignored files, interrupts a transfer after a completed
+REVISION file, tests successful/lost-ack retries and payload conflicts, follows
+the documented rollback, and forces real build/health failures and a partial
+service replacement. It verifies all four image IDs, mounted paths, served bytes,
+nginx configuration and outside sentinel files. Separate nginx stand-ins verify
+that a shared proxy and sibling container retain their IDs, restart counts and
+served bytes; they are not the production Caddy or application.
+
+No real SSH client runs in that driver: a local shell transport replaces it.
+The 30-second sleep invocation is recorded but its delay is bypassed; health
+polling still uses real time. The driver retains snapshots/logs in its printed
+temporary evidence directory and removes its own containers and networks.

@@ -20,6 +20,11 @@ mkdir "$root/.deploy-lock" || { record 'activation=busy'; exit 1; }
 previous=$(readlink "$root/current" || true)
 old_previous=$(readlink "$root/previous" || true)
 registered=$(readlink "$root/revisions/$revision" || true)
+case "$registered" in
+    ../releases/*) registered=${registered#../} ;;
+    '') ;;
+    *) echo 'Invalid revision reference.' >&2; rmdir "$root/.deploy-lock"; exit 2 ;;
+esac
 for pointer in "$previous" "$old_previous" "$registered"; do
     case "$pointer" in
         '') ;;
@@ -135,6 +140,15 @@ trap 'exit 143' TERM
 printf 'Memory before deployment:\n'
 free -h
 record "attempt=$id revision=$revision"
+# Bind even a build-failing upload, so a later retry cannot change that revision's payload.
+fingerprint="$(sha256sum "$stage/SHA256SUMS" | cut -d ' ' -f1):$EDGE_NETWORK"
+identity="$root/revisions/$revision.payload"
+if [ -e "$identity" ]; then
+    [ "$(cat "$identity")" = "$fingerprint" ] || { record 'revision-conflict=payload-or-network'; exit 1; }
+else
+    printf '%s\n' "$fingerprint" > "$identity"
+    chmod a-w "$identity"
+fi
 if [ -n "$registered" ]; then
     release="$root/$registered"
     if ! cmp -s "$stage/SHA256SUMS" "$release/SHA256SUMS" || [ "$EDGE_NETWORK" != "$(cat "$release/EDGE_NETWORK")" ]; then
@@ -160,7 +174,7 @@ else
     save_image_ids "$stage" > "$stage/IMAGE_IDS"
     mv "$stage" "$release"
     chmod -R a-w "$release"
-    replace_pointer "revisions/$revision" "releases/$id"
+    replace_pointer "revisions/$revision" "../releases/$id"
 fi
 live_touched=true
 compose_release "$release" up -d --force-recreate --no-build --pull never
