@@ -1,0 +1,7 @@
+ Image jaegertracing/all-in-one:1.68.0 Pulling 
+ Image prom/prometheus:v3.2.1 Pulling 
+ Image grafana/grafana:11.6.0 Pulling 
+ Image grafana/grafana:11.6.0 Error failed to resolve reference "docker.io/grafana/grafana:11.6.0": failed to do request: Head "https://registry-1.docker.io/v2/grafana/grafana/manifests/11.6.0": EOF
+ Image prom/prometheus:v3.2.1 Interrupted 
+ Image jaegertracing/all-in-one:1.68.0 Interrupted 
+Error response from daemon: failed to resolve reference "docker.io/grafana/grafana:11.6.0": failed to do request: Head "https://registry-1.docker.io/v2/grafana/grafana/manifests/11.6.0": EOF

@@ -1,0 +1,3 @@
+ Image docker.elastic.co/elasticsearch/elasticsearch:8.17.4 Pulling 
+ Image docker.elastic.co/elasticsearch/elasticsearch:8.17.4 Error failed to copy: httpReadSeeker: failed open: failed to authorize: failed to fetch anonymous token: Get "https://docker-auth.elastic.co/auth?scope=repository%3Aelasticsearch%2Felasticsearch%3Apull&service=token-service": EOF
+Error response from daemon: failed to copy: httpReadSeeker: failed open: failed to authorize: failed to fetch anonymous token: Get "https://docker-auth.elastic.co/auth?scope=repository%3Aelasticsearch%2Felasticsearch%3Apull&service=token-service": EOF

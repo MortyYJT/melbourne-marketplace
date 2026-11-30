@@ -1,0 +1,11 @@
+ Image postgres:17 Pulling 
+ Image apache/rocketmq:5.3.2 Pulling 
+ Image redis:7.4 Pulling 
+ Image nacos/nacos-server:v2.5.1 Pulling 
+ Image apache/rocketmq:5.3.2 Pulling 
+ Image apache/rocketmq:5.3.2 Error failed to resolve reference "docker.io/apache/rocketmq:5.3.2": failed to do request: Head "https://registry-1.docker.io/v2/apache/rocketmq/manifests/5.3.2": EOF
+ Image apache/rocketmq:5.3.2 Interrupted 
+ Image redis:7.4 Interrupted 
+ Image postgres:17 Interrupted 
+ Image nacos/nacos-server:v2.5.1 Interrupted 
+Error response from daemon: failed to resolve reference "docker.io/apache/rocketmq:5.3.2": failed to do request: Head "https://registry-1.docker.io/v2/apache/rocketmq/manifests/5.3.2": EOF
