@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Melbourne Marketplace: a Java backend project exploring reliable local second-hand trading. Architecture, engineering plans and live demo health.">
+  <meta name="color-scheme" content="light dark">
+  <title>Melbourne Marketplace: engineering a local marketplace</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="status.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="container masthead">
+    <a class="wordmark" href="#main">Melbourne Marketplace</a>
+    <nav aria-label="Main navigation">
+      <a href="#architecture">Architecture</a>
+      <a href="#engineering">Engineering</a>
+      <a href="https://github.com/MortyYJT/melbourne-marketplace">GitHub</a>
+    </nav>
+  </header>
+  <main id="main">
+    <section class="hero container" aria-labelledby="title">
+      <h1 id="title">One item.<br>One trade.</h1>
+      <p class="lead">A local C2C second-hand marketplace for Melbourne, currently under construction.</p>
+      <a class="button" href="#architecture">Explore the architecture</a>
+    </section>
+
+    <section class="status-band" aria-labelledby="status-title">
+      <div class="container">
+        <div class="section-heading">
+          <h2 id="status-title">Live demo health</h2>
+          <button id="refresh" type="button" hidden>Refresh status</button>
+        </div>
+        <p id="health-summary" role="status">Status not checked yet.</p>
+        <dl class="service-readings" aria-label="Backend service health">
+          <div><dt>Gateway</dt><dd data-service="gateway">Unknown</dd></div>
+          <div><dt>User</dt><dd data-service="user">Unknown</dd></div>
+          <div><dt>Listing</dt><dd data-service="listing">Unknown</dd></div>
+          <div><dt>Trade</dt><dd data-service="trade">Unknown</dd></div>
+          <div><dt>Search</dt><dd class="not-deployed">Not deployed</dd></div>
+        </dl>
+        <p class="caption">Health checks show service reachability, not completed marketplace features.</p>
+        <noscript><p>Enable JavaScript to check live status, or open <a href="/api/v1/health">the health JSON</a>.</p></noscript>
+      </div>
+    </section>
+
+    <section id="architecture" class="container architecture" aria-labelledby="architecture-title">
+      <h2 id="architecture-title">Five services.<br>Clear ownership.</h2>
+      <p class="lead">Target architecture. Business flows and data stores are planned.</p>
+      <div class="architecture-flow" aria-label="Browser sends HTTP requests through Gateway to four services">
+        <div class="flow-entry">Browser <span aria-hidden="true">↓</span> Gateway</div>
+        <p class="flow-label">HTTP routing to service owners (planned)</p>
+        <dl class="ownership">
+          <div><dt>User</dt><dd>Accounts, profiles, credentials and tokens.</dd></div>
+          <div><dt>Listing</dt><dd>Item details, images, favorites and a public status projection.</dd></div>
+          <div><dt>Trade</dt><dd>Tradability, offers, trades, simulated payments and messages.</dd></div>
+          <div><dt>Search</dt><dd>A derived, rebuildable index. No authoritative data.</dd></div>
+        </dl>
+      </div>
+      <p class="caption">Gateway owns routing and cross-cutting access controls, not business data. Each service owns its data; no cross-service database reads.</p>
+    </section>
+
+    <section id="engineering" class="engineering-band" aria-labelledby="engineering-title">
+      <div class="container">
+        <div class="section-heading"><h2 id="engineering-title">The engineering roadmap</h2><span class="badge">M0 skeleton: in progress</span></div>
+        <ol class="topics">
+          <li><span class="topic-id">T1</span><h3>Concurrent trades &amp; state machines</h3><span class="badge">Planned</span></li>
+          <li><span class="topic-id">T2</span><h3>Reliable events &amp; distributed transactions</h3><span class="badge">Planned</span></li>
+          <li><span class="topic-id">T3</span><h3>Multi-level caching &amp; hot data consistency</h3><span class="badge">Planned</span></li>
+          <li><span class="topic-id">T4</span><h3>Search &amp; change data capture</h3><span class="badge">Planned</span></li>
+          <li><span class="topic-id">T5</span><h3>Traffic governance &amp; performance diagnosis</h3><span class="badge">Planned</span></li>
+        </ol>
+        <p class="caption">The Maven service skeleton is merged. Marketplace functionality and engineering experiments are planned; no benchmark results are claimed.</p>
+      </div>
+    </section>
+
+    <section class="container decisions" aria-labelledby="decisions-title">
+      <h2 id="decisions-title">Decisions before implementation</h2>
+      <p class="lead">Accepted designs. Implementation planned.</p>
+      <ul>
+        <li><h3>One authority for tradability</h3><p>Trade decides tradability; Listing keeps a versioned projection.</p></li>
+        <li><h3>A small, explicit state machine</h3><p>Reserved, simulated payment, completed or cancelled; two-party handover.</p></li>
+        <li><h3>Retries with identity</h3><p>Scoped idempotency keys replay responses and reject changed input.</p></li>
+        <li><h3>Events with a recovery path</h3><p>Transactional outbox and consumer inbox: at-least-once delivery, deduplicated.</p></li>
+      </ul>
+    </section>
+  </main>
+  <footer class="container footer">
+    <p>Built to learn.<br>Designed to explain.</p>
+    <a href="https://github.com/MortyYJT/melbourne-marketplace">Project on GitHub</a>
+    <small>Single-node demo deployment; not high-availability; payments are simulated.</small>
+  </footer>
+</body>
+</html>

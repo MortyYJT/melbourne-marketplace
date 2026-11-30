@@ -1,0 +1,16 @@
+{
+  "scanned": "2026-12-01",
+  "findings": {
+    "framework": "No web implementation on main; plain HTML/CSS requested",
+    "content": "docs/ARCHITECTURE.md:18 five services; docs/adr/ADR-009-deployment.md:12 server-lite",
+    "material": "Real service health, planned ownership and accepted ADR decisions; no photos, metrics or testimonials"
+  },
+  "preserve": [
+    "Service boundaries and honest planned status"
+  ],
+  "introduce": [
+    "Console light/dark tokens",
+    "Words-first banner",
+    "Live service readings"
+  ]
+}

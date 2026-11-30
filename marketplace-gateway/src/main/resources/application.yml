@@ -3,3 +3,8 @@ spring:
     name: marketplace-gateway
 server:
   port: 8080
+marketplace:
+  health:
+    user-url: ${USER_URL:http://localhost:8081}
+    listing-url: ${LISTING_URL:http://localhost:8082}
+    trade-url: ${TRADE_URL:http://localhost:8083}

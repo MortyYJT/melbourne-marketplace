@@ -1,0 +1,23 @@
+[
+  {
+    "shape": "Index-First",
+    "theme": "console",
+    "draw": "255a14",
+    "hero": "Banner",
+    "nav": "slab",
+    "footer": "statement",
+    "imagery": "none",
+    "signature": "one item one trade with honest live service readings",
+    "sections": [
+      "hero",
+      "health",
+      "architecture",
+      "engineering",
+      "decisions",
+      "footer"
+    ],
+    "waived": [],
+    "prompt": "Public resume landing page with planned engineering and actual backend health",
+    "changes": "Used engineering index rather than project gallery/contact because the material is one backend project, not a personal portfolio."
+  }
+]
