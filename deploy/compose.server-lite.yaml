@@ -23,10 +23,10 @@ services:
     <<: *jvm
     image: marketplace/gateway:${IMAGE_TAG:-local}
     build:
-      context: ..
+      context: .
+      dockerfile: Dockerfile.runtime
       args:
         MODULE: marketplace-gateway
-        MAVEN_MIRROR_URL: ${MAVEN_MIRROR_URL:-}
     environment:
       USER_URL: http://user:8081
       LISTING_URL: http://listing:8082
@@ -37,28 +37,28 @@ services:
     <<: *jvm
     image: marketplace/user:${IMAGE_TAG:-local}
     build:
-      context: ..
+      context: .
+      dockerfile: Dockerfile.runtime
       args:
         MODULE: marketplace-user
-        MAVEN_MIRROR_URL: ${MAVEN_MIRROR_URL:-}
 
   listing:
     <<: *jvm
     image: marketplace/listing:${IMAGE_TAG:-local}
     build:
-      context: ..
+      context: .
+      dockerfile: Dockerfile.runtime
       args:
         MODULE: marketplace-listing
-        MAVEN_MIRROR_URL: ${MAVEN_MIRROR_URL:-}
 
   trade:
     <<: *jvm
     image: marketplace/trade:${IMAGE_TAG:-local}
     build:
-      context: ..
+      context: .
+      dockerfile: Dockerfile.runtime
       args:
         MODULE: marketplace-trade
-        MAVEN_MIRROR_URL: ${MAVEN_MIRROR_URL:-}
 
   # PostgreSQL and Redis join this private network when M1 needs persistence.
   # No database, Redis, Nacos, RocketMQ or search service is started by this skeleton.

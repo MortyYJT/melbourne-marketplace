@@ -2,14 +2,13 @@
 set -eu
 cd "$(dirname "$0")/.."
 : "${EDGE_NETWORK:?Set EDGE_NETWORK to the existing Caddy Docker network}"
-export EDGE_NETWORK
+: "${IMAGE_TAG:?Set IMAGE_TAG to the shipped git revision}"
+export EDGE_NETWORK IMAGE_TAG
 export COMPOSE_PARALLEL_LIMIT=1
 printf 'Memory before deployment:\n'
 free -h
 trap 'printf "Memory after deployment:\n"; free -h' EXIT
 
-git pull --ff-only
-export IMAGE_TAG="$(git rev-parse --short=12 HEAD)"
 printf 'Building revision %s; previous image tags are retained for rollback.\n' "$IMAGE_TAG"
 docker compose -f deploy/compose.server-lite.yaml build
 docker compose -f deploy/compose.server-lite.yaml up -d --force-recreate
