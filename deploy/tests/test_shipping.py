@@ -178,6 +178,9 @@ import json, os, pathlib, sys
 root=pathlib.Path(os.environ['TEST_ROOT']); args=sys.argv[1:]
 release=os.environ.get('RELEASE_ID',''); state=root/'active'
 with (root/'docker-log').open('a') as f:f.write(json.dumps([release,args])+'\\n')
+if args[:2]==['image','inspect']:
+ import hashlib
+ print('sha256:'+hashlib.sha256(args[2].encode()).hexdigest());sys.exit(0)
 if args[0]!='compose':sys.exit(0)
 assert args[args.index('-p')+1]=='marketplace'
 operation=args[args.index('-f')+2]
@@ -199,32 +202,35 @@ elif operation=='exec':
             if not path.is_symlink():
                 path.chmod(0o700 if path.is_dir() else 0o600)
 
-    def stage(self, name):
+    def stage(self, name, revision=None):
         stage = self.root / '.staging' / name
         (stage / 'deploy').mkdir(parents=True)
         shutil.copy(SOURCE / 'deploy.sh', stage / 'deploy/deploy.sh')
         (stage / 'deploy/compose.server-lite.yaml').write_text('fixture')
         (stage / 'web').mkdir()
-        (stage / 'web/index.html').write_text(name)
-        (stage / 'REVISION').write_text('a' * 40 + '\n')
-        manifest = []
-        for path in sorted(stage.rglob('*')):
-            if path.is_file():
-                manifest.append(hashlib.sha256(path.read_bytes()).hexdigest() + '  ' + str(path.relative_to(stage)))
-        (stage / 'SHA256SUMS').write_text('\n'.join(manifest) + '\n')
+        (stage / 'web/index.html').write_text('fixture web')
+        (stage / 'REVISION').write_text((revision or 'a' * 40) + '\n')
+        self.manifest(stage)
         return stage
 
+    def manifest(self, stage):
+        rows = []
+        for path in sorted(stage.rglob('*')):
+            if path.is_file() and path.name != 'SHA256SUMS':
+                rows.append(hashlib.sha256(path.read_bytes()).hexdigest() + '  ' + str(path.relative_to(stage)))
+        (stage / 'SHA256SUMS').write_text('\n'.join(sorted(rows)) + '\n')
+
     def activate(self, stage):
-        return subprocess.run(['sh', str(stage / 'deploy/deploy.sh')], env={**self.env, 'IMAGE_TAG': 'a'*12},
+        return subprocess.run(['sh', str(stage / 'deploy/deploy.sh')], env={**self.env, 'IMAGE_TAG': (stage / 'REVISION').read_text().strip()[:12]},
                               capture_output=True, text=True)
 
     def test_success_promotes_immutable_release_after_health(self):
         for name in ['first', 'second']:
-            result = self.activate(self.stage(name))
+            result = self.activate(self.stage(name, ('a' if name == 'first' else 'b') * 40))
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(os.readlink(self.root / 'current'), 'releases/second')
         self.assertEqual(os.readlink(self.root / 'previous'), 'releases/first')
-        self.assertEqual((self.root / 'releases/first/web/index.html').read_text(), 'first')
+        self.assertEqual((self.root / 'releases/first/web/index.html').read_text(), 'fixture web')
         self.assertEqual((self.root / 'releases/first/web/index.html').stat().st_mode & 0o222, 0)
 
     def test_failed_activation_restores_previous_deployment(self):
@@ -232,7 +238,7 @@ elif operation=='exec':
         for phase in ['up', 'health']:
             name = 'failed-' + phase
             self.env.update(FAIL_RELEASE=name, FAIL_PHASE=phase)
-            result = self.activate(self.stage(name))
+            result = self.activate(self.stage(name, ('b' if phase == 'up' else 'c') * 40))
             self.assertNotEqual(result.returncode, 0)
             self.assertEqual(os.readlink(self.root / 'current'), 'releases/first')
             self.assertEqual((self.root / 'active').read_text(), 'first')
@@ -245,10 +251,41 @@ elif operation=='exec':
         self.assertFalse((self.root / 'active').exists())
         self.assertIn('rollback=first-deploy-cleaned', (self.root / 'attempts/first.log').read_text())
 
+    def test_successful_and_lost_ack_retries_preserve_original_rollback_release(self):
+        self.assertEqual(self.activate(self.stage('a')).returncode, 0)
+        self.assertEqual(self.activate(self.stage('b', 'b' * 40)).returncode, 0)
+        for attempt in ['b-retry', 'b-lost-ack-retry']:
+            result = self.activate(self.stage(attempt, 'b' * 40))
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertEqual(os.readlink(self.root / 'current'), 'releases/b')
+            self.assertEqual(os.readlink(self.root / 'previous'), 'releases/a')
+            self.assertEqual((self.root / 'active').read_text(), 'b')
+
+    def test_same_revision_different_payload_is_rejected_without_live_changes(self):
+        self.assertEqual(self.activate(self.stage('a')).returncode, 0)
+        conflict = self.stage('conflict')
+        (conflict / 'web/index.html').write_text('different payload')
+        self.manifest(conflict)
+        result = self.activate(conflict)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(os.readlink(self.root / 'current'), 'releases/a')
+        self.assertEqual((self.root / 'active').read_text(), 'a')
+        self.assertIn('revision-conflict', result.stdout)
+
+    def test_retry_of_partial_activation_reuses_the_original_complete_candidate(self):
+        self.assertEqual(self.activate(self.stage('a')).returncode, 0)
+        self.env.update(FAIL_RELEASE='b', FAIL_PHASE='up')
+        self.assertNotEqual(self.activate(self.stage('b', 'b' * 40)).returncode, 0)
+        self.env.pop('FAIL_RELEASE')
+        result = self.activate(self.stage('b-retry', 'b' * 40))
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(os.readlink(self.root / 'current'), 'releases/b')
+        self.assertEqual(os.readlink(self.root / 'previous'), 'releases/a')
+
     def test_rollback_failure_is_recorded(self):
         self.assertEqual(self.activate(self.stage('first')).returncode, 0)
         self.env.update(FAIL_RELEASE='bad', FAIL_PHASE='up', ROLLBACK_FAIL='1')
-        self.assertNotEqual(self.activate(self.stage('bad')).returncode, 0)
+        self.assertNotEqual(self.activate(self.stage('bad', 'b' * 40)).returncode, 0)
         self.assertIn('rollback=failed', (self.root / 'attempts/bad.log').read_text())
 
     def test_incomplete_transfer_does_not_touch_live_release(self):

@@ -9,7 +9,8 @@ uses `deploy/Dockerfile.runtime` with prebuilt Java 21 JARs.
 
 Run shipping from a local checkout with JDK 21. `ship.sh` archives **HEAD**, builds
 inside that isolated tracked snapshot with `./mvnw -B -q -DskipTests clean package`,
-and assembles a checksummed bundle. Dirty tracked edits, untracked files, ignored
+and assembles a checksummed bundle. Maven uses the Git commit time as
+`project.build.outputTimestamp`, so retries produce reproducible JAR archives. Dirty tracked edits, untracked files, ignored
 `.env` files, existing target directories and local prepared JARs do not enter it.
 Commit changes before shipping them. Tests belong to the merge gate, not shipping.
 
@@ -75,25 +76,36 @@ marketplace/
   releases/<attempt>/       # complete, checksum-verified, read-only bundles
   current -> releases/...   # last successfully activated release
   previous -> releases/...  # release preceding current
+  revisions/<full-sha> -> releases/... # canonical immutable payload per revision
   attempts/<attempt>.log    # activation and rollback results
   .deploy-lock/             # exclusive activation lock, removed on normal exit
 ```
 
 Activation verifies the SHA and checksums before touching the live stack. An
-exclusive directory lock prevents concurrent activations. It promotes the bundle
-with a same-root rename, records the edge network and removes write permissions.
-Existing releases are never overwritten. Each attempt uses images named
-`marketplace/<attempt>/<service>:<git-short-sha>`. The Git tag remains the source
-identity, while a separate attempt namespace prevents a same-SHA retry from
-replacing the previous release's images.
+exclusive directory lock prevents concurrent activations. For a new revision it
+builds only runtime images in private staging, records all four Docker image IDs,
+then promotes the complete bundle with a same-root rename and removes write
+permissions. Existing releases are never overwritten. Each canonical release
+uses images named `marketplace/<release-id>/<service>:<git-short-sha>`, so another
+revision cannot retag the images needed for rollback. `IMAGE_IDS` and
+`EDGE_NETWORK` are recorded runtime metadata alongside the checksummed payload.
 
-The script builds only runtime images, then recreates the fixed **marketplace**
-Compose project with that release's own web/config bind mounts. It waits for all
-backend health statuses to be UP through nginx. Only after the health gate does
-it atomically replace `current` and preserve the old release as `previous`.
-Previous files and images are retained automatically; no manual backup is needed.
-Memory before/after and container stats are printed. `HEALTH_ATTEMPTS` defaults
-to 60 with two-second pauses and can be reduced for local failure exercises.
+A full-SHA registry binds a revision to one immutable payload. A retry with the
+same checksums and network reuses that release and its recorded images; it never
+rebuilds or overwrites them. A different payload or network for the same revision
+is rejected as a conflict before changing live state. If the canonical release
+is already current and healthy, activation returns success without changing
+`current`, `previous`, live mounts or images. This also handles a lost success
+acknowledgement: retrying B does not replace rollback A with a duplicate B.
+A retry after a failed activation can activate the original complete candidate.
+
+The script recreates the fixed **marketplace** Compose project with that release's
+own web/config bind mounts and checks all backend health statuses through nginx.
+Only after the health gate does it atomically replace `current` and preserve the
+old release as `previous`. Previous files and images are retained automatically;
+no manual backup is needed. Memory before/after and container stats are printed.
+`HEALTH_ATTEMPTS` defaults to 60 with two-second pauses and can be reduced for
+local failure exercises.
 
 If `up` partially fails, the health gate fails, or a catchable signal interrupts
 activation, an exit handler tears down the candidate and recreates the previous
@@ -115,19 +127,29 @@ are retained for diagnosis; remove only inactive attempts after inspection.
 
 ## Manual recovery
 
-If automatic rollback reports failure, use a retained known-good release. From
-the deployment root, inspect `current`, `previous` and `attempts/` first:
+If automatic rollback reports failure, inspect `current`, `previous` and
+`attempts/`. To restore a retained known-good revision, submit its exact original
+payload through the same transaction, rather than changing symlinks by hand.
+Run from the deployment root in an existing server session:
 
 ```sh
-release="$PWD/releases/<known-good-attempt>"
-export RELEASE_ID=$(basename "$release")
+root=$PWD
+release="$root/releases/<known-good-release-id>"
+attempt=rollback-$(date -u +%Y%m%d%H%M%S)-$$
+stage="$root/.staging/$attempt"
+mkdir -m 700 "$stage"
+cp "$release/REVISION" "$release/SHA256SUMS" "$stage/"
+cp -R "$release/deploy" "$release/web" "$stage/"
 export IMAGE_TAG=$(cut -c1-12 "$release/REVISION")
 export EDGE_NETWORK=$(cat "$release/EDGE_NETWORK")
-docker compose -p marketplace -f "$release/deploy/compose.server-lite.yaml" \
-  up -d --force-recreate --no-build --pull never
-docker compose -p marketplace -f "$release/deploy/compose.server-lite.yaml" \
-  exec -T web wget -qO- http://localhost/api/v1/health
+sh "$stage/deploy/deploy.sh"
 ```
+
+This reuses the known-good immutable images, recreates its original mounts,
+checks health, then updates `current` and retains the displaced release as
+`previous`. If the restoration itself fails, its exit handler attempts to restore
+the release that was current before the command. A missing or retagged recorded
+image is a failure; it is not silently rebuilt under the old identity.
 
 Do not prune retained release images while they may be needed for rollback.
 `current` records a successful activation; after a failed rollback it identifies

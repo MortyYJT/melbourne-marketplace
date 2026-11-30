@@ -13,13 +13,14 @@ revision=$(cat "$stage/REVISION")
 case "$revision" in *[!0-9a-f]*|'') echo 'Invalid revision.' >&2; exit 2 ;; esac
 [ "${#revision}" -eq 40 ] && [ "$IMAGE_TAG" = "$(printf '%s' "$revision" | cut -c1-12)" ] || exit 2
 (cd "$stage" && sha256sum -c SHA256SUMS)
-mkdir -p "$root/releases" "$root/attempts"
+mkdir -p "$root/releases" "$root/revisions" "$root/attempts"
 log="$root/attempts/$id.log"
 record() { printf '%s\n' "$*" | tee -a "$log"; }
 mkdir "$root/.deploy-lock" || { record 'activation=busy'; exit 1; }
 previous=$(readlink "$root/current" || true)
 old_previous=$(readlink "$root/previous" || true)
-for pointer in "$previous" "$old_previous"; do
+registered=$(readlink "$root/revisions/$revision" || true)
+for pointer in "$previous" "$old_previous" "$registered"; do
     case "$pointer" in
         '') ;;
         releases/*)
@@ -40,6 +41,27 @@ compose_release() {
     IMAGE_TAG=$(cut -c1-12 "$directory/REVISION") \
     RELEASE_ID=$(basename "$directory") EDGE_NETWORK=$(cat "$directory/EDGE_NETWORK") \
         docker compose -p marketplace -f "$directory/deploy/compose.server-lite.yaml" "$@"
+}
+
+image_name() {
+    printf 'marketplace/%s/%s:%s' "$(basename "$1")" "$2" "$(cut -c1-12 "$1/REVISION")"
+}
+
+save_image_ids() {
+    directory=$1
+    for service in gateway user listing trade; do
+        image=$(docker image inspect "$(image_name "$directory" "$service")" --format '{{.Id}}') || return 1
+        [ -n "$image" ] || return 1
+        printf '%s %s\n' "$service" "$image"
+    done
+}
+
+verify_image_ids() {
+    directory=$1
+    while read -r service expected; do
+        actual=$(docker image inspect "$(image_name "$directory" "$service")" --format '{{.Id}}') || return 1
+        [ "$actual" = "$expected" ] || return 1
+    done < "$directory/IMAGE_IDS"
 }
 
 healthy() {
@@ -85,7 +107,7 @@ finish() {
         compose_release "$release" down
         cleaned=$?
         if [ -n "$previous" ]; then
-            if compose_release "$root/$previous" up -d --force-recreate --no-build --pull never && healthy "$root/$previous"; then
+            if verify_image_ids "$root/$previous" && compose_release "$root/$previous" up -d --force-recreate --no-build --pull never && healthy "$root/$previous"; then
                 rollback_result=restored
             else
                 rollback_result=failed
@@ -112,23 +134,41 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 printf 'Memory before deployment:\n'
 free -h
-[ ! -e "$release" ] || { record 'activation=refused; release already exists'; exit 1; }
-printf '%s\n' "$EDGE_NETWORK" > "$stage/EDGE_NETWORK"
-mv "$stage" "$release"
-chmod -R a-w "$release"
-record "release=$id revision=$revision"
-# Refuse to replace an older deployment whose rollback identity was never recorded.
-if [ -z "$previous" ] && [ -n "$(compose_release "$release" ps -q)" ]; then
-    record 'activation=refused; migrate the existing marketplace project before first activation'
-    exit 1
+record "attempt=$id revision=$revision"
+if [ -n "$registered" ]; then
+    release="$root/$registered"
+    if ! cmp -s "$stage/SHA256SUMS" "$release/SHA256SUMS" || [ "$EDGE_NETWORK" != "$(cat "$release/EDGE_NETWORK")" ]; then
+        record 'revision-conflict=payload-or-network; live deployment untouched'
+        exit 1
+    fi
+    verify_image_ids "$release"
+    if [ "$previous" = "$registered" ]; then
+        healthy "$release"
+        record 'activation=reused-current; current and previous unchanged'
+        exit 0
+    fi
+    record "activation=reusing-complete-release $registered"
+else
+    [ ! -e "$release" ] || { record 'activation=refused; release already exists'; exit 1; }
+    printf '%s\n' "$EDGE_NETWORK" > "$stage/EDGE_NETWORK"
+    # Refuse an unmanaged legacy deployment before replacing any existing containers.
+    if [ -z "$previous" ] && [ -n "$(compose_release "$stage" ps -q)" ]; then
+        record 'activation=refused; migrate the existing marketplace project first'
+        exit 1
+    fi
+    compose_release "$stage" build
+    save_image_ids "$stage" > "$stage/IMAGE_IDS"
+    mv "$stage" "$release"
+    chmod -R a-w "$release"
+    replace_pointer "revisions/$revision" "releases/$id"
 fi
-compose_release "$release" build
 live_touched=true
-compose_release "$release" up -d --force-recreate --pull never
+compose_release "$release" up -d --force-recreate --no-build --pull never
 healthy "$release"
+verify_image_ids "$release"
 containers=$(compose_release "$release" ps -q)
 docker stats --no-stream $containers || record 'memory-stats=unavailable'
 replace_pointer previous "$previous"
-replace_pointer current "releases/$id"
+replace_pointer current "releases/$(basename "$release")"
 record 'activation=healthy; current updated'
 committed=true
