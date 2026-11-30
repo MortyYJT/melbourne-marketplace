@@ -1,0 +1,17 @@
+package com.melbournemarketplace.common;
+
+import java.net.URI;
+import org.slf4j.MDC;
+import org.springframework.http.ProblemDetail;
+
+final class Problems {
+    private Problems() {}
+
+    static ProblemDetail create(ErrorCode code, String detail, String path) {
+        var problem = ProblemDetail.forStatusAndDetail(code.status(), detail);
+        problem.setInstance(URI.create(path));
+        problem.setProperty("code", code.code());
+        problem.setProperty("correlationId", MDC.get(CorrelationIdFilter.MDC_KEY));
+        return problem;
+    }
+}
