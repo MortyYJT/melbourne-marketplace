@@ -13,9 +13,15 @@ can follow.
   exhaustion may an existing, authorized official reset card be used, and only through
   an actually supported operation. If unavailable, wait. Never purchase a card or invent
   reset capability; never fall back to another engine, provider, or GPT model.
-- Record a known reset time with `tb wait-quota --until ... --kind ...`. If the reset
-  time is unknown, use `tb move ... BLOCKED --note ...` with the quota reason instead;
-  preserve the prior state and resume through `tb resume` only after quota is available.
+- Apply quota pauses only to affected nonterminal tasks doing or awaiting work.
+  MERGED stays terminal. For eligible work, record a known reset time with
+  `tb wait-quota --until ... --kind ...`; an unknown time uses
+  `tb move ... BLOCKED --note ...` with a quota reason instead.
+- BLOCKED may enter QUOTA_WAIT only for the same quota incident, with no unrelated
+  blocker. Preserve an unrelated blocker's state, reason and approval requirement;
+  append quota context separately using `tb set ... progress=...`. Do not use
+  `wait-quota` or `resume` to release it. Resume a quota-only pause only after quota
+  is available and no other blocker remains; consult `tb show` and `tb log` first.
 - Follow `docs/DEVELOPMENT_WORKFLOW.md` for dispatch and recovery. Older role assignments
   in the PRD, ADR context, or archived handoff notes are historical, not routing instructions.
 

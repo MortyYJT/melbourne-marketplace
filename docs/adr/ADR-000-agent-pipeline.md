@@ -12,11 +12,19 @@ operation; no purchases or invented capability. Otherwise wait. Never switch eng
 provider, or GPT model to bypass a limit. Preserve pending work and reviews, and
 confirm available quota before resuming.
 
-Use `tb wait-quota --until ... --kind ...` only with a real reset time. If unknown,
-`tb move TASK-ID BLOCKED --note 'Quota reset time unknown; ...'` durably preserves the
-active state and reason without inventing a deadline. BLOCKED needs explicit follow-up
-(`tb due` excludes it). Move to a timed quota wait when a real reset time is known,
-or use `tb resume TASK-ID` when quota is confirmed available; recover with GPT via Codex.
+Quota pauses apply only to affected nonterminal tasks doing or awaiting work; MERGED
+stays terminal. Check `tb show` and `tb log` first. For eligible work without an unrelated
+blocker, use `tb wait-quota --until ... --kind ...` only with a real reset time; an unknown
+time uses `tb move TASK-ID BLOCKED --note 'Quota reset time unknown; ...'` without a
+fabricated deadline. BLOCKED needs explicit follow-up (`tb due` excludes it).
+BLOCKED may enter QUOTA_WAIT only for the same quota incident and no other blocker.
+Resume quota-only work with `tb resume TASK-ID` only when quota is confirmed available
+and no unrelated blocker remains; recover with GPT via Codex.
+
+An unrelated existing blocker retains its state, reason and approval requirement.
+Append quota/recovery context separately through `tb set TASK-ID progress=...`,
+retaining existing progress; do not call `wait-quota` or `resume` for that extra incident.
+Quota recovery cannot release owner approval or an unrelated blocker.
 
 This supersedes only the original mixed-engine routing and reset-card recovery
 guidance; host orchestration plus the SQLite ledger remains the decision. Current
