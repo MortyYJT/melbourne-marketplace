@@ -13,3 +13,4 @@ web/dist/
 benchmarks/results/tmp/
 .worktrees/
 .taskboard/
+.cindy-worktrees/
