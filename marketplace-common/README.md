@@ -13,14 +13,17 @@ a servlet server into a WebFlux gateway.
 
 Request flow:
 
-1. `CorrelationIdFilter` reads `X-Correlation-Id`, or generates a UUID when absent/blank.
+1. `CorrelationIdFilter` reads `X-Correlation-Id`, or generates a UUID when absent or outside `[A-Za-z0-9._-]{1,64}`.
    It sets the response header and MDC `correlationId`.
 2. `InternalTokenFilter` protects `/internal` and `/internal/**`, relative to the servlet
    context path. It compares UTF-8 token bytes using `MessageDigest.isEqual`. Missing or
    empty configured tokens reject every internal request.
 3. The controller runs. `CommonExceptionHandler` translates business failures, body and
    request-parameter Bean Validation failures, malformed bodies, missing resources, and
-   unexpected exceptions into ProblemDetail responses.
+   unexpected exceptions into ProblemDetail responses. Framework errors share the same
+   code/correlation envelope and use safe details rather than converter messages.
+   MVC lookup paths are decoded, matrix parameters stripped, and dot segments collapsed
+   before checking the internal path pattern; raw URI prefix checks can be bypassed.
 4. The correlation filter removes its MDC entry in a `finally` block.
 
 For business failures, throw `new BusinessException(ErrorCode.STATE_CONFLICT, "…")`.
@@ -54,3 +57,5 @@ MDC is thread-local. The filter scopes it to synchronous servlet request executi
 background tasks and asynchronous continuations need explicit context propagation.
 Incoming correlation IDs are tracing labels, never proof of identity or authorization.
 The common module does not change gateway logging or security configuration.
+
+Async MVC dispatch needs explicit MDC propagation.

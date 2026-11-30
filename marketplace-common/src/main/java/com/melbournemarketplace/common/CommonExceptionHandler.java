@@ -7,7 +7,6 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
-import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -15,7 +14,6 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.ServletWebRequest;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
-import org.springframework.web.servlet.resource.NoResourceFoundException;
 import jakarta.servlet.http.HttpServletRequest;
 
 @RestControllerAdvice
@@ -36,7 +34,7 @@ public class CommonExceptionHandler extends ResponseEntityExceptionHandler {
                 .map(error -> new FieldError(error.getField(), error.getDefaultMessage()))
                 .toList();
         problem.setProperty("fieldErrors", errors);
-        return new ResponseEntity<>(problem, headers, status);
+        return handleExceptionInternal(exception, problem, headers, status, request);
     }
 
     @Override
@@ -45,9 +43,7 @@ public class CommonExceptionHandler extends ResponseEntityExceptionHandler {
             HttpStatusCode status, WebRequest request) {
         // Invalid return values are server bugs, not invalid client input.
         if (exception.isForReturnValue()) {
-            log.error("Unexpected return value validation failure", exception);
-            return new ResponseEntity<>(problem(ErrorCode.INTERNAL_ERROR,
-                    "An unexpected error occurred.", request), headers, status);
+            return handleExceptionInternal(exception, null, headers, status, request);
         }
         var problem = problem(ErrorCode.VALIDATION_FAILED, "Request validation failed.", request);
         List<FieldError> errors = exception.getParameterValidationResults().stream()
@@ -56,23 +52,51 @@ public class CommonExceptionHandler extends ResponseEntityExceptionHandler {
                                 result.getMethodParameter().getParameterName(), error.getDefaultMessage())))
                 .toList();
         problem.setProperty("fieldErrors", errors);
-        return new ResponseEntity<>(problem, headers, status);
+        return handleExceptionInternal(exception, problem, headers, status, request);
     }
 
     @Override
-    protected ResponseEntity<Object> handleHttpMessageNotReadable(
-            HttpMessageNotReadableException exception, HttpHeaders headers,
+    protected ResponseEntity<Object> handleExceptionInternal(
+            Exception exception, Object body, HttpHeaders headers,
             HttpStatusCode status, WebRequest request) {
-        return new ResponseEntity<>(problem(ErrorCode.VALIDATION_FAILED,
-                "Request body is missing or malformed.", request), headers, status);
-    }
-
-    @Override
-    protected ResponseEntity<Object> handleNoResourceFoundException(
-            NoResourceFoundException exception, HttpHeaders headers,
-            HttpStatusCode status, WebRequest request) {
-        return new ResponseEntity<>(problem(ErrorCode.NOT_FOUND,
-                "Resource not found.", request), headers, status);
+        ErrorCode code = switch (status.value()) {
+            case 400 -> ErrorCode.VALIDATION_FAILED;
+            case 401 -> ErrorCode.UNAUTHENTICATED;
+            case 403 -> ErrorCode.FORBIDDEN;
+            case 404 -> ErrorCode.NOT_FOUND;
+            case 405 -> ErrorCode.METHOD_NOT_ALLOWED;
+            case 406 -> ErrorCode.NOT_ACCEPTABLE;
+            case 409 -> ErrorCode.CONFLICT;
+            case 413 -> ErrorCode.PAYLOAD_TOO_LARGE;
+            case 415 -> ErrorCode.UNSUPPORTED_MEDIA_TYPE;
+            case 422 -> ErrorCode.UNPROCESSABLE_CONTENT;
+            case 429 -> ErrorCode.RATE_LIMITED;
+            case 503 -> ErrorCode.UPSTREAM_UNAVAILABLE;
+            default -> ErrorCode.INTERNAL_ERROR;
+        };
+        String detail = switch (code) {
+            case VALIDATION_FAILED -> "Request validation failed.";
+            case UNAUTHENTICATED -> "Authentication is required.";
+            case FORBIDDEN -> "Access is forbidden.";
+            case NOT_FOUND -> "Resource not found.";
+            case METHOD_NOT_ALLOWED -> "Request method is not supported.";
+            case UNSUPPORTED_MEDIA_TYPE -> "Request media type is not supported.";
+            case NOT_ACCEPTABLE -> "Requested response media type is not supported.";
+            case PAYLOAD_TOO_LARGE -> "Request payload is too large.";
+            case UNPROCESSABLE_CONTENT -> "Request content could not be processed.";
+            case INTERNAL_ERROR -> "An unexpected error occurred.";
+            default -> "Request could not be processed.";
+        };
+        var problem = problem(code, detail, request);
+        // Keep only our explicitly constructed validation fields, never converter details.
+        if (body instanceof ProblemDetail validation && validation.getProperties() != null
+                && validation.getProperties().containsKey("fieldErrors")) {
+            problem.setProperty("fieldErrors", validation.getProperties().get("fieldErrors"));
+        }
+        if (code.status().is5xxServerError()) {
+            log.error("Unexpected request failure", exception);
+        }
+        return super.handleExceptionInternal(exception, problem, headers, code.status(), request);
     }
 
     @ExceptionHandler(Exception.class)

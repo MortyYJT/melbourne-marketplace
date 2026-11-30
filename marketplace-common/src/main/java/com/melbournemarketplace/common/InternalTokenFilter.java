@@ -10,8 +10,15 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.http.MediaType;
 import org.springframework.web.filter.OncePerRequestFilter;
+import org.springframework.web.util.UrlPathHelper;
+import org.springframework.util.StringUtils;
+import org.springframework.http.server.PathContainer;
+import org.springframework.web.util.pattern.PathPattern;
+import org.springframework.web.util.pattern.PathPatternParser;
 
 public class InternalTokenFilter extends OncePerRequestFilter {
+    private static final PathPattern INTERNAL_PATH =
+            PathPatternParser.defaultInstance.parse("/internal/**");
     private final byte[] expectedToken;
     private final ObjectMapper objectMapper;
 
@@ -23,8 +30,9 @@ public class InternalTokenFilter extends OncePerRequestFilter {
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
-        String path = request.getRequestURI().substring(request.getContextPath().length());
-        return !path.equals("/internal") && !path.startsWith("/internal/");
+        // Decode and strip matrix parameters like MVC, then collapse dot segments before matching.
+        String path = StringUtils.cleanPath(UrlPathHelper.defaultInstance.getLookupPathForRequest(request));
+        return !INTERNAL_PATH.matches(PathContainer.parsePath(path));
     }
 
     @Override
