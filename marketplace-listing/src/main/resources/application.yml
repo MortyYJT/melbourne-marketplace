@@ -1,0 +1,5 @@
+spring:
+  application:
+    name: marketplace-listing
+server:
+  port: 8082

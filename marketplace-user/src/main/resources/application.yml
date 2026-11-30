@@ -1,0 +1,5 @@
+spring:
+  application:
+    name: marketplace-user
+server:
+  port: 8081
