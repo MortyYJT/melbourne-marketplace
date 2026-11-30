@@ -1,6 +1,19 @@
 # ADR-000 Agent pipeline: host orchestration + SQLite ledger
 
-Status: accepted (2026-11-30)
+Status: accepted (2026-11-30); role routing amended 2026-12-01.
+
+## Routing amendment (2026-12-01)
+All active AI roles now use GPT via Codex in Cindy Orca: lead, developer workers,
+independent reviewer, and recovery/replacement sessions. Review independence requires
+a separate session from the implementer, not a different engine. For any role's quota
+limit, record `QUOTA_WAIT` and wait until the reported reset time and available quota
+allow the GPT/Codex session to resume. Never switch engine, provider, or GPT model to
+bypass the wait. Preserve pending work and reviews across recovery.
+
+This supersedes only the original mixed-engine routing and reset-card recovery
+guidance; host orchestration plus the SQLite ledger remains the decision. Current
+operating instructions are in `docs/DEVELOPMENT_WORKFLOW.md`. The original context,
+options and observations below are preserved as historical evidence.
 
 ## Context
 The owner wants Claude (lead/reviewer) and Codex (developer) to run a mostly unattended

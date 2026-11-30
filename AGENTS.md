@@ -1,8 +1,18 @@
-# AGENTS.md — rules for coding agents (Codex and others)
+# AGENTS.md — rules for GPT agents via Codex
 
 This repository is a learning-oriented Java backend project. The owner (`MortyYJT`) must be able
 to read, explain and defend every line in a job interview. Write code a strong junior engineer
 can follow.
+
+## Active agent routing
+- All AI roles use GPT via Codex in Cindy Orca: lead, developer workers, independent
+  reviewer, and recovery/replacement sessions.
+- Independent review requires a separate reviewer session from the implementing worker;
+  using the same engine does not remove that separation.
+- On a quota limit, record `QUOTA_WAIT` and wait for the reported reset time, then resume
+  with GPT via Codex. Never fall back to another engine or provider to bypass the wait.
+- Follow `docs/DEVELOPMENT_WORKFLOW.md` for dispatch and recovery. Older role assignments
+  in the PRD, ADR context, or archived handoff notes are historical, not routing instructions.
 
 ## Source of truth
 - Product requirements: `docs/PRD.md`
