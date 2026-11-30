@@ -9,8 +9,13 @@ can follow.
   reviewer, and recovery/replacement sessions.
 - Independent review requires a separate reviewer session from the implementing worker;
   using the same engine does not remove that separation.
-- On a quota limit, record `QUOTA_WAIT` and wait for the reported reset time, then resume
-  with GPT via Codex. Never fall back to another engine or provider to bypass the wait.
+- On a 5-hour quota limit, wait; do not use a reset card. Only near weekly quota
+  exhaustion may an existing, authorized official reset card be used, and only through
+  an actually supported operation. If unavailable, wait. Never purchase a card or invent
+  reset capability; never fall back to another engine, provider, or GPT model.
+- Record a known reset time with `tb wait-quota --until ... --kind ...`. If the reset
+  time is unknown, use `tb move ... BLOCKED --note ...` with the quota reason instead;
+  preserve the prior state and resume through `tb resume` only after quota is available.
 - Follow `docs/DEVELOPMENT_WORKFLOW.md` for dispatch and recovery. Older role assignments
   in the PRD, ADR context, or archived handoff notes are historical, not routing instructions.
 

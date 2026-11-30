@@ -5,10 +5,18 @@ Status: accepted (2026-11-30); role routing amended 2026-12-01.
 ## Routing amendment (2026-12-01)
 All active AI roles now use GPT via Codex in Cindy Orca: lead, developer workers,
 independent reviewer, and recovery/replacement sessions. Review independence requires
-a separate session from the implementer, not a different engine. For any role's quota
-limit, record `QUOTA_WAIT` and wait until the reported reset time and available quota
-allow the GPT/Codex session to resume. Never switch engine, provider, or GPT model to
-bypass the wait. Preserve pending work and reviews across recovery.
+a separate session from the implementer, not a different engine. A 5-hour quota limit
+waits without a reset card. Only near weekly quota exhaustion may an existing,
+authorized official reset card optionally be used through an actually supported
+operation; no purchases or invented capability. Otherwise wait. Never switch engine,
+provider, or GPT model to bypass a limit. Preserve pending work and reviews, and
+confirm available quota before resuming.
+
+Use `tb wait-quota --until ... --kind ...` only with a real reset time. If unknown,
+`tb move TASK-ID BLOCKED --note 'Quota reset time unknown; ...'` durably preserves the
+active state and reason without inventing a deadline. BLOCKED needs explicit follow-up
+(`tb due` excludes it). Move to a timed quota wait when a real reset time is known,
+or use `tb resume TASK-ID` when quota is confirmed available; recover with GPT via Codex.
 
 This supersedes only the original mixed-engine routing and reset-card recovery
 guidance; host orchestration plus the SQLite ledger remains the decision. Current
