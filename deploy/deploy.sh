@@ -90,6 +90,9 @@ ensure_web_image() {
 verify_running_images() {
     directory=$1
     while read -r service expected; do
+        if [ "${2:-all}" = applications ]; then
+            case "$service" in postgres|redis) continue ;; esac
+        fi
         container=$(compose_release "$directory" ps -q "$service") || return 1
         [ -n "$container" ] || return 1
         actual=$(docker inspect --format '{{.Image}}' "$container") || return 1
@@ -144,7 +147,7 @@ finish() {
         fi
         cleaned=$?
         if [ -n "$previous" ]; then
-            if verify_image_ids "$root/$previous" && compose_release "$root/$previous" up -d --no-build --pull never --no-deps web gateway user listing trade && healthy "$root/$previous" && verify_running_images "$root/$previous"; then
+            if verify_image_ids "$root/$previous" && compose_release "$root/$previous" up -d --no-build --pull never --no-deps web gateway user listing trade && healthy "$root/$previous" && verify_running_images "$root/$previous" applications; then
                 rollback_result=restored
             else
                 rollback_result=failed
@@ -174,6 +177,11 @@ free -h
 record "attempt=$id revision=$revision"
 if grep -q '^  postgres:' "$stage/deploy/compose.server-lite.yaml"; then
     sh "$stage/deploy/init-secrets.sh" "$root/secrets"
+    # Init belongs to the persistent database, not to a replaceable release.
+    if [ ! -f "$root/postgres-init.sh" ]; then
+        cp "$stage/deploy/postgres-init.sh" "$root/postgres-init.sh"
+        chmod 555 "$root/postgres-init.sh"
+    fi
 fi
 # Bind even a build-failing upload, so a later retry cannot change that revision's payload.
 fingerprint="$(sha256sum "$stage/SHA256SUMS" | cut -d ' ' -f1):$EDGE_NETWORK"
@@ -205,7 +213,7 @@ if [ -n "$registered" ]; then
         live_touched=true
         compose_release "$release" up -d --no-build --pull never --no-deps web gateway user listing trade
         healthy "$release"
-        verify_running_images "$release"
+        verify_running_images "$release" applications
         record 'activation=reused-current; current and previous unchanged'
         committed=true
         exit 0
@@ -221,13 +229,15 @@ else
     replace_pointer "revisions/$revision" "../releases/$id"
 fi
 live_touched=true
+running_scope=all
 if [ -n "$registered" ] && [ -n "$previous" ]; then
+    running_scope=applications
     compose_release "$release" up -d --no-build --pull never --no-deps web gateway user listing trade
 else
     compose_release "$release" up -d --no-build --pull never
 fi
 healthy "$release"
-verify_running_images "$release"
+verify_running_images "$release" "$running_scope"
 containers=$(compose_release "$release" ps -q)
 docker stats --no-stream $containers || record 'memory-stats=unavailable'
 replace_pointer previous "$previous"

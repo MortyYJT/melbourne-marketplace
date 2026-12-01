@@ -187,6 +187,9 @@ if args[0]=='inspect':
  active=state.read_text(); service=args[-1].split(':')[-1]
  tag=(root/'releases'/active/'REVISION').read_text().strip()[:12]
  image='nginx:test-pin' if service=='web' else 'marketplace/'+active+'/'+service+':'+tag
+ if service in ['postgres','redis']:
+  version=(root/'data-version').read_text() if (root/'data-version').exists() else 'old'
+  image=service+':test-'+version
  print('sha256:'+hashlib.sha256(image.encode()).hexdigest());sys.exit(0)
 if args[:2]==['network','ls']:
  if os.environ.get('UNMANAGED')=='network':print('unmanaged-network')
@@ -198,7 +201,7 @@ fail=release==os.environ.get('FAIL_RELEASE')
 if operation in ['build','ps'] and fail and os.environ.get('FAIL_PHASE')==operation:sys.exit(1)
 if operation=='ps':
  if os.environ.get('UNMANAGED')=='stopped' and '-aq' in args:print('stopped-container')
- elif state.exists():print(state.read_text()+':'+args[-1] if args[-1] in ['gateway','user','listing','trade','web'] else 'owned-container')
+ elif state.exists():print(state.read_text()+':'+args[-1] if args[-1] in ['gateway','user','listing','trade','web','postgres','redis'] else 'owned-container')
 elif operation=='pull':(root/'nginx-ready').touch()
 elif operation=='up':
  state.write_text(release)
@@ -232,6 +235,42 @@ elif operation=='exec':
             if path.is_file() and path.name != 'SHA256SUMS':
                 rows.append(hashlib.sha256(path.read_bytes()).hexdigest() + '  ' + str(path.relative_to(stage)))
         (stage / 'SHA256SUMS').write_text('\n'.join(sorted(rows)) + '\n')
+
+    def data_stage(self, name, revision=None, version='old'):
+        stage = self.stage(name, revision)
+        config = stage / 'deploy/compose.server-lite.yaml'
+        config.write_text(config.read_text() + f'  postgres:\n    image: postgres:test-{version}\n  redis:\n    image: redis:test-{version}\n')
+        (stage / 'deploy/init-secrets.sh').write_text('#!/bin/sh\nexit 0\n')
+        (stage / 'deploy/postgres-init.sh').write_text('original init script\n')
+        self.manifest(stage)
+        return stage
+
+    def test_postgres_init_is_stable_and_written_once(self):
+        self.assertEqual(self.activate(self.data_stage('a')).returncode, 0)
+        self.assertEqual((self.root / 'postgres-init.sh').read_text(), 'original init script\n')
+        candidate = self.data_stage('b', 'b' * 40)
+        (candidate / 'deploy/postgres-init.sh').write_text('later init script\n')
+        self.manifest(candidate)
+        self.env.update(FAIL_RELEASE='b', FAIL_PHASE='health')
+        self.assertNotEqual(self.activate(candidate).returncode, 0)
+        self.assertEqual((self.root / 'postgres-init.sh').read_text(), 'original init script\n')
+
+    def test_app_only_rollback_and_current_recovery_allow_newer_data_images(self):
+        self.assertEqual(self.activate(self.data_stage('a')).returncode, 0)
+        (self.root / 'data-version').write_text('new')
+        self.assertEqual(self.activate(self.data_stage('b', 'b' * 40, 'new')).returncode, 0)
+        for attempt in ['rollback-a', 'recover-a']:
+            result = self.activate(self.data_stage(attempt))
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertEqual(os.readlink(self.root / 'current'), 'releases/a')
+            self.assertEqual((self.root / 'data-version').read_text(), 'new')
+
+    def test_automatic_rollback_allows_newer_data_images(self):
+        self.assertEqual(self.activate(self.data_stage('a')).returncode, 0)
+        (self.root / 'data-version').write_text('new')
+        self.env.update(FAIL_RELEASE='b', FAIL_PHASE='health')
+        self.assertNotEqual(self.activate(self.data_stage('b', 'b' * 40, 'new')).returncode, 0)
+        self.assertIn('rollback=restored', (self.root / 'attempts/b.log').read_text())
 
     def activate(self, stage):
         return subprocess.run(['sh', str(stage / 'deploy/deploy.sh')], env={**self.env, 'IMAGE_TAG': (stage / 'REVISION').read_text().strip()[:12]},

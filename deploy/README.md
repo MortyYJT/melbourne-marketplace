@@ -83,6 +83,7 @@ marketplace/
   revisions/<full-sha> -> ../releases/... # canonical immutable payload
   revisions/<full-sha>.payload # immutable checksum/network identity, even if build fails
   attempts/<attempt>.log    # activation and rollback results
+  postgres-init.sh          # first database init script, retained across releases
   .deploy-lock/             # exclusive activation lock, removed on normal exit
 ```
 
@@ -102,7 +103,7 @@ same checksums and network reuses that release and its recorded images; it never
 rebuilds or overwrites them. A different payload or network for the same revision
 is rejected as a conflict before changing live state. If the canonical release
 is already current, activation runs idempotent `compose up -d --no-build` first,
-checks health and recorded running container image IDs, then returns success
+checks health and recorded running application container image IDs, then returns success
 without changing `current` or `previous`. Healthy, matching containers stay in
 place; missing or partial containers are recreated for manual recovery. This also handles a lost success
 acknowledgement: retrying B does not replace rollback A with a duplicate B.
@@ -143,6 +144,7 @@ Run from the deployment root in an existing server session:
 
 ```sh
 root=$PWD
+export MARKETPLACE_SECRETS="$root/secrets"
 release="$root/releases/<known-good-release-id>"
 attempt=rollback-$(date -u +%Y%m%d%H%M%S)-$$
 stage="$root/.staging/$attempt"
@@ -182,9 +184,13 @@ verify existing sites too. Set the domain's DNS A record separately.
 
 Container limits total 1,472 MiB: gateway/user at 384 MiB, listing/trade at
 256 MiB, PostgreSQL at 128 MiB, and Redis/nginx at 32 MiB each. JVM
-defaults remain `-Xmx160m -XX:+UseSerialGC -XX:MaxMetaspaceSize=96m`. Native buffers,
-code cache and thread stacks also consume memory; the gateway has shown tight
-headroom locally. This is a single-node demo with simulated payments, not HA.
+heap/GC/metaspace settings remain `-Xmx160m -XX:+UseSerialGC -XX:MaxMetaspaceSize=96m`.
+Compose caps code cache at 48 MiB and thread stacks at 512 KiB for all four JVMs,
+sets `MALLOC_ARENA_MAX=2`, and caps direct memory at 32 MiB for user / 64 MiB for
+gateway. User also limits Tomcat to 50 threads and Hikari to five connections.
+Redisson thread settings remain unchanged because this app does not expose them
+through environment configuration. Container memory includes native allocations
+as well as heap. This is a single-node demo with simulated payments, not HA.
 The public health endpoint uses HTTP 200 plus JSON UP/DOWN, so checking HTTP alone
 is insufficient. The gate checks the body. Health is reachability, not completed
 business functionality.
@@ -202,6 +208,7 @@ Use the printed bundle as a staged release under a disposable local root:
 
 ```sh
 root=$(mktemp -d)
+export MARKETPLACE_SECRETS="$root/secrets"
 mkdir "$root/.staging"
 # Copy the printed bundle into "$root/.staging/first-attempt".
 export COMPOSE_PROJECT_NAME=marketplace-local-$$
@@ -248,6 +255,15 @@ The 30-second sleep invocation is recorded but its delay is bypassed; health
 polling still uses real time. The driver retains snapshots/logs in its printed
 temporary evidence directory and removes its own containers and networks.
 
+For the current user-service data stack, prepare a committed bundle and run
+`python3 deploy/tests/data_acceptance.py <printed-bundle-path>`. This local-only
+check covers register/login/me through nginx, data persistence across redeploy,
+registered and automatic rollback, and PostgreSQL restart after deleting a failed
+release. It records `docker stats`, cgroup `memory.stat` and `memory.events` after
+five login/me cycles. `--baseline` runs activation/auth/memory only for comparison
+against a bundle prepared before tuning. Evidence remains under ignored
+`deploy/prepared/`; only that run's containers, networks and test volumes are removed.
+
 ## User-service data (D-02)
 
 Server-lite now provides PostgreSQL 17 (128 MiB) and Redis 7.4 (32 MiB), pinned by
@@ -257,6 +273,7 @@ only the internal network; neither publishes host ports. PostgreSQL creates only
 Redis reserves 12 MiB for keys with `noeviction`; a full keyspace rejects writes
 rather than evicting denylist entries. AOF uses every-second fsync (a crash can
 lose the last second); automatic AOF rewrites are disabled for the small budget.
+The AOF therefore grows until an operator runs `redis-cli BGREWRITEAOF` with enough memory/disk headroom.
 
 On first activation `init-secrets.sh` generates database passwords and a matching
 2048-bit RS256 PKCS#8/private + X.509/public PEM pair under `<deploy-root>/secrets`.
@@ -268,10 +285,17 @@ loads those files locally; do not print rendered Compose configuration or inspec
 environments into public logs. Never rotate/delete the files after DB creation
 without an explicit database/key migration. OpenSSL and the Temurin runtime base
 image are required for first-time provisioning. Later releases reuse the files.
+Activation also copies the first PostgreSQL init script to `<deploy-root>/postgres-init.sh`
+once. The bind mount uses that stable file, so removing an inactive failed release
+cannot break PostgreSQL's next restart. Future schema changes belong in Flyway,
+not in this retained first-init script. PostgreSQL readiness probes TCP on
+127.0.0.1; its temporary init-only Unix socket does not mark it ready early.
 
 **Data persists across releases and rollback.** Deployment never uses `down -v`.
 Rollback stops/replaces application services only, preserving PG/Redis and their
-volumes. It does not reverse schema changes: Flyway migrations are forward-only,
+volumes. Running-image verification in app-only rollback/recovery covers only
+application services; the data services may be running newer pinned images.
+It does not reverse schema changes: Flyway migrations are forward-only,
 so application rollback is safe only while the previous application supports the
 new schema. Back up data separately before incompatible migrations. Named-volume
 names depend on the Compose project; keep the production project name stable.
