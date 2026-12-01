@@ -3,6 +3,9 @@
 | File | Purpose |
 | --- | --- |
 | [user-api.yaml](user-api.yaml) | OpenAPI 3.1 user registration, login, refresh, logout, profiles and internal JWKS |
+| [listing-api.yaml](listing-api.yaml) | Owned draft CRUD/archive, public browse and idempotent publish/unpublish |
+| [tradable-listings-api.yaml](tradable-listings-api.yaml) | Trade-owned eligibility commands and current state; all `/internal/**` require X-Internal-Token |
+| [listing-tradability-changed.schema.json](listing-tradability-changed.schema.json) | Trade outbox -> Listing inbox full-snapshot event, schema version 1 |
 | [errors.md](errors.md) | Shared RFC 9457 ProblemDetail fields and stable error code/status mappings |
 
 These contracts describe target behavior, not a claim that the endpoints are deployed.
@@ -43,3 +46,152 @@ npx --yes @redocly/cli lint docs/contracts/user-api.yaml
 The password schema counts characters, while BCrypt's limit counts UTF-8 bytes. Server
 validation must enforce both the 8–72 character policy and the 72-byte maximum, rejecting
 oversized passwords rather than truncating them.
+
+## M2-01 contract decisions approved by lead (2026-12-01)
+
+The eight decisions below are lead-approved, including revised decision 6. Independent contract
+review is still required before implementation. These contracts are not a deployment claim.
+
+The specific ADR-006 rules take precedence over the abbreviated architecture cross-cutting
+summary. The following fill gaps in the PRD/ADRs with the approved P0 choices:
+
+1. **Draft and validation policy:** create a complete, validated DRAFT, then publish separately.
+   Required title 1–120, description 1–5000, lowercase category slug 1–40, condition
+   NEW/LIKE_NEW/GOOD/FAIR/POOR, 1–10 distinct public image object references (max 256 each),
+   suburb/area 1–100; text is nonblank. No category catalog/JSONB attributes/uploads in P0.
+   Integer AUD cents and versions use the JSON exact-integer ceiling 9007199254740991,
+   within Java long. That is an interoperability bound rather than an extra business price cap.
+2. **Privacy and visibility:** collect/return suburb only; no exact-address, private contact or
+   coordinate fields, including owner views. Coordinate/geo search is deferred to M4.
+   Nonowners can read unarchived AVAILABLE/RESERVED/SOLD; default public browse is AVAILABLE.
+   Owners can also read drafts, offline and archived records. This restricts structured data;
+   automated detection of private information typed into free text/images is not claimed here.
+   Owner-dependent HTTP responses use no-store; server-side public DTO caching remains possible.
+3. **Browse defaults:** zero-based page=0, size=20 (1–100), page max 10000; category, condition,
+   full-name case-insensitive suburb, inclusive price range and status filters combine with AND.
+   Sort by newest or price with createdAt DESC/id DESC ties. These are offset pages, not snapshots;
+   full-text, distance and cursor search are outside P0. Mine uses JWT sub and optional includeArchived.
+4. **Safe edits/archive:** immutable sellerId comes from JWT sub; never accept it from public
+   input. Edit only DRAFT or confirmed OFFLINE; unpublish before editing AVAILABLE. Serialize
+   metadata edits, archive and authority intents in Listing with expectedContentVersion.
+   Nonowner mutations return 404 for listings hidden from that caller, 403 only when publicly visible.
+   A query/projection alone is not an authorization to edit: confirmed INELIGIBLE plus no
+   unresolved/in-flight publication is required. Open offer/trade amount snapshots never change.
+   Archive is soft, allowed for DRAFT/OFFLINE/SOLD, forbidden while RESERVED or still AVAILABLE;
+   retain rows for history/events, no restore/hard delete in v1. Already archived DELETE returns 204.
+5. **Keyed owner operations:** extend required Idempotency-Key from create (ADR-006) to
+   publish/unpublish. PATCH/DELETE use content versions/natural archive repeatability instead.
+   Hash effective input plus the concrete target ID, even though the key scope uses a route
+   template. Replay final business status/body, refresh only correlation transport metadata.
+6. **Uncertain cross-service outcomes:** use only the existing ADR-006 idempotency row.
+   Before the first Trade call, keep its deterministic command ID, expectedVersion and payload
+   frozen in that row. Derive UUIDv5 using namespace `6b983135-41db-5b88-b703-9ce75c346e63`
+   and UTF-8 name `listingId:operation:publicKey` (canonical lowercase UUIDs, operation
+   `publish` or `unpublish`). This is a command-ID exception to entity/event UUIDv7 generation.
+   Trade replays the same ID/payload, rejects a changed payload with 422 and retains results for
+   24h per ADR-006. Insert Trade's idempotency row inside the same business transaction as the
+   authority change, final response and outbox, so rollback/crash leaves no orphan IN_PROGRESS.
+   Listing uses a **30-second execution lease**, longer than the 2s Trade read timeout. On
+   timeout, transport failure or a received Trade 5xx, return 503 and release only execution
+   ownership, marking UNCERTAIN. Same-key retry reclaims the row and re-sends the frozen command,
+   never a newly captured expectedVersion. Treat **lease-lapsed IN_PROGRESS exactly as UNCERTAIN**:
+   only the same intent/key can reclaim it; edit/archive/competing authority writes remain blocked
+   with 409 REQUEST_IN_PROGRESS. The current claim owns row completion/release; an old execution
+   cannot overwrite a newer retry's result. UNCERTAIN and lease-lapsed rows are exempt from
+   24h cleanup; completed rows keep ADR-006 retention. The mapping below decides final completion.
+   Keep the owner key/body through 503 or Listing's local active-claim REQUEST_IN_PROGRESS.
+   Events converge projections but never resolve uncertainty. No separate journal, operation
+   resource or recovery API is introduced.
+7. **Authority ordering:** internal command IDs are globally unique in Trade; expectedVersion
+   is mandatory (0 expects no row). Reject stale commands with VERSION_CONFLICT/currentState;
+   never allow an old delayed command to override newer authority facts. Current sellerId is
+   immutable. Initial publish inserts ELIGIBLE/version 1; real changes increment version once.
+   Preserve ARCHITECTURE section 3: publish in RESERVED returns unchanged RESERVED/200;
+   unpublish in INELIGIBLE returns LISTING_LOCKED/409, not a new no-op success. Same-key replay
+   still returns its original response. SOLD is terminal. activeTradeId is non-null only for RESERVED.
+8. **Event transport:** propose normal RocketMQ topic `trade_listing_tradability_v1`, tag
+   `ListingTradabilityChanged`, broker message keys=eventId. No FIFO transport requirement:
+   the per-listing `version` orders full snapshots, maps outbox.aggregate_version and allows gaps.
+   eventId is the inbox uniqueness key, not a delivery ID; retries retain it and the original
+   occurredAt/correlationId/payload. New optional fields may be ignored by consumers; incompatible
+   semantics require a reviewed schema/topic version migration. Producers validate this schema;
+   consumers do not reject unknown additive fields solely because this current producer schema
+   lists a closed object. No price or address data is carried by this event.
+
+### Trade eligibility response to public outcome
+
+| Trade result | Public result | Existing Listing row |
+| --- | --- | --- |
+| 200 | 200 confirmed result | COMPLETED |
+| 409 VERSION_CONFLICT / LISTING_LOCKED / LISTING_SOLD | 409 same code | COMPLETED |
+| 404 | 409 STATE_CONFLICT | COMPLETED |
+| 5xx, timeout or transport failure | 503 UPSTREAM_UNAVAILABLE | UNCERTAIN; release claim |
+| 401/403/422 or other unexpected 4xx | 500 INTERNAL_ERROR | COMPLETED |
+
+On 200, apply only a newer authority snapshot and complete the row with the stored public
+result in one Listing transaction. On the three final business 409 codes, apply a supplied
+newer currentState and complete with that error. Never forward Trade 401 as owner authentication
+failure; unexpected Trade 4xx responses are server integration errors with safe generic detail.
+Trade REQUEST_IN_PROGRESS is not an expected command response under the atomic transaction rule;
+it falls under unexpected 4xx. Listing's own active-claim 409 remains transient.
+
+For a new intent, unpublish of DRAFT is a local STATE_CONFLICT pre-check before Trade I/O;
+same-key replay/reclaim and competing-row checks precede new-intent pre-checks. Trade 404 maps
+to that same 409 code. After Trade's 24h result retention, the same frozen retry may end as a
+final VERSION_CONFLICT even if originally applied. That conflict does not prove the original
+command had no effect: expectedVersion prevents a second apply and the event repairs projection.
+
+### Implementation notes for M2-02 and M2-03
+
+- **M2-02:** public listing GET and browse authenticate a supplied bearer token, including the
+  gateway denylist check; otherwise treat the request as anonymous. Invalid/revoked bearers
+  return 401, never anonymous fallback. `/listings/mine` must not match the public `/{id}`
+  matcher; authorize that private route before public matchers. Services still verify JWTs and
+  owner visibility themselves. A nonowner mutation of a hidden listing returns 404, not 403.
+- **M2-03:** the existing Listing ADR-006 row needs a `listing_id` column so IN_PROGRESS,
+  UNCERTAIN and lease-lapsed claims are found per listing. Store the 30-second execution lease
+  in the same row; no extra journal. A lapsed lease permits only same-key reclaim, not a competing
+  mutation or 24h cleanup. Trade inserts its internal idempotency row in its business transaction.
+
+### State mapping and races
+
+| Trade authority | Listing public projection |
+| --- | --- |
+| No initialized authority | DRAFT (version 0) |
+| ELIGIBLE | AVAILABLE |
+| INELIGIBLE | OFFLINE |
+| RESERVED | RESERVED |
+| SOLD | SOLD |
+
+Apply both synchronous snapshots and events only when Trade version > projection version;
+never modify contentVersion just because a projection advances. Archive remains independently
+hidden even when a newer event arrives. A replayed command result is historical, not necessarily
+current state. An eligibility event never completes an UNCERTAIN idempotency row; only the
+owner's same-key retry and the response mapping above do so. A crash/redeploy that leaves
+IN_PROGRESS with a lapsed 30-second lease follows that same retry path, not a permanent block.
+
+Trade arbitrates accept versus unpublish using the same authority row/conditional transition
+(INV-01/02/04); Listing must not independently decide based on cache or public status (INV-06).
+Cancellation/expiry only release the matching active trade and version; completion makes SOLD
+terminal (INV-03). Those are local Trade operations, not extra internal mutation endpoints here.
+Same-key replay plus inbox(eventId) and the projection version guard handle retries/reordering
+(INV-05). Business state, command result and outbox commit in one Trade transaction; Listing
+inbox and projection commit together and ACK follows commit. Unknown listing/schema events
+retry or enter an observable quarantine; do not commit a processed inbox marker without handling
+that case. Frozen same-key retries resolve transport uncertainty without a second business
+command (INV-07); no local write can bypass an IN_PROGRESS/UNCERTAIN authority row, including
+an initial DRAFT publish whose Trade commit preceded its event. Do not expire UNCERTAIN or
+lease-lapsed IN_PROGRESS rows, clear them from projections, or allow another intent after lease
+expiry. Trade rolls back its idempotency row with the business transaction on crash. Metadata price edits never rewrite Trade's monetary
+snapshots (INV-08). No cross-service transaction or database access.
+
+### Contract validation
+
+```sh
+npx --yes @redocly/cli lint docs/contracts/user-api.yaml docs/contracts/listing-api.yaml docs/contracts/tradable-listings-api.yaml
+npx --yes --package ajv-cli --package ajv-formats ajv compile --spec=draft2020 -c ajv-formats -s docs/contracts/listing-tradability-changed.schema.json
+```
+
+Independent review must verify the approved decisions above before M2-02/M2-03 or M3
+implementation. The M2 Trade stub must implement the same authority/error/version/command
+contract; it must not turn every publish/unpublish into an unconditional success.

@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:melbourne-marketplace:event:listing-tradability-changed:v1",
+  "title": "ListingTradabilityChanged v1",
+  "description": "Trade -> Listing, RocketMQ topic trade_listing_tradability_v1, tag ListingTradabilityChanged, message keys=eventId. Full authoritative snapshot. No FIFO delivery assumption: version orders each listing. Same eventId and payload on all retries/replays. Draft for lead review.",
+  "$comment": "Business change + outbox insert commit atomically in trade_db. eventId maps outbox.event_id; listingId maps aggregate_id; aggregateType maps aggregate_type; version maps aggregate_version; remaining fields map event_type, schema_version, payload, occurred_at and correlation_id. Listing inserts inbox(event_id) and applies the snapshot only when version > projection_version in one listing_db transaction; ACK only after commit. Duplicate IDs and older versions have no extra business effect. Archived rows still consume projections without becoming public. Unknown listing/schema is retryable or quarantined/alerted, never silently ACKed as applied. SOLD is terminal at the producer; caches/transport never authorize trading.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["eventId", "eventType", "schemaVersion", "aggregateType", "listingId", "sellerId", "status", "activeTradeId", "version", "occurredAt", "correlationId"],
+  "properties": {
+    "eventId": {"$ref": "#/$defs/uuidV7"},
+    "eventType": {"const": "ListingTradabilityChanged"},
+    "schemaVersion": {"const": 1},
+    "aggregateType": {"const": "TradableListing"},
+    "listingId": {"$ref": "#/$defs/uuidV7"},
+    "sellerId": {"$ref": "#/$defs/uuidV7"},
+    "status": {"enum": ["ELIGIBLE", "INELIGIBLE", "RESERVED", "SOLD"]},
+    "activeTradeId": {"anyOf": [{"$ref": "#/$defs/uuidV7"}, {"type": "null"}]},
+    "version": {
+      "type": "integer", "minimum": 1, "maximum": 9007199254740991,
+      "description": "Monotonically increasing per listing, not a schema version or global sequence. Full snapshots allow gaps; no-op commands/replays produce no new version/event."
+    },
+    "occurredAt": {
+      "type": "string", "format": "date-time", "pattern": "Z$",
+      "description": "UTC transition time, equal to the authority snapshot updatedAt. Never replaced with delivery/replay time."
+    },
+    "correlationId": {"type": "string", "pattern": "^[A-Za-z0-9._-]{1,64}$"}
+  },
+  "allOf": [{
+    "if": {"properties": {"status": {"const": "RESERVED"}}},
+    "then": {"properties": {"activeTradeId": {"$ref": "#/$defs/uuidV7"}}},
+    "else": {"properties": {"activeTradeId": {"type": "null"}}}
+  }],
+  "$defs": {
+    "uuidV7": {
+      "type": "string", "format": "uuid",
+      "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$",
+      "description": "Application-generated UUIDv7 per ADR-007."
+    }
+  },
+  "examples": [{
+    "eventId": "01950000-0000-7000-8000-000000000001",
+    "eventType": "ListingTradabilityChanged",
+    "schemaVersion": 1,
+    "aggregateType": "TradableListing",
+    "listingId": "01950000-0000-7000-8000-000000000002",
+    "sellerId": "01950000-0000-7000-8000-000000000003",
+    "status": "RESERVED",
+    "activeTradeId": "01950000-0000-7000-8000-000000000004",
+    "version": 2,
+    "occurredAt": "2026-12-01T10:00:00Z",
+    "correlationId": "listing-reservation-42"
+  }]
+}
