@@ -48,7 +48,8 @@ application services are added; Grafana provisions it as the default datasource.
 bounded in-memory storage, so traces disappear on restart. Persistent services use named volumes.
 The RocketMQ containers briefly start as root to assign their new named-volume directories to
 UID 3000, then run the JVM as the image's `rocketmq` user. The Java path is restored after
-switching users because this image's `su` resets it. Prometheus publishes port 19090 by default
+switching users because this image's `su` resets it. Nacos and Elasticsearch see two JVM
+processors to keep automatically sized thread pools modest. Prometheus publishes port 19090 by default
 to avoid the host's occupied 9090; change `PROMETHEUS_PORT` in `.env` when needed.
 
 RocketMQ uses the remoting client and bundled `mqadmin` tools; **no proxy is needed** for this
@@ -82,7 +83,7 @@ Configuration checks (no running stack needed):
 
 ```sh
 infrastructure/tests/config-check.sh
-bash -n infrastructure/scripts/*.sh infrastructure/postgres/init.sh
+for script in infrastructure/scripts/*.sh infrastructure/postgres/init.sh; do bash -n "$script"; done
 ```
 
 See `verification/` for the recorded acceptance results and any machine-specific limitations.

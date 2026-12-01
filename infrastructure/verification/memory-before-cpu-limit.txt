@@ -1,0 +1,10 @@
+CONTAINER ID   NAME                             CPU %     MEM USAGE / LIMIT   MEM %     NET I/O           BLOCK I/O         PIDS
+9bafe0e217df   marketplace-elasticsearch-1      0.65%     935.8MiB / 1GiB     91.39%    872B / 126B       41kB / 3.64MB     110
+9ec496ac6039   marketplace-jaeger-1             0.01%     11.24MiB / 256MiB   4.39%     1.98kB / 625B     102kB / 0B        12
+dddbbc6880b2   marketplace-prometheus-1         0.00%     32.35MiB / 256MiB   12.64%    1.86kB / 627B     4.1kB / 168kB     15
+8e5718448029   marketplace-grafana-1            0.16%     84.73MiB / 256MiB   33.10%    3.64MB / 45.4kB   20.5kB / 40.8MB   16
+f45f259863c1   marketplace-rocketmq-broker-1    6.69%     465MiB / 1GiB       45.41%    53.3kB / 101kB    324kB / 15MB      203
+6c3718b835da   marketplace-postgres-1           0.00%     22.27MiB / 512MiB   4.35%     2.87kB / 126B     0B / 983kB        6
+d747d7f396fa   marketplace-redis-1              0.43%     10.23MiB / 256MiB   4.00%     2.92kB / 126B     975kB / 0B        6
+d8fd6d2de7b3   marketplace-rocketmq-namesrv-1   0.23%     181.6MiB / 384MiB   47.29%    103kB / 51.9kB    279kB / 2.85MB    69
+ccfd28ea5200   marketplace-nacos-1              1.56%     747.8MiB / 768MiB   97.37%    3.26kB / 730B     508kB / 17.5MB    302

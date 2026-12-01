@@ -1,0 +1,27 @@
+  datname   |    owner
+------------+-------------
+ user_db    | user_svc
+ listing_db | listing_svc
+ trade_db   | trade_svc
+(3 rows)
+
+ wal_level
+-----------
+ logical
+(1 row)
+
+ max_replication_slots
+-----------------------
+ 10
+(1 row)
+
+ max_wal_senders
+-----------------
+ 10
+(1 row)
+
+                                                          version
+----------------------------------------------------------------------------------------------------------------------------
+ PostgreSQL 17.12 (Debian 17.12-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit
+(1 row)
+

@@ -47,6 +47,8 @@ services:
       JVM_XMS: 256m
       JVM_XMX: 384m
       JVM_XMN: 128m
+      # Size JVM and Nacos thread pools for a small developer workload.
+      JAVA_TOOL_OPTIONS: '-XX:ActiveProcessorCount=2'
       TZ: UTC
     ports: ["127.0.0.1:8848:8848", "127.0.0.1:9848:9848", "127.0.0.1:9849:9849"]
     volumes:
@@ -104,7 +106,7 @@ services:
       discovery.type: single-node
       # Security disabled ONLY for loopback-only local development.
       xpack.security.enabled: 'false'
-      ES_JAVA_OPTS: '-Xms512m -Xmx512m'
+      ES_JAVA_OPTS: '-Xms512m -Xmx512m -XX:ActiveProcessorCount=2'
     ports: ["127.0.0.1:9200:9200"]
     volumes: [elasticsearch-data:/usr/share/elasticsearch/data]
     mem_limit: 1g

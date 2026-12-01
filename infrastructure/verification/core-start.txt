@@ -1,11 +1,34 @@
- Image postgres:17 Pulling 
- Image apache/rocketmq:5.3.2 Pulling 
- Image redis:7.4 Pulling 
- Image nacos/nacos-server:v2.5.1 Pulling 
- Image apache/rocketmq:5.3.2 Pulling 
- Image apache/rocketmq:5.3.2 Error failed to resolve reference "docker.io/apache/rocketmq:5.3.2": failed to do request: Head "https://registry-1.docker.io/v2/apache/rocketmq/manifests/5.3.2": EOF
- Image apache/rocketmq:5.3.2 Interrupted 
- Image redis:7.4 Interrupted 
- Image postgres:17 Interrupted 
- Image nacos/nacos-server:v2.5.1 Interrupted 
-Error response from daemon: failed to resolve reference "docker.io/apache/rocketmq:5.3.2": failed to do request: Head "https://registry-1.docker.io/v2/apache/rocketmq/manifests/5.3.2": EOF
+$ infrastructure/scripts/up.sh core
+ Network marketplace_default Creating
+ Network marketplace_default Created
+ Container marketplace-nacos-1 Creating
+ Container marketplace-redis-1 Creating
+ Container marketplace-postgres-1 Creating
+ Container marketplace-rocketmq-namesrv-1 Creating
+ Container marketplace-nacos-1 Created
+ Container marketplace-rocketmq-namesrv-1 Created
+ Container marketplace-rocketmq-broker-1 Creating
+ Container marketplace-redis-1 Created
+ Container marketplace-postgres-1 Created
+ Container marketplace-rocketmq-broker-1 Created
+ Container marketplace-postgres-1 Starting
+ Container marketplace-rocketmq-namesrv-1 Starting
+ Container marketplace-redis-1 Starting
+ Container marketplace-nacos-1 Starting
+ Container marketplace-rocketmq-namesrv-1 Started
+ Container marketplace-rocketmq-namesrv-1 Waiting
+ Container marketplace-postgres-1 Started
+ Container marketplace-redis-1 Started
+ Container marketplace-nacos-1 Started
+ Container marketplace-rocketmq-namesrv-1 Healthy
+ Container marketplace-rocketmq-broker-1 Starting
+ Container marketplace-rocketmq-broker-1 Started
+$ infrastructure/scripts/wait-healthy.sh
+NAME                             IMAGE                       COMMAND                  SERVICE            CREATED          STATUS                    PORTS
+marketplace-nacos-1              nacos/nacos-server:v2.5.1   "sh bin/docker-start…"   nacos              16 seconds ago   Up 15 seconds (healthy)   127.0.0.1:8848->8848/tcp, 127.0.0.1:9848-9849->9848-9849/tcp
+marketplace-postgres-1           postgres:17                 "docker-entrypoint.s…"   postgres           16 seconds ago   Up 15 seconds (healthy)   127.0.0.1:5432->5432/tcp
+marketplace-redis-1              redis:7.4                   "docker-entrypoint.s…"   redis              16 seconds ago   Up 15 seconds (healthy)   127.0.0.1:6379->6379/tcp
+marketplace-rocketmq-broker-1    apache/rocketmq:5.3.2       "./docker-entrypoint…"   rocketmq-broker    15 seconds ago   Up 9 seconds (healthy)    127.0.0.1:10909->10909/tcp, 127.0.0.1:10911-10912->10911-10912/tcp
+marketplace-rocketmq-namesrv-1   apache/rocketmq:5.3.2       "./docker-entrypoint…"   rocketmq-namesrv   16 seconds ago   Up 15 seconds (healthy)   127.0.0.1:9876->9876/tcp
+PASS: all started services healthy
+PASS: core startup and healthy wait in 15.5 seconds (images cached)

@@ -1,0 +1,3 @@
+brokerIP1                                         =  127.0.0.1
+mappedFileSizeCommitLog                           =  67108864
+timerWheelEnable                                  =  true
