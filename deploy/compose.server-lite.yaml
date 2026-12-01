@@ -7,7 +7,7 @@ x-jvm: &jvm
 
 services:
   web:
-    image: nginx:alpine
+    image: nginx:1.31.10-alpine@sha256:7fc0fb4af7bf006aeb31aea88069976060f8f0a0a86b667126742cc17f4e31ae
     restart: unless-stopped
     mem_limit: 32m
     volumes:
@@ -21,12 +21,12 @@ services:
 
   gateway:
     <<: *jvm
-    image: marketplace/gateway:${IMAGE_TAG:-local}
+    image: marketplace/${RELEASE_ID:-local}/gateway:${IMAGE_TAG:-local}
     build:
-      context: ..
+      context: .
+      dockerfile: Dockerfile.runtime
       args:
         MODULE: marketplace-gateway
-        MAVEN_MIRROR_URL: ${MAVEN_MIRROR_URL:-}
     environment:
       USER_URL: http://user:8081
       LISTING_URL: http://listing:8082
@@ -35,30 +35,30 @@ services:
 
   user:
     <<: *jvm
-    image: marketplace/user:${IMAGE_TAG:-local}
+    image: marketplace/${RELEASE_ID:-local}/user:${IMAGE_TAG:-local}
     build:
-      context: ..
+      context: .
+      dockerfile: Dockerfile.runtime
       args:
         MODULE: marketplace-user
-        MAVEN_MIRROR_URL: ${MAVEN_MIRROR_URL:-}
 
   listing:
     <<: *jvm
-    image: marketplace/listing:${IMAGE_TAG:-local}
+    image: marketplace/${RELEASE_ID:-local}/listing:${IMAGE_TAG:-local}
     build:
-      context: ..
+      context: .
+      dockerfile: Dockerfile.runtime
       args:
         MODULE: marketplace-listing
-        MAVEN_MIRROR_URL: ${MAVEN_MIRROR_URL:-}
 
   trade:
     <<: *jvm
-    image: marketplace/trade:${IMAGE_TAG:-local}
+    image: marketplace/${RELEASE_ID:-local}/trade:${IMAGE_TAG:-local}
     build:
-      context: ..
+      context: .
+      dockerfile: Dockerfile.runtime
       args:
         MODULE: marketplace-trade
-        MAVEN_MIRROR_URL: ${MAVEN_MIRROR_URL:-}
 
   # PostgreSQL and Redis join this private network when M1 needs persistence.
   # No database, Redis, Nacos, RocketMQ or search service is started by this skeleton.

@@ -1,33 +1,218 @@
 #!/bin/sh
 set -eu
-cd "$(dirname "$0")/.."
-: "${EDGE_NETWORK:?Set EDGE_NETWORK to the existing Caddy Docker network}"
-export EDGE_NETWORK
+umask 077
+stage=$(cd "$(dirname "$0")/.." && pwd -P)
+[ "$(basename "$(dirname "$stage")")" = .staging ] || { echo 'Activate a fresh .staging bundle.' >&2; exit 2; }
+root=$(cd "$stage/../.." && pwd -P)
+id=$(basename "$stage")
+case "$id" in ''|[!a-z0-9]*|*[!a-z0-9_.-]*) echo 'Invalid release ID.' >&2; exit 2 ;; esac
+: "${IMAGE_TAG:?Set IMAGE_TAG to the shipped Git revision}"
+: "${EDGE_NETWORK:?Set EDGE_NETWORK to the Caddy network}"
+case "$EDGE_NETWORK" in *[!A-Za-z0-9_.-]*) echo 'Invalid edge network.' >&2; exit 2 ;; esac
+revision=$(cat "$stage/REVISION")
+case "$revision" in *[!0-9a-f]*|'') echo 'Invalid revision.' >&2; exit 2 ;; esac
+[ "${#revision}" -eq 40 ] && [ "$IMAGE_TAG" = "$(printf '%s' "$revision" | cut -c1-12)" ] || exit 2
+(cd "$stage" && sha256sum -c SHA256SUMS)
+mkdir -p "$root/releases" "$root/revisions" "$root/attempts"
+log="$root/attempts/$id.log"
+record() { printf '%s\n' "$*" | tee -a "$log"; }
+mkdir "$root/.deploy-lock" || { record 'activation=busy'; exit 1; }
+previous=$(readlink "$root/current" || true)
+old_previous=$(readlink "$root/previous" || true)
+registered=$(readlink "$root/revisions/$revision" || true)
+case "$registered" in
+    ../releases/*) registered=${registered#../} ;;
+    '') ;;
+    *) echo 'Invalid revision reference.' >&2; rmdir "$root/.deploy-lock"; exit 2 ;;
+esac
+for pointer in "$previous" "$old_previous" "$registered"; do
+    case "$pointer" in
+        '') ;;
+        releases/*)
+            pointer_id=${pointer#releases/}
+            case "$pointer_id" in ''|[!a-z0-9]*|*[!a-z0-9_.-]*) echo 'Invalid recorded release.' >&2; rmdir "$root/.deploy-lock"; exit 2 ;; esac
+            ;;
+        *) echo 'Unexpected release pointer.' >&2; rmdir "$root/.deploy-lock"; exit 2 ;;
+    esac
+done
+release="$root/releases/$id"
+live_touched=false
+committed=false
+project=${COMPOSE_PROJECT_NAME:-marketplace}
 export COMPOSE_PARALLEL_LIMIT=1
+
+compose_release() {
+    directory=$1
+    shift
+    IMAGE_TAG=$(cut -c1-12 "$directory/REVISION") \
+    RELEASE_ID=$(basename "$directory") EDGE_NETWORK=$(cat "$directory/EDGE_NETWORK") \
+        docker compose -p "$project" -f "$directory/deploy/compose.server-lite.yaml" "$@"
+}
+
+image_name() {
+    if [ "$2" = web ]; then
+        sed -n 's/^    image: \(nginx:.*\)$/\1/p' "$1/deploy/compose.server-lite.yaml"
+    else
+        printf 'marketplace/%s/%s:%s' "$(basename "$1")" "$2" "$(cut -c1-12 "$1/REVISION")"
+    fi
+}
+
+save_image_ids() {
+    directory=$1
+    for service in gateway user listing trade web; do
+        image=$(docker image inspect "$(image_name "$directory" "$service")" --format '{{.Id}}') || return 1
+        [ -n "$image" ] || return 1
+        printf '%s %s\n' "$service" "$image"
+    done
+}
+
+verify_image_ids() {
+    directory=$1
+    while read -r service expected; do
+        actual=$(docker image inspect "$(image_name "$directory" "$service")" --format '{{.Id}}') || return 1
+        [ "$actual" = "$expected" ] || return 1
+    done < "$directory/IMAGE_IDS"
+}
+
+ensure_web_image() {
+    if ! docker image inspect "$(image_name "$1" web)" >/dev/null 2>&1; then
+        compose_release "$1" pull web
+    fi
+}
+
+verify_running_images() {
+    directory=$1
+    while read -r service expected; do
+        container=$(compose_release "$directory" ps -q "$service") || return 1
+        [ -n "$container" ] || return 1
+        actual=$(docker inspect --format '{{.Image}}' "$container") || return 1
+        [ "$actual" = "$expected" ] || return 1
+    done < "$directory/IMAGE_IDS"
+}
+
+healthy() {
+    directory=$1
+    count=0
+    while [ "$count" -lt "${HEALTH_ATTEMPTS:-60}" ]; do
+        if health=$(compose_release "$directory" exec -T web wget -qO- -T 5 http://localhost/api/v1/health); then
+            if printf '%s' "$health" | grep -Eq '"status"[[:space:]]*:[[:space:]]*"UP"' && \
+                    ! printf '%s' "$health" | grep -Eq '"status"[[:space:]]*:[[:space:]]*"DOWN"'; then
+                record "health=$health"
+                return 0
+            fi
+        fi
+        count=$((count + 1))
+        sleep 2
+    done
+    return 1
+}
+
+replace_pointer() {
+    name=$1
+    target=$2
+    if [ -z "$target" ]; then
+        if [ -L "$root/$name" ]; then rm "$root/$name"; fi
+        return
+    fi
+    temporary=$(mktemp -d "$root/.pointer.XXXXXXXX") || return 1
+    ln -s "$target" "$temporary/link" || return 1
+    # Both forms replace a symlink itself, rather than moving into its target directory.
+    case "$(uname -s)" in
+        Darwin) mv -fh "$temporary/link" "$root/$name" || return 1 ;;
+        *) mv -Tf "$temporary/link" "$root/$name" || return 1 ;;
+    esac
+    rmdir "$temporary"
+}
+
+finish() {
+    status=$?
+    trap - EXIT INT TERM
+    set +e
+    if [ "$live_touched" = true ] && [ "$committed" = false ]; then
+        record 'activation=failed; restoring previous deployment'
+        compose_release "$release" down
+        cleaned=$?
+        if [ -n "$previous" ]; then
+            if verify_image_ids "$root/$previous" && compose_release "$root/$previous" up -d --force-recreate --no-build --pull never && healthy "$root/$previous" && verify_running_images "$root/$previous"; then
+                rollback_result=restored
+            else
+                rollback_result=failed
+            fi
+        elif [ "$cleaned" -eq 0 ]; then
+            rollback_result=first-deploy-cleaned
+        else
+            rollback_result=failed
+        fi
+        if ! replace_pointer current "$previous"; then rollback_result=failed; fi
+        if ! replace_pointer previous "$old_previous"; then rollback_result=failed; fi
+        record "rollback=$rollback_result"
+    fi
+    if [ "$status" -ne 0 ] && [ "$live_touched" = false ]; then
+        record 'activation=failed; rollback=not-needed; live deployment untouched'
+    fi
+    rmdir "$root/.deploy-lock"
+    printf 'Memory after deployment:\n'
+    free -h
+    exit "$status"
+}
+trap finish EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 printf 'Memory before deployment:\n'
 free -h
-trap 'printf "Memory after deployment:\n"; free -h' EXIT
-
-git pull --ff-only
-export IMAGE_TAG="$(git rev-parse --short=12 HEAD)"
-printf 'Building revision %s; previous image tags are retained for rollback.\n' "$IMAGE_TAG"
-docker compose -f deploy/compose.server-lite.yaml build
-docker compose -f deploy/compose.server-lite.yaml up -d --force-recreate
-
-attempt=0
-while [ "$attempt" -lt 60 ]; do
-    if health=$(docker compose -f deploy/compose.server-lite.yaml exec -T web \
-            wget -qO- -T 5 http://localhost/api/v1/health); then
-        if printf '%s' "$health" | grep -Eq '"status"[[:space:]]*:[[:space:]]*"UP"' && \
-                ! printf '%s' "$health" | grep -Eq '"status"[[:space:]]*:[[:space:]]*"DOWN"'; then
-            printf 'Health: %s\n' "$health"
-            docker stats --no-stream $(docker compose -f deploy/compose.server-lite.yaml ps -q)
-            exit 0
-        fi
+record "attempt=$id revision=$revision"
+# Bind even a build-failing upload, so a later retry cannot change that revision's payload.
+fingerprint="$(sha256sum "$stage/SHA256SUMS" | cut -d ' ' -f1):$EDGE_NETWORK"
+identity="$root/revisions/$revision.payload"
+if [ -e "$identity" ]; then
+    [ "$(cat "$identity")" = "$fingerprint" ] || { record 'revision-conflict=payload-or-network'; exit 1; }
+else
+    printf '%s\n' "$fingerprint" > "$identity"
+    chmod a-w "$identity"
+fi
+printf '%s\n' "$EDGE_NETWORK" > "$stage/EDGE_NETWORK"
+if [ -z "$previous" ]; then
+    existing=$(compose_release "$stage" ps -aq)
+    networks=$(docker network ls -q --filter "label=com.docker.compose.project=$project")
+    if [ -n "$existing$networks" ]; then
+        record 'activation=refused; unmanaged project containers or networks exist'
+        exit 1
     fi
-    attempt=$((attempt + 1))
-    sleep 2
-done
-printf 'Services did not become healthy; inspect logs before changing ingress.\n' >&2
-docker compose -f deploy/compose.server-lite.yaml logs --tail=80
-exit 1
+fi
+if [ -n "$registered" ]; then
+    release="$root/$registered"
+    if ! cmp -s "$stage/SHA256SUMS" "$release/SHA256SUMS" || [ "$EDGE_NETWORK" != "$(cat "$release/EDGE_NETWORK")" ]; then
+        record 'revision-conflict=payload-or-network; live deployment untouched'
+        exit 1
+    fi
+    ensure_web_image "$release"
+    verify_image_ids "$release"
+    if [ "$previous" = "$registered" ]; then
+        live_touched=true
+        compose_release "$release" up -d --no-build --pull never
+        healthy "$release"
+        verify_running_images "$release"
+        record 'activation=reused-current; current and previous unchanged'
+        committed=true
+        exit 0
+    fi
+    record "activation=reusing-complete-release $registered"
+else
+    [ ! -e "$release" ] || { record 'activation=refused; release already exists'; exit 1; }
+    ensure_web_image "$stage"
+    compose_release "$stage" build
+    save_image_ids "$stage" > "$stage/IMAGE_IDS"
+    mv "$stage" "$release"
+    chmod -R a-w "$release"
+    replace_pointer "revisions/$revision" "../releases/$id"
+fi
+live_touched=true
+compose_release "$release" up -d --force-recreate --no-build --pull never
+healthy "$release"
+verify_running_images "$release"
+containers=$(compose_release "$release" ps -q)
+docker stats --no-stream $containers || record 'memory-stats=unavailable'
+replace_pointer previous "$previous"
+replace_pointer current "releases/$(basename "$release")"
+record 'activation=healthy; current updated'
+committed=true

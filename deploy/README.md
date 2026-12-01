@@ -1,32 +1,173 @@
-# Server-lite demo
+# Snapshot-based server-lite deployment
 
-This deployment serves the static landing page and four infrastructure-free Java skeletons: gateway, user, listing and trade. Search and all business features remain planned. Database, Redis, Nacos and messaging are deliberately absent at this stage. The page displays target architecture separately from current service health.
+The server runs nginx, gateway, user, listing and trade without Maven, Git or
+private-repository access. Search and business features remain planned. The root
+multi-stage Dockerfile remains available for local/CI source builds; server-lite
+uses `deploy/Dockerfile.runtime` with prebuilt Java 21 JARs.
 
-## Before deploying
+## Build exactly the committed revision
 
-Run these commands **on the Ubuntu linux/amd64 server**, from a clone of this repository. Images are built there, using the server's native architecture; no Mac-built image is shipped to the server. The official Maven/JDK and Temurin JRE base images support both amd64 and arm64.
+Run shipping from a local checkout with JDK 21. `ship.sh` archives **HEAD**, builds
+inside that isolated tracked snapshot with `./mvnw -B -q -DskipTests clean package`,
+and assembles a checksummed bundle. Maven uses the Git commit time as
+`project.build.outputTimestamp`, so retries produce reproducible JAR archives. Dirty tracked edits, untracked files, ignored
+`.env` files, existing target directories and local prepared JARs do not enter it.
+Commit changes before shipping them. Tests belong to the merge gate, not shipping.
 
-Docker Engine with Compose v2, Git, an existing Caddy container and its shared external Docker network are required. Find Caddy's actual network with `docker inspect <caddy-container>`; do not guess or recreate it. The clone and `deploy/nginx.conf` must remain present because nginx uses read-only bind mounts.
+The bundle contains tracked web assets, an explicit list of runtime deployment
+files, four Boot JARs, `REVISION` (the full Git SHA) and `SHA256SUMS`. Its image tag
+is the first 12 SHA characters. Artifact filenames currently use version
+`0.1.0-SNAPSHOT`; update the copy paths when the Maven version changes.
 
-The aggregate memory limit is **1,056 MiB**: four JVM containers at 256 MiB plus nginx at 32 MiB. This is under ADR-009's 1.2 GiB container limit budget; Docker and build memory are additional. The JVM defaults are `-Xmx160m -XX:+UseSerialGC -XX:MaxMetaspaceSize=96m`. Heap and metaspace are maxima, not a guarantee that native overhead fits: inspect actual memory after deployment. Avoid parallel builds on the shared 2-vCPU server:
+To prepare without making any network connection:
 
 ```sh
-export COMPOSE_PARALLEL_LIMIT=1
-export EDGE_NETWORK=<existing-caddy-network>
-# Record the currently deployed IMAGE_TAG before replacing the stack.
-docker compose -f deploy/compose.server-lite.yaml images
-./deploy/deploy.sh
+export JAVA_HOME="$HOME/.local/jdks/temurin-21/Contents/Home"
+deploy/ship.sh --prepare-only
+# Prints a fresh deploy/prepared/<attempt-id> bundle path, ignored by Git.
 ```
 
-The script prints `free -h` before/after, pulls with `git pull --ff-only`, tags images with the checked-out commit, builds with tests, recreates the stack (including nginx so updated bind-mounted configuration is loaded) and waits for all three downstream health probes to report UP through nginx. It prints `docker stats --no-stream` on success. A failed wait leaves containers available for diagnosis and exits nonzero. It never changes Caddy or DNS.
+For shipping:
 
-For networks that cannot reach Maven Central, optionally export `MAVEN_MIRROR_URL=https://maven.aliyun.com/repository/central` before building. The repository and normal builds do not require a mirror.
+```sh
+DEPLOY_HOST=ubuntu@<ip> \
+DEPLOY_SSH_OPTS="-i ~/.ssh/<key> -o IdentitiesOnly=yes" \
+EDGE_NETWORK=deploy_default deploy/ship.sh
+```
 
-## Ingress
+Set `EDGE_NETWORK` to the actual existing Caddy Docker network. SSH destinations
+support an SSH alias, DNS name or IPv4 address, optionally prefixed by `user@`.
+SSH flags are whitespace-separated, not shell code; use an SSH config alias for
+key paths with spaces or more elaborate options.
 
-Only nginx joins both the private internal backend network and `EDGE_NETWORK`, using the alias `marketplace-web`. No container publishes host ports. The gateway and business services join only the private network. Public requests flow Caddy → nginx → gateway; nginx serves the landing page and proxies `/api/` without stripping the path.
+`DEPLOY_DIR` defaults to the home-relative path `marketplace` (remote
+`~/marketplace`). Absolute paths such as `/srv/marketplace` also work if writable.
+Each component must start with an ASCII letter, digit or underscore and continue
+with letters, digits, underscores, dots or hyphens. No trailing/repeated slash,
+`.`/`..` component, `~`, whitespace, quotes or shell expressions are accepted.
+Both remote commands start from the remote user's home, so a relative destination
+has the same meaning for rsync and activation. The destination sent to rsync is
+plain `host:marketplace/.staging/<attempt>/`, without shell expansion syntax.
 
-Set the DNS A record for `market.mortyyjt.site` to the server. Back up the existing Caddyfile, then add this block to the existing Caddy configuration:
+## One transfer, then activation
+
+Every invocation creates a new attempt ID, even for the same Git SHA. One
+`rsync -az --delete` uploads the complete bundle into a **new, private 0700**
+`.staging/<attempt>` directory. The rsync receiver creates that directory and
+refuses a collision. Source bundle permissions are also 0700, so archive-mode
+rsync cannot widen the staging root permissions. No transfer targets a live or
+previous release. Interrupted uploads remain isolated in `.staging`; the script
+exits without activation. A retry always uses a different directory.
+
+After rsync succeeds, the client waits 30 seconds, then makes one explicit SSH
+call to the staged `deploy/deploy.sh`, exporting `IMAGE_TAG` and `EDGE_NETWORK`.
+There is no preflight SSH connection. Avoid opening another connection during
+that interval because the server rejects connections spaced less than 30 seconds
+apart. The real host needs access to Docker/Compose, the existing Caddy Docker network,
+rsync, `sha256sum`, `free` and a POSIX shell. Its runtime build needs the amd64
+`eclipse-temurin:21-jre` base image (cached or pullable from Docker Hub). nginx is
+pinned to a multi-platform digest in Compose; activation pulls it if absent and
+verifies/records its ID before touching live services. Shipping never edits DNS or the shared Caddy configuration.
+
+## Release transaction and automatic rollback
+
+The deployment root contains:
+
+```text
+marketplace/
+  .staging/<attempt>/        # private uploads; incomplete ones are never activated
+  releases/<attempt>/       # complete, checksum-verified, read-only bundles
+  current -> releases/...   # last successfully activated release
+  previous -> releases/...  # release preceding current
+  revisions/<full-sha> -> ../releases/... # canonical immutable payload
+  revisions/<full-sha>.payload # immutable checksum/network identity, even if build fails
+  attempts/<attempt>.log    # activation and rollback results
+  .deploy-lock/             # exclusive activation lock, removed on normal exit
+```
+
+Activation verifies the SHA and checksums before touching the live stack. An
+exclusive directory lock prevents concurrent activations. For a new revision it
+builds only runtime images in private staging, records the four JVM image IDs and pinned nginx image ID,
+then promotes the complete bundle with a same-root rename and removes write
+permissions. Existing releases are never overwritten. Each canonical release
+uses JVM images named `marketplace/<release-id>/<service>:<git-short-sha>`, so another
+revision cannot retag the images needed for rollback. `IMAGE_IDS` and
+`EDGE_NETWORK` are recorded runtime metadata alongside the checksummed payload.
+
+A full-SHA registry binds a revision to one immutable payload. The checksum and
+network identity is recorded before building, so even a failed build cannot be
+retried with different bytes under the same revision. A retry with the
+same checksums and network reuses that release and its recorded images; it never
+rebuilds or overwrites them. A different payload or network for the same revision
+is rejected as a conflict before changing live state. If the canonical release
+is already current, activation runs idempotent `compose up -d --no-build` first,
+checks health and all five running container image IDs, then returns success
+without changing `current` or `previous`. Healthy, matching containers stay in
+place; missing or partial containers are recreated for manual recovery. This also handles a lost success
+acknowledgement: retrying B does not replace rollback A with a duplicate B.
+A retry after a failed activation can activate the original complete candidate.
+
+The script recreates the fixed **marketplace** Compose project with that release's
+own web/config bind mounts and checks all backend health statuses through nginx.
+Only after the health gate does it atomically replace `current` and preserve the
+old release as `previous`. Previous files and images are retained automatically;
+no manual backup is needed. Memory before/after and container stats are printed.
+`HEALTH_ATTEMPTS` defaults to 60 with two-second pauses and can be reduced for
+local failure exercises.
+
+If `up` partially fails, the health gate fails, or a catchable signal interrupts
+activation, an exit handler tears down the candidate and recreates the previous
+release using its recorded image namespace, Git tag and edge network, without
+building or pulling. It checks restored health and records `rollback=restored`
+or `rollback=failed` in the attempt log. Pointers return to their initial values.
+On a first deployment failure there is no previous release: it removes the
+candidate project and leaves `current` absent, recording
+`rollback=first-deploy-cleaned` (or a cleanup failure). A build failure leaves the
+live deployment untouched. Any unmanaged containers (including stopped ones) or networks for the chosen
+project are refused whenever `current` is absent, even for a registered retry: migrate it explicitly rather than pretending a rollback identity exists.
+
+The edge network is external and is never removed by deployment/rollback. Other
+Compose projects are untouched. SIGKILL, host failure or loss of Docker itself
+cannot be recovered by a shell trap: inspect the attempt log, running containers
+and lock before recovering manually. Do not delete a lock while its owner is
+still deploying. Failed complete releases and incomplete staging directories
+are retained for diagnosis; remove only inactive attempts after inspection.
+
+## Manual recovery
+
+If automatic rollback reports failure, inspect `current`, `previous` and
+`attempts/`. To restore a retained known-good revision, submit its exact original
+payload through the same transaction, rather than changing symlinks by hand.
+Run from the deployment root in an existing server session:
+
+```sh
+root=$PWD
+release="$root/releases/<known-good-release-id>"
+attempt=rollback-$(date -u +%Y%m%d%H%M%S)-$$
+stage="$root/.staging/$attempt"
+mkdir -m 700 "$stage"
+cp "$release/REVISION" "$release/SHA256SUMS" "$stage/"
+cp -R "$release/deploy" "$release/web" "$stage/"
+export IMAGE_TAG=$(cut -c1-12 "$release/REVISION")
+export EDGE_NETWORK=$(cat "$release/EDGE_NETWORK")
+sh "$stage/deploy/deploy.sh"
+```
+
+This reuses the known-good immutable images, recreates its original mounts,
+checks health, then updates `current` and retains the displaced release as
+`previous`. If the restoration itself fails, its exit handler attempts to restore
+the release that was current before the command. A missing or retagged recorded
+image is a failure; it is not silently rebuilt under the old identity.
+
+Do not prune retained release images while they may be needed for rollback.
+`current` records a successful activation; after a failed rollback it identifies
+the last known-good release, not a guarantee that its containers are running.
+
+## Ingress and runtime budget
+
+Only nginx joins the external edge network as `marketplace-web`; JVM services
+join only the project's internal backend network. No host ports are published.
+Keep the existing Caddy site block:
 
 ```caddyfile
 market.mortyyjt.site {
@@ -35,50 +176,72 @@ market.mortyyjt.site {
 }
 ```
 
-Validate the edited file with `caddy validate --config <Caddyfile-path>` in the existing Caddy environment, then gracefully apply it with `caddy reload --config <Caddyfile-path>`. Verify both the existing sites and the new domain. To roll back ingress, restore the Caddyfile backup, validate and reload again. Do not replace or restart the shared proxy.
+Back up, validate and gracefully reload Caddy when changing its configuration;
+verify existing sites too. Set the domain's DNS A record separately.
+
+Container limits total 1,056 MiB: four JVMs at 256 MiB and nginx at 32 MiB. JVM
+defaults remain `-Xmx160m -XX:+UseSerialGC -XX:MaxMetaspaceSize=96m`. Native buffers,
+code cache and thread stacks also consume memory; the gateway has shown tight
+headroom locally. This is a single-node demo with simulated payments, not HA.
+The public health endpoint uses HTTP 200 plus JSON UP/DOWN, so checking HTTP alone
+is insufficient. The gate checks the body. Health is reachability, not completed
+business functionality.
+
+## Local verification (no server SSH)
 
 ```sh
-curl --fail https://market.mortyyjt.site/
-curl --fail https://market.mortyyjt.site/api/v1/health
+python3 -m unittest discover -s deploy/tests -v
+sh -n deploy/ship.sh deploy/deploy.sh
+./mvnw -B verify
+deploy/ship.sh --prepare-only
 ```
 
-## Health semantics
-
-`GET /api/v1/health` always returns HTTP 200 when the gateway can answer. Its JSON `status` is UP only when user, listing and trade are all UP. Each service is probed concurrently at `/actuator/health`, with a one-second timeout covering connection and body. Errors, non-UP health states and invalid/empty responses become DOWN for that service. This endpoint does not expose internal URLs or exception details.
-
-A JSON DOWN result must be checked even with HTTP 200; `curl --fail` alone is insufficient. The deploy script checks the body. The page marks the gateway unreachable and downstream status unknown if the aggregate endpoint cannot be fetched; it never preserves stale UP readings after a failed refresh. Search is explicitly marked not deployed. This is a reachability check, not a functional marketplace acceptance test.
-
-## Rollback
-
-Keep previous commit-tagged JVM images; do not prune images during deployment. Record both the previous code revision (for the bind-mounted web files/configuration) and image tag. Use a clean checkout, then:
+Use the printed bundle as a staged release under a disposable local root:
 
 ```sh
-export EDGE_NETWORK=<existing-caddy-network>
-docker compose -f deploy/compose.server-lite.yaml down
-# Restore the old web/configuration revision as well as the application images.
-git checkout <previous-deployed-commit>
-export IMAGE_TAG=<previous-12-character-image-tag>
-docker compose -f deploy/compose.server-lite.yaml up -d --force-recreate --no-build --pull never
-docker compose -f deploy/compose.server-lite.yaml exec -T web wget -qO- http://localhost/api/v1/health
+root=$(mktemp -d)
+mkdir "$root/.staging"
+# Copy the printed bundle into "$root/.staging/first-attempt".
+export COMPOSE_PROJECT_NAME=marketplace-local-$$
+export EDGE_NETWORK=marketplace-edge-test-$$
+docker network create "$EDGE_NETWORK"
+EDGE_NETWORK="$EDGE_NETWORK" \
+IMAGE_TAG=$(cut -c1-12 "$root/.staging/first-attempt/REVISION") \
+  sh "$root/.staging/first-attempt/deploy/deploy.sh"
+# Inspect "$root/current", its health and attempts/first-attempt.log.
+if [ -L "$root/current" ]; then
+    release="$root/$(readlink "$root/current")"
+    RELEASE_ID=$(basename "$release") IMAGE_TAG=$(cut -c1-12 "$release/REVISION") \
+      docker compose -p "$COMPOSE_PROJECT_NAME" -f "$release/deploy/compose.server-lite.yaml" down
+fi
+docker network rm "$EDGE_NETWORK"
 ```
 
-`down` stops only this Compose project, preserves the external edge network and does not touch other applications. nginx uses the upstream `nginx:alpine` image, so record its image ID before deployment if exact nginx rollback is needed. If a previous local image tag is absent, rebuild the previous revision; do not silently start a newer image. Return to your tracked deployment branch before the next `deploy.sh` run.
+Activation prints Linux `free -h`; local macOS exercises can substitute a local
+`free` reporting shim. Shipping regression tests use real temporary Git repos and
+local command stubs. Protocol tests run real rsync with a local shell transport,
+including interrupted transfers, and never open SSH connections. Activation tests
+exercise partial `up`, unhealthy candidates, first deployment cleanup, failed
+rollback recording and recovery of the already-current release. Docker integration exercises should additionally verify a
+same-SHA retry and a failed candidate restoring a real previous stack.
 
-## Local verification
+For source-in-Docker builds instead of shipping, the unchanged root Dockerfile
+remains available: `docker build --build-arg MODULE=marketplace-gateway -t
+marketplace/gateway:source .` (optional `MAVEN_MIRROR_URL` build argument).
 
-Docker Desktop runs the same stack on arm64 on Apple Silicon. Create a disposable edge network and run:
+The opt-in integration driver `python3 deploy/tests/local_acceptance.py` exercises
+real Docker/Compose and rsync in disposable local source/target roots. It accepts only local Unix Docker endpoints and uses a run-specific Compose
+project; its safety checks remain active under `python -O`. It refuses collisions
+and cleans only resources created by that run. It creates A/B fixture
+commits, injects dirty/ignored files, interrupts a transfer after a completed
+REVISION file, tests successful/lost-ack retries and payload conflicts, follows
+the documented rollback, and forces real build/health failures and a partial
+service replacement. It verifies all four image IDs, mounted paths, served bytes,
+nginx configuration and outside sentinel files. Separate nginx stand-ins verify
+that a shared proxy and sibling container retain their IDs, restart counts and
+served bytes; they are not the production Caddy or application.
 
-```sh
-docker network create marketplace-edge-test
-export EDGE_NETWORK=marketplace-edge-test
-export COMPOSE_PARALLEL_LIMIT=1
-docker compose -f deploy/compose.server-lite.yaml build
-docker compose -f deploy/compose.server-lite.yaml up -d
-docker compose -f deploy/compose.server-lite.yaml exec -T web wget -qO- http://localhost/api/v1/health
-docker compose -f deploy/compose.server-lite.yaml exec -T web wget -qO- http://localhost/
-docker stats --no-stream $(docker compose -f deploy/compose.server-lite.yaml ps -q)
-docker compose -f deploy/compose.server-lite.yaml down
-docker network rm marketplace-edge-test
-```
-
-The stack intentionally has no published ports. To view it in a host browser locally, add a temporary override outside the repository that publishes only `web` on a free localhost port; do not carry that override to the server. Static content also opens directly from `web/index.html`, but live status requires the nginx/gateway path.
+No real SSH client runs in that driver: a local shell transport replaces it.
+The 30-second sleep invocation is recorded but its delay is bypassed; health
+polling still uses real time. The driver retains snapshots/logs in its printed
+temporary evidence directory and removes its own containers and networks.
