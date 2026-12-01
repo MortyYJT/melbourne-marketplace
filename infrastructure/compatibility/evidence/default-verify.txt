@@ -1,0 +1,41 @@
+$ infrastructure/scripts/up.sh core
+$ infrastructure/scripts/wait-healthy.sh
+$ ./mvnw -B verify
+[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.217 s -- in com.melbournemarketplace.common.CommonComponentsTests
+[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.297 s -- in com.melbournemarketplace.gateway.GatewayApplicationTests
+[INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.480 s -- in com.melbournemarketplace.gateway.PublicHealthTests
+[INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.263 s -- in com.melbournemarketplace.user.InternalTokenServerTests
+[INFO] Tests run: 20, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.273 s -- in com.melbournemarketplace.user.CommonWebTests
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.103 s -- in com.melbournemarketplace.user.UserApplicationTests
+[INFO] Tests run: 26, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.958 s -- in com.melbournemarketplace.listing.ListingApplicationTests
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.895 s -- in com.melbournemarketplace.trade.TradeApplicationTests
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.916 s -- in com.melbournemarketplace.search.SearchApplicationTests
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0
+COMPAT PASS: Flyway migration + MyBatis-Plus insert/select/update/delete on PostgreSQL 17
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.955 s -- in com.melbournemarketplace.compat.DatabaseCompatibilityIT
+COMPAT PASS: Redisson lock excludes another client and transfers after release on Redis 7.4
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.029 s -- in com.melbournemarketplace.compat.RedissonCompatibilityIT
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0
+[INFO] marketplace-parent ................................. SUCCESS [  0.001 s]
+[INFO] marketplace-common ................................. SUCCESS [  0.702 s]
+[INFO] marketplace-gateway ................................ SUCCESS [  7.667 s]
+[INFO] marketplace-user ................................... SUCCESS [  1.875 s]
+[INFO] marketplace-listing ................................ SUCCESS [  1.158 s]
+[INFO] marketplace-trade .................................. SUCCESS [  1.087 s]
+[INFO] marketplace-search ................................. SUCCESS [  1.101 s]
+[INFO] marketplace-compat ................................. SUCCESS [  4.035 s]
+[INFO] BUILD SUCCESS
+[INFO] Total time:  17.745 s
+Aggregate current run: tests=43 failures=0 errors=0 skipped=0
+RocketMqCompatibilityIT excluded; DatabaseCompatibilityIT and RedissonCompatibilityIT ran.
+Core status after verify:
+marketplace-infra-nacos-1: healthy
+marketplace-infra-postgres-1: healthy
+marketplace-infra-redis-1: healthy
+marketplace-infra-rocketmq-broker-1: healthy
+marketplace-infra-rocketmq-namesrv-1: healthy

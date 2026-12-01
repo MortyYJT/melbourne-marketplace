@@ -1,0 +1,2 @@
+$ python3 infrastructure/compatibility/server-lite-smoke.py
+COMPAT PASS: unchanged server-lite stack, no infra/profile, {"status": "UP", "services": {"user": {"status": "UP"}, "listing": {"status": "UP"}, "trade": {"status": "UP"}}}
