@@ -2,14 +2,22 @@ openapi: 3.1.0
 info:
   title: Melbourne Marketplace Listing API
   version: 1.0.0
-  description: 'M2-01 draft for lead review. Owner mutations verify JWT sub in Listing, not only at the gateway.
-    Trade owns tradability (ADR-002); public status is a versioned, eventually consistent projection. All money
-    is integer AUD cents and times are UTC. No exact address/coordinates/contact fields are accepted or exposed.
-    Keyed commands follow ADR-006: scope (userId, method + route template, key), SHA-256 of effective request including
-    concrete target ID, 24-hour final response replay; differing input returns 422. Correlation transport fields
-    are refreshed on replay. See README.md for protocol/review decisions and errors.md for shared RFC 9457 errors.
-    Authenticate and authorize before keyed replay; completed replay precedes current resource version/state checks.
-    Restrictions on archived state and expectedContentVersion apply to new intents, not completed same-request replay.'
+  description: 'M2-01 contract draft; lead decisions approved 2026-12-01, independent review pending. Owner mutations
+    verify JWT sub in Listing, not only at the gateway. Trade owns tradability (ADR-002); public status is a versioned,
+    eventually consistent projection. All money is integer AUD cents and times are UTC. No exact address/coordinates/contact
+    fields are accepted or exposed. Keyed commands follow ADR-006: scope (userId, method + route template, key),
+    SHA-256 of effective request including concrete target ID, 24-hour final response replay; differing input returns
+    422. Correlation transport fields are refreshed on replay. See README.md for protocol/review decisions and errors.md
+    for shared RFC 9457 errors. Authenticate and authorize before keyed replay; completed replay precedes current
+    resource version/state checks. Restrictions on archived state and expectedContentVersion apply to new intents,
+    not completed same-request replay. Publish/unpublish use the existing ADR-006 row: IN_PROGRESS, UNCERTAIN or
+    COMPLETED. Retain its frozen internal command and request hash. On Trade transport failure/timeout return 503
+    and release only execution ownership, marking UNCERTAIN; do not delete the row. Same-intent/same-key retry claims
+    that row and re-sends the frozen command without recapturing expectedVersion. IN_PROGRESS/UNCERTAIN authority
+    rows block competing writes. Events converge projections but never resolve uncertainty. Only a final confirmed
+    Trade result completes the row with its stored public response; transient REQUEST_IN_PROGRESS leaves it UNCERTAIN
+    after releasing the execution claim. UNCERTAIN rows are exempt from the 24h cleanup; completed rows follow ADR-006
+    retention.'
 servers:
 - url: /
   description: Public gateway origin
@@ -43,7 +51,7 @@ paths:
               schema:
                 type: string
                 const: no-store
-              description: Do not store caller-dependent listing or operation responses.
+              description: Do not store caller-dependent listing or command responses.
             Location:
               schema:
                 type: string
@@ -88,7 +96,7 @@ paths:
               schema:
                 type: string
                 const: no-store
-              description: Do not store caller-dependent listing or operation responses.
+              description: Do not store caller-dependent listing or command responses.
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ListingPage'}
@@ -128,7 +136,7 @@ paths:
               schema:
                 type: string
                 const: no-store
-              description: Do not store caller-dependent listing or operation responses.
+              description: Do not store caller-dependent listing or command responses.
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ListingPage'}
@@ -159,7 +167,7 @@ paths:
               schema:
                 type: string
                 const: no-store
-              description: Do not store caller-dependent listing or operation responses.
+              description: Do not store caller-dependent listing or command responses.
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ListingView'}
@@ -172,10 +180,10 @@ paths:
       operationId: updateListing
       summary: Edit draft or confirmed-offline metadata
       description: 'Owner only. Version mismatch is VERSION_CONFLICT. Listing serializes edit/archive/publish/unpublish
-        intents locally; a pending authority command blocks writes with REQUEST_IN_PROGRESS. OFFLINE must follow
-        confirmed Trade INELIGIBLE, not just an unverified projection/query. Unpublish before editing an available
-        listing. No keyed replay on PATCH: repeating an old version returns 409. Never modify existing offer/trade
-        amount snapshots.'
+        intents locally; an IN_PROGRESS or UNCERTAIN authority row blocks competing writes with REQUEST_IN_PROGRESS.
+        OFFLINE must follow confirmed Trade INELIGIBLE, not just an unverified projection/query. Unpublish before
+        editing an available listing. No keyed replay on PATCH: repeating an old version returns 409. Never modify
+        existing offer/trade amount snapshots.'
       parameters:
       - {$ref: user-api.yaml#/components/parameters/CorrelationId}
       - {$ref: '#/components/parameters/idPath'}
@@ -193,7 +201,7 @@ paths:
               schema:
                 type: string
                 const: no-store
-              description: Do not store caller-dependent listing or operation responses.
+              description: Do not store caller-dependent listing or command responses.
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ListingView'}
@@ -207,12 +215,12 @@ paths:
       tags: [Listings]
       operationId: archiveListing
       summary: Archive without deleting transaction history
-      description: Owner-only soft archive, allowed for DRAFT, confirmed OFFLINE or SOLD with no pending command.
-        AVAILABLE must first unpublish; RESERVED returns LISTING_LOCKED. SOLD remains terminal in Trade. Hide from
-        public reads and default mine results, retain row and version projection for late events/history. No restore
-        or hard delete in v1. Already archived returns 204 after ownership validation, regardless of old expectedContentVersion;
-        otherwise mismatch is VERSION_CONFLICT. No Idempotency-Key needed. First archive increments contentVersion
-        once.
+      description: Owner-only soft archive, allowed for DRAFT, confirmed OFFLINE or SOLD with no IN_PROGRESS or
+        UNCERTAIN authority row. AVAILABLE must first unpublish; RESERVED returns LISTING_LOCKED. SOLD remains terminal
+        in Trade. Hide from public reads and default mine results, retain row and version projection for late events/history.
+        No restore or hard delete in v1. Already archived returns 204 after ownership validation, regardless of
+        old expectedContentVersion; otherwise mismatch is VERSION_CONFLICT. No Idempotency-Key needed. First archive
+        increments contentVersion once.
       parameters:
       - {$ref: user-api.yaml#/components/parameters/CorrelationId}
       - {$ref: '#/components/parameters/idPath'}
@@ -228,53 +236,21 @@ paths:
         '404': {$ref: '#/components/responses/NotFound'}
         '409': {$ref: '#/components/responses/Conflict'}
         default: {$ref: '#/components/responses/UnexpectedError'}
-  /api/v1/listings/{id}/operations/{operationId}:
-    get:
-      tags: [Listings]
-      operationId: getListingOperation
-      summary: Resolve an owner publish/unpublish outcome
-      description: Operation must belong to this listing and verified owner. Available while pending and for at
-        least 24 hours after completion. A missing/expired record is not proof that a Trade command had no effect.
-        No new eligibility change occurs on this query.
-      parameters:
-      - {$ref: user-api.yaml#/components/parameters/CorrelationId}
-      - {$ref: '#/components/parameters/idPath'}
-      - {$ref: '#/components/parameters/operationIdPath'}
-      responses:
-        '200':
-          description: Durable owner operation; poll while PENDING.
-          headers:
-            X-Correlation-Id: {$ref: user-api.yaml#/components/headers/CorrelationId}
-            Cache-Control:
-              schema:
-                type: string
-                const: no-store
-              description: Do not store caller-dependent listing or operation responses.
-          content:
-            application/json:
-              schema: {$ref: '#/components/schemas/Operation'}
-        '400': {$ref: '#/components/responses/ValidationFailed'}
-        '401': {$ref: '#/components/responses/Unauthenticated'}
-        '403': {$ref: '#/components/responses/Forbidden'}
-        '404': {$ref: '#/components/responses/NotFound'}
-        default: {$ref: '#/components/responses/UnexpectedError'}
   /api/v1/listings/{id}/publish:
     post:
       tags: [Listings]
       operationId: publishListing
       summary: Request publication through Trade
-      description: 'Owner only, never archived. Require current contentVersion. Listing durably records a PENDING
-        operation before calling Trade and serializes all mutating intents per listing. Its UUIDv7 operationId becomes
-        the internal command key; freeze sellerId, eligible and last known Trade version (0 before initialization).
-        Trade atomically checks this version and state; Listing never decides tradability from its projection. On
-        version rejection, apply any newer authority snapshot before returning the error. On timeout/unavailability
-        return 503 with operationId, preserve PENDING and reconcile/retry exactly that command via the internal
-        command-result query. Block competing writes until resolved; never send a new command ID to guess the outcome.
-        Same public key while pending returns REQUEST_IN_PROGRESS with operationId. Completed retries replay the
-        final stored result. Publish may return unchanged RESERVED per the authority protocol: do not claim AVAILABLE
-        from a 200 alone. SOLD cannot publish; unpublish only changes ELIGIBLE. Retain/recover unresolved operations
-        rather than expiring them blindly. If a command result may have expired, keep the outcome PENDING and alert
-        for controlled reconciliation; do not infer failure from a rejected late retry.'
+      description: Owner only. For a new intent, reject archived listings and require current expectedContentVersion;
+        serialize mutations per listing. Capture sellerId, eligible and last known Trade expectedVersion (0 before
+        initialization) once in the existing idempotency row, together with the deterministic command ID. Same-key/different-body
+        returns 422. While execution is active return 409 REQUEST_IN_PROGRESS on duplicates. After 503, an identical
+        retry reclaims the UNCERTAIN row and sends exactly the frozen command, before any current state/version
+        checks. Do not recapture expectedVersion, resolve from an event/projection, allocate a new key, or create
+        a separate journal. Only a final confirmed Trade result completes the row; transient Trade REQUEST_IN_PROGRESS
+        releases the claim and leaves UNCERTAIN. Competing edits, archive and other publish/unpublish intents return
+        409 REQUEST_IN_PROGRESS while an authority row is IN_PROGRESS or UNCERTAIN. Apply confirmed/rejected newer
+        authority snapshots with the version guard; outbox events remain the guaranteed projection path.
       parameters:
       - {$ref: user-api.yaml#/components/parameters/CorrelationId}
       - {$ref: '#/components/parameters/idPath'}
@@ -286,17 +262,18 @@ paths:
             schema: {$ref: '#/components/schemas/VersionRequest'}
       responses:
         '200':
-          description: Confirmed Trade result, applied to Listing only when newer; SUCCEEDED operation.
+          description: Confirmed authoritative command snapshot; complete and store the public response. Publish
+            in RESERVED may return unchanged RESERVED; this is not a promise of AVAILABLE.
           headers:
             X-Correlation-Id: {$ref: user-api.yaml#/components/headers/CorrelationId}
             Cache-Control:
               schema:
                 type: string
                 const: no-store
-              description: Do not store caller-dependent listing or operation responses.
+              description: Do not store caller-dependent listing or command responses.
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/Operation'}
+              schema: {$ref: '#/components/schemas/TradabilityResult'}
         '400': {$ref: '#/components/responses/ValidationFailed'}
         '401': {$ref: '#/components/responses/Unauthenticated'}
         '403': {$ref: '#/components/responses/Forbidden'}
@@ -310,18 +287,16 @@ paths:
       tags: [Listings]
       operationId: unpublishListing
       summary: Request withdrawal through Trade
-      description: 'Owner only, never archived. Require current contentVersion. Listing durably records a PENDING
-        operation before calling Trade and serializes all mutating intents per listing. Its UUIDv7 operationId becomes
-        the internal command key; freeze sellerId, eligible and last known Trade version (0 before initialization).
-        Trade atomically checks this version and state; Listing never decides tradability from its projection. On
-        version rejection, apply any newer authority snapshot before returning the error. On timeout/unavailability
-        return 503 with operationId, preserve PENDING and reconcile/retry exactly that command via the internal
-        command-result query. Block competing writes until resolved; never send a new command ID to guess the outcome.
-        Same public key while pending returns REQUEST_IN_PROGRESS with operationId. Completed retries replay the
-        final stored result. Publish may return unchanged RESERVED per the authority protocol: do not claim AVAILABLE
-        from a 200 alone. SOLD cannot publish; unpublish only changes ELIGIBLE. Retain/recover unresolved operations
-        rather than expiring them blindly. If a command result may have expired, keep the outcome PENDING and alert
-        for controlled reconciliation; do not infer failure from a rejected late retry.'
+      description: Owner only. For a new intent, reject archived listings and require current expectedContentVersion;
+        serialize mutations per listing. Capture sellerId, eligible and last known Trade expectedVersion (0 before
+        initialization) once in the existing idempotency row, together with the deterministic command ID. Same-key/different-body
+        returns 422. While execution is active return 409 REQUEST_IN_PROGRESS on duplicates. After 503, an identical
+        retry reclaims the UNCERTAIN row and sends exactly the frozen command, before any current state/version
+        checks. Do not recapture expectedVersion, resolve from an event/projection, allocate a new key, or create
+        a separate journal. Only a final confirmed Trade result completes the row; transient Trade REQUEST_IN_PROGRESS
+        releases the claim and leaves UNCERTAIN. Competing edits, archive and other publish/unpublish intents return
+        409 REQUEST_IN_PROGRESS while an authority row is IN_PROGRESS or UNCERTAIN. Apply confirmed/rejected newer
+        authority snapshots with the version guard; outbox events remain the guaranteed projection path.
       parameters:
       - {$ref: user-api.yaml#/components/parameters/CorrelationId}
       - {$ref: '#/components/parameters/idPath'}
@@ -333,17 +308,18 @@ paths:
             schema: {$ref: '#/components/schemas/VersionRequest'}
       responses:
         '200':
-          description: Confirmed Trade result, applied to Listing only when newer; SUCCEEDED operation.
+          description: Confirmed authoritative command snapshot; complete and store the public response. Publish
+            in RESERVED may return unchanged RESERVED; this is not a promise of AVAILABLE.
           headers:
             X-Correlation-Id: {$ref: user-api.yaml#/components/headers/CorrelationId}
             Cache-Control:
               schema:
                 type: string
                 const: no-store
-              description: Do not store caller-dependent listing or operation responses.
+              description: Do not store caller-dependent listing or command responses.
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/Operation'}
+              schema: {$ref: '#/components/schemas/TradabilityResult'}
         '400': {$ref: '#/components/responses/ValidationFailed'}
         '401': {$ref: '#/components/responses/Unauthenticated'}
         '403': {$ref: '#/components/responses/Forbidden'}
@@ -378,7 +354,7 @@ components:
         application/problem+json:
           schema: {$ref: '#/components/schemas/Problem'}
     NotFound:
-      description: 'NOT_FOUND (404): missing, archived or nonpublic listing for this caller, or unknown operation/command.'
+      description: 'NOT_FOUND (404): missing, archived or nonpublic listing for this caller.'
       headers:
         X-Correlation-Id: {$ref: user-api.yaml#/components/headers/CorrelationId}
       content:
@@ -401,17 +377,13 @@ components:
         application/problem+json:
           schema: {$ref: '#/components/schemas/Problem'}
     UpstreamUnavailable:
-      description: 'UPSTREAM_UNAVAILABLE (503): Trade unavailable or outcome unknown; not proof of rejection. Includes
-        operationId; poll the owner operation resource. No success is claimed.'
+      description: 'UPSTREAM_UNAVAILABLE (503): Trade transport failure/timeout; outcome uncertain, not proof of
+        rejection. Keep the same Idempotency-Key and body and retry. No operation resource or operationId is returned.'
       headers:
         X-Correlation-Id: {$ref: user-api.yaml#/components/headers/CorrelationId}
       content:
         application/problem+json:
-          schema:
-            allOf:
-            - {$ref: '#/components/schemas/Problem'}
-            - type: object
-              required: [operationId]
+          schema: {$ref: '#/components/schemas/Problem'}
     UnexpectedError:
       description: Shared errors.md mapping, including INTERNAL_ERROR (500) with safe generic detail.
       headers:
@@ -420,17 +392,7 @@ components:
         application/problem+json:
           schema: {$ref: '#/components/schemas/Problem'}
   schemas:
-    Problem:
-      allOf:
-      - {$ref: user-api.yaml#/components/schemas/Problem}
-      - type: object
-        properties:
-          operationId:
-            type: string
-            format: uuid
-            description: Application-generated UUIDv7 (ADR-007).
-      description: Shared RFC 9457 fields; operationId additionally identifies a recoverable owner publish/unpublish
-        attempt when present.
+    Problem: {$ref: user-api.yaml#/components/schemas/Problem}
     CreateListing:
       type: object
       additionalProperties: false
@@ -541,61 +503,6 @@ components:
           format: int64
           minimum: 0
           maximum: 9007199254740991
-    Operation:
-      type: object
-      additionalProperties: false
-      required: [id, listingId, action, status, state, error, createdAt, updatedAt]
-      properties:
-        id: {$ref: '#/components/schemas/Id'}
-        listingId: {$ref: '#/components/schemas/Id'}
-        action:
-          type: string
-          enum: [PUBLISH, UNPUBLISH]
-        status:
-          type: string
-          enum: [PENDING, SUCCEEDED, FAILED]
-        state:
-          anyOf:
-          - {$ref: tradable-listings-api.yaml#/components/schemas/TradabilityState}
-          - type: 'null'
-        error:
-          anyOf:
-          - {$ref: '#/components/schemas/Problem'}
-          - type: 'null'
-        createdAt: {$ref: '#/components/schemas/UtcTimestamp'}
-        updatedAt: {$ref: '#/components/schemas/UtcTimestamp'}
-      description: 'Owner-only durable operation. PENDING: state/error null; SUCCEEDED: state is the historical
-        authoritative command result, error null; FAILED: state null, error is final business rejection. It is not
-        a live tradability query. Transient transport failures remain PENDING, not FAILED.'
-      allOf:
-      - if:
-          properties:
-            status:
-              const: PENDING
-        then:
-          properties:
-            state:
-              type: 'null'
-            error:
-              type: 'null'
-      - if:
-          properties:
-            status:
-              const: SUCCEEDED
-        then:
-          properties:
-            state: {$ref: tradable-listings-api.yaml#/components/schemas/TradabilityState}
-            error:
-              type: 'null'
-      - if:
-          properties:
-            status:
-              const: FAILED
-        then:
-          properties:
-            state:
-              type: 'null'
-            error: {$ref: '#/components/schemas/Problem'}
     ListingTitle:
       type: string
       minLength: 1
@@ -649,6 +556,22 @@ components:
       format: date-time
       description: UTC RFC 3339 timestamp with Z suffix.
       pattern: Z$
+    TradabilityResult:
+      type: object
+      additionalProperties: false
+      required: [listingId, status, version]
+      properties:
+        listingId: {$ref: '#/components/schemas/Id'}
+        status:
+          type: string
+          enum: [ELIGIBLE, INELIGIBLE, RESERVED, SOLD]
+        version:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
+      description: Confirmed Trade command snapshot, possibly historical on replay. Apply only if its version is
+        newer. A 200/RESERVED is not AVAILABLE; do not infer the current authority from an old result.
   parameters:
     IdempotencyKeyHeader:
       name: Idempotency-Key
@@ -761,11 +684,3 @@ components:
         format: int64
         minimum: 1
         maximum: 9007199254740991
-    operationIdPath:
-      name: operationId
-      in: path
-      required: true
-      schema:
-        type: string
-        format: uuid
-        description: Application-generated UUIDv7 (ADR-007).

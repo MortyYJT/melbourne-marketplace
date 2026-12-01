@@ -3,8 +3,8 @@
 | File | Purpose |
 | --- | --- |
 | [user-api.yaml](user-api.yaml) | OpenAPI 3.1 user registration, login, refresh, logout, profiles and internal JWKS |
-| [listing-api.yaml](listing-api.yaml) | Owned draft CRUD/archive, public browse, publish/unpublish and owner operation queries |
-| [tradable-listings-api.yaml](tradable-listings-api.yaml) | Trade-owned commands, authoritative state and command-result queries; all `/internal/**` require X-Internal-Token |
+| [listing-api.yaml](listing-api.yaml) | Owned draft CRUD/archive, public browse and idempotent publish/unpublish |
+| [tradable-listings-api.yaml](tradable-listings-api.yaml) | Trade-owned eligibility commands and current state; all `/internal/**` require X-Internal-Token |
 | [listing-tradability-changed.schema.json](listing-tradability-changed.schema.json) | Trade outbox -> Listing inbox full-snapshot event, schema version 1 |
 | [errors.md](errors.md) | Shared RFC 9457 ProblemDetail fields and stable error code/status mappings |
 
@@ -47,12 +47,13 @@ The password schema counts characters, while BCrypt's limit counts UTF-8 bytes. 
 validation must enforce both the 8–72 character policy and the 72-byte maximum, rejecting
 oversized passwords rather than truncating them.
 
-## Decisions for lead review (M2-01 draft)
+## M2-01 contract decisions approved by lead (2026-12-01)
 
-The new listing files are **proposed cross-service contracts**, not implementation approval.
+The eight decisions below are lead-approved, including revised decision 6. Independent contract
+review is still required before implementation. These contracts are not a deployment claim.
 
 The specific ADR-006 rules take precedence over the abbreviated architecture cross-cutting
-summary. The following fill gaps in the PRD/ADRs and need lead approval:
+summary. The following fill gaps in the PRD/ADRs with the approved P0 choices:
 
 1. **Draft and validation policy:** create a complete, validated DRAFT, then publish separately.
    Required title 1–120, description 1–5000, lowercase category slug 1–40, condition
@@ -81,17 +82,23 @@ summary. The following fill gaps in the PRD/ADRs and need lead approval:
    publish/unpublish. PATCH/DELETE use content versions/natural archive repeatability instead.
    Hash effective input plus the concrete target ID, even though the key scope uses a route
    template. Replay final business status/body, refresh only correlation transport metadata.
-6. **Uncertain cross-service outcomes:** Listing durably allocates operationId before Trade I/O;
-   use that UUIDv7 as the internal command key (not the external client key). Freeze the payload
-   and last known Trade version; pending intents block competing writes. Return 200 only on a
-   confirmed Trade result. On transport failure return 503 UPSTREAM_UNAVAILABLE with operationId,
-   never fake success; the owner queries the operation resource. Same key while pending returns
-   409 REQUEST_IN_PROGRESS. A recoverer uses the exact internal command/result query; no fresh ID
-   or matching-current-state guess. Retain pending operations, alert stalled recovery. Keep
-   completed public/Trade command records at least 24h after completion. If final evidence may
-   have expired, retain PENDING and escalate rather than treating a late CAS rejection as proof
-   of the original outcome. This recovery journal/API is a proposed extension, not in ADR-006's
-   minimal public create replay table.
+6. **Uncertain cross-service outcomes:** use only the existing ADR-006 idempotency row.
+   Before the first Trade call, keep its deterministic command ID, expectedVersion and payload
+   frozen in that row. Derive UUIDv5 using namespace `6b983135-41db-5b88-b703-9ce75c346e63`
+   and UTF-8 name `listingId:operation:publicKey` (canonical lowercase UUIDs, operation
+   `publish` or `unpublish`). This is a command-ID exception to entity/event UUIDv7 generation.
+   Trade replays the same ID/payload, rejects a changed payload with 422 and retains results for
+   24h per ADR-006. On transport failure/timeout Listing returns 503 UPSTREAM_UNAVAILABLE and
+   releases **only the execution claim**, marking the row UNCERTAIN; never delete the row or
+   return operationId. Same-intent/same-key retry claims it and sends the exact frozen command,
+   without capturing a new expectedVersion. IN_PROGRESS/UNCERTAIN authority rows block edit,
+   archive and competing publish/unpublish intents with 409 REQUEST_IN_PROGRESS. A changed
+   body for the same key still returns 422. Only a final confirmed Trade response completes the
+   row with the stored public response; an active duplicate/REQUEST_IN_PROGRESS is not final.
+   The owner retains the key/body through 503 or transient 409 and retries; there is no separate
+   journal, public operation resource or recovery API. Events converge projections but never
+   resolve uncertainty. UNCERTAIN rows are not expired by 24h cleanup; completed rows retain
+   the ADR-006 24h rule.
 7. **Authority ordering:** internal command IDs are globally unique in Trade; expectedVersion
    is mandatory (0 expects no row). Reject stale commands with VERSION_CONFLICT/currentState;
    never allow an old delayed command to override newer authority facts. Current sellerId is
@@ -108,7 +115,7 @@ summary. The following fill gaps in the PRD/ADRs and need lead approval:
    consumers do not reject unknown additive fields solely because this current producer schema
    lists a closed object. No price or address data is carried by this event.
 
-### State mapping, races and recovery
+### State mapping and races
 
 | Trade authority | Listing public projection |
 | --- | --- |
@@ -121,7 +128,8 @@ summary. The following fill gaps in the PRD/ADRs and need lead approval:
 Apply both synchronous snapshots and events only when Trade version > projection version;
 never modify contentVersion just because a projection advances. Archive remains independently
 hidden even when a newer event arrives. A replayed command result is historical, not necessarily
-current state. An eligibility event alone does not resolve an uncertain command's exact outcome.
+current state. An eligibility event never completes an UNCERTAIN idempotency row; only the
+owner's same-key retry and final confirmed Trade result do so.
 
 Trade arbitrates accept versus unpublish using the same authority row/conditional transition
 (INV-01/02/04); Listing must not independently decide based on cache or public status (INV-06).
@@ -131,8 +139,11 @@ Same-key replay plus inbox(eventId) and the projection version guard handle retr
 (INV-05). Business state, command result and outbox commit in one Trade transaction; Listing
 inbox and projection commit together and ACK follows commit. Unknown listing/schema events
 retry or enter an observable quarantine; do not commit a processed inbox marker without handling
-that case. Durable pending recovery covers crashes/timeouts (INV-07); metadata price edits cannot
-rewrite Trade's offer/payment snapshots (INV-08). No cross-service transaction or database access.
+that case. Frozen same-key retries resolve transport uncertainty without a second business
+command (INV-07); no local write can bypass an IN_PROGRESS/UNCERTAIN authority row, including
+an initial DRAFT publish whose Trade commit preceded its event. Do not expire UNCERTAIN rows
+or clear them from matching projections. Metadata price edits never rewrite Trade's monetary
+snapshots (INV-08). No cross-service transaction or database access.
 
 ### Contract validation
 
@@ -141,6 +152,6 @@ npx --yes @redocly/cli lint docs/contracts/user-api.yaml docs/contracts/listing-
 npx --yes --package ajv-cli --package ajv-formats ajv compile --spec=draft2020 -c ajv-formats -s docs/contracts/listing-tradability-changed.schema.json
 ```
 
-Draft review should specifically consider the eight decisions above before M2-02/M2-03 or
-M3 implementation. The M2 Trade stub must implement the same authority/error/version/command
+Independent review must verify the approved decisions above before M2-02/M2-03 or M3
+implementation. The M2 Trade stub must implement the same authority/error/version/command
 contract; it must not turn every publish/unpublish into an unconditional success.

@@ -47,7 +47,7 @@ Example:
 | CONFLICT | 409 | Resource conflict |
 | STATE_CONFLICT | 409 | Operation incompatible with current state |
 | IDEMPOTENCY_KEY_REUSED | 422 | Same key used for a different request |
-| REQUEST_IN_PROGRESS | 409 | Equivalent request or an unresolved listing authority operation is still being processed |
+| REQUEST_IN_PROGRESS | 409 | Equivalent request is actively being processed, or a competing write is blocked by an IN_PROGRESS/UNCERTAIN authority idempotency row |
 | VERSION_CONFLICT | 409 | Expected listing contentVersion or Trade tradability version does not match; read the newer state before creating a new intent |
 | LISTING_LOCKED | 409 | Trade rejects unpublish outside ELIGIBLE (including already INELIGIBLE per the authority table), or a reservation prevents edit/archive |
 | LISTING_SOLD | 409 | Terminal SOLD prevents publication or metadata editing; soft archive does not reopen tradability |
@@ -78,14 +78,17 @@ INTERNAL_ERROR (500); business-specific codes must be raised using BusinessExcep
   returns LISTING_LOCKED; SOLD edits/publication return LISTING_SOLD. Archive of SOLD is a
   local visibility change, not an authority transition. Missing/nonpublic listings use NOT_FOUND;
   an authenticated nonowner mutation uses FORBIDDEN.
-- Listing publish/unpublish transport failures use UPSTREAM_UNAVAILABLE with an `operationId`
-  extension. REQUEST_IN_PROGRESS on those keyed commands also supplies that ID. Query the owner
-  operation resource; do not generate a new command to guess whether a timeout committed.
-  A transient response is not the final keyed result. Create's REQUEST_IN_PROGRESS does not
-  imply that an owner operation resource exists.
+- Listing publish/unpublish transport failure/timeout returns UPSTREAM_UNAVAILABLE without
+  operationId. The existing idempotency row retains its frozen command and becomes UNCERTAIN;
+  release only execution ownership. Retry the same key and body, not a fresh intent. An identical
+  retry may reclaim UNCERTAIN, whereas an active duplicate or competing edit/archive/authority
+  command returns REQUEST_IN_PROGRESS. Different payload for the same key returns
+  IDEMPOTENCY_KEY_REUSED. A transient 409 REQUEST_IN_PROGRESS is not a final business result.
 - Internal 409 responses include `currentState` when the authority row exists. Listing can
   apply that newer snapshot, but must not expose the internal snapshot in a public Problem.
   This extension does not turn a failed conditional write into a success.
 - Replay the stored business status/body, with the current request's correlation transport
-  fields. Unknown/expired command records and a matching current state do not establish the
-  original command outcome. Keep uncertain operations observable/recoverable.
+  fields. Only a confirmed Trade result completes the existing row; events/current state do not
+  clear uncertainty. Owner same-key retry is the recovery path. UNCERTAIN Listing rows are not
+  removed by the 24h cleanup; completed records keep ADR-006 retention. No operation resource,
+  separate journal or command-result query is introduced.

@@ -2,17 +2,25 @@ openapi: 3.1.0
 info:
   title: Trade Tradable Listings Internal API
   version: 1.0.0
-  description: 'M2-01 draft for lead review. Served by Trade; Listing is the trusted caller. Never gateway-routed.
-    Internal token authenticates the service boundary; Listing verifies the owner JWT and sends its stored immutable
-    sellerId. Trade verifies existing seller ownership. RestClient + @HttpExchange, connect timeout 1s/read timeout
-    2s (ADR-005); only retry the exact idempotent command.
+  description: 'M2-01 contract draft; lead decisions approved 2026-12-01, independent review pending. Served by
+    Trade; Listing is the trusted caller. Never gateway-routed. Internal token authenticates the service boundary;
+    Listing verifies the owner JWT and sends its stored immutable sellerId. Trade verifies existing seller ownership.
+    RestClient + @HttpExchange, connect timeout 1s/read timeout 2s (ADR-005); only retry the exact idempotent command.
 
-    Command keys are globally unique in Trade. Hash includes concrete listingId, sellerId, eligible and expectedVersion.
-    Insert IN_PROGRESS durably; commit authority change, command result and outbox in one Trade transaction. Completed
-    same-key/same-hash requests replay the frozen status/body without writes, even after newer changes; pending
-    returns 409 REQUEST_IN_PROGRESS; mismatched hash returns 422 IDEMPOTENCY_KEY_REUSED. Authentication precedes
-    replay. Completed records retained at least 24h; unresolved records are not expired blindly. Refresh correlation
-    metadata on replay. Missing/expired command result never proves absence of effect.
+    Command IDs are deterministic UUIDv5 values derived by Listing from the owner request; see Idempotency-Key.
+    The same command ID and same frozen payload replay the stored result; different payload returns 422 IDEMPOTENCY_KEY_REUSED.
+    Hash includes concrete listingId, sellerId, eligible and expectedVersion. Trade uses idempotency records: insert
+    IN_PROGRESS, then commit authority change, final result and outbox atomically. An active duplicate returns 409
+    REQUEST_IN_PROGRESS. Authentication and completed replay precede current version/state checks. Trade command
+    results follow ADR-006''s 24h retention. Refresh correlation transport fields on replay.
+
+    Listing retains the original expectedVersion/payload/command ID in its existing idempotency row on timeout,
+    marks it UNCERTAIN, releases only the execution claim and returns 503. Same-key owner retry re-sends exactly
+    that command; there is no command-result/recovery API or separate operation journal. Listing blocks competing
+    writes while its authority row is IN_PROGRESS or UNCERTAIN. A confirmed response completes that row; a transient
+    REQUEST_IN_PROGRESS response does not. Events/current state never clear uncertainty. UNCERTAIN Listing rows
+    are not expired by the 24h cleanup; completed rows follow ADR-006.
+
 
     For a new command check stored sellerId, then expectedVersion, then transition. Version mismatch is 409 VERSION_CONFLICT
     with currentState. Initial publish with expectedVersion=0 inserts ELIGIBLE version=1. Existing INELIGIBLE publish
@@ -29,7 +37,7 @@ security:
 - internalToken: []
 tags:
 - name: Tradability
-  description: Trade-owned eligibility commands and authoritative recovery queries
+  description: Trade-owned eligibility commands and authoritative current-state queries
 paths:
   /internal/v1/tradable-listings/{id}:
     put:
@@ -54,7 +62,7 @@ paths:
               schema:
                 type: string
                 const: no-store
-              description: Do not cache authority or command journal queries.
+              description: Do not cache authority responses.
           content:
             application/json:
               schema: {$ref: '#/components/schemas/TradabilityState'}
@@ -84,43 +92,10 @@ paths:
               schema:
                 type: string
                 const: no-store
-              description: Do not cache authority or command journal queries.
+              description: Do not cache authority responses.
           content:
             application/json:
               schema: {$ref: '#/components/schemas/TradabilityState'}
-        '400': {$ref: '#/components/responses/ValidationFailed'}
-        '401': {$ref: '#/components/responses/Unauthenticated'}
-        '404': {$ref: '#/components/responses/NotFound'}
-        default: {$ref: '#/components/responses/UnexpectedError'}
-      x-internal: true
-  /internal/v1/tradable-listings/{id}/commands/{commandId}:
-    get:
-      tags: [Tradability]
-      operationId: getEligibilityCommand
-      summary: Resolve an uncertain publish/unpublish command
-      description: A key stored for a different listing returns 404 here; attempting PUT reuse still returns 422.
-        While IN_PROGRESS poll this record. If not found during recovery, retry the exact original key and payload;
-        do not generate a new intent or infer success from a currently matching state. expectedVersion prevents
-        an expired old intent from overriding later authority changes. Retry only while final results are guaranteed
-        retained; if evidence could have expired, retain the uncertain public operation and escalate rather than
-        guessing from a new rejection.
-      parameters:
-      - {$ref: user-api.yaml#/components/parameters/CorrelationId}
-      - {$ref: '#/components/parameters/idPath'}
-      - {$ref: '#/components/parameters/commandIdPath'}
-      responses:
-        '200':
-          description: Command journal entry, including frozen final response when complete.
-          headers:
-            X-Correlation-Id: {$ref: user-api.yaml#/components/headers/CorrelationId}
-            Cache-Control:
-              schema:
-                type: string
-                const: no-store
-              description: Do not cache authority or command journal queries.
-          content:
-            application/json:
-              schema: {$ref: '#/components/schemas/CommandRecord'}
         '400': {$ref: '#/components/responses/ValidationFailed'}
         '401': {$ref: '#/components/responses/Unauthenticated'}
         '404': {$ref: '#/components/responses/NotFound'}
@@ -157,8 +132,7 @@ components:
         application/problem+json:
           schema: {$ref: '#/components/schemas/Problem'}
     NotFound:
-      description: 'NOT_FOUND (404): no authority row or no retained command for this listing. Absence of a command
-        record is not proof of no historical effect.'
+      description: 'NOT_FOUND (404): no authority row for this listing.'
       headers:
         X-Correlation-Id: {$ref: user-api.yaml#/components/headers/CorrelationId}
       content:
@@ -248,71 +222,6 @@ components:
       description: Seller is taken from owned Listing metadata after JWT authorization, not forwarded from a public
         body. expectedVersion=0 only when the caller expects no authority row. Freeze this payload for every retry
         of its command ID.
-    CommandRecord:
-      type: object
-      additionalProperties: false
-      required: [commandId, listingId, status, responseStatus, state, error, createdAt, completedAt]
-      properties:
-        commandId: {$ref: '#/components/schemas/Id'}
-        listingId: {$ref: '#/components/schemas/Id'}
-        status:
-          type: string
-          enum: [IN_PROGRESS, COMPLETED]
-        responseStatus:
-          type: [integer, 'null']
-          enum: [null, 200, 403, 404, 409, 422]
-        state:
-          anyOf:
-          - {$ref: '#/components/schemas/TradabilityState'}
-          - type: 'null'
-        error:
-          anyOf:
-          - {$ref: '#/components/schemas/Problem'}
-          - type: 'null'
-        createdAt: {$ref: '#/components/schemas/UtcTimestamp'}
-        completedAt:
-          anyOf:
-          - type: string
-            format: date-time
-            description: UTC RFC 3339 timestamp with Z suffix.
-            pattern: Z$
-          - type: 'null'
-      description: 'IN_PROGRESS: responseStatus/state/error/completedAt null. COMPLETED: 200 plus state and null
-        error, or rejected HTTP status plus error and null state; completedAt non-null. Frozen historical result,
-        not the latest state.'
-      allOf:
-      - if:
-          properties:
-            status:
-              const: IN_PROGRESS
-        then:
-          properties:
-            responseStatus:
-              type: 'null'
-            state:
-              type: 'null'
-            error:
-              type: 'null'
-            completedAt:
-              type: 'null'
-        else:
-          properties:
-            completedAt: {$ref: '#/components/schemas/UtcTimestamp'}
-          oneOf:
-          - properties:
-              responseStatus:
-                const: 200
-              state: {$ref: '#/components/schemas/TradabilityState'}
-              error:
-                type: 'null'
-            required: [responseStatus]
-          - properties:
-              responseStatus:
-                enum: [403, 404, 409, 422]
-              state:
-                type: 'null'
-              error: {$ref: '#/components/schemas/Problem'}
-            required: [responseStatus]
     Id:
       type: string
       format: uuid
@@ -338,14 +247,7 @@ components:
       schema:
         type: string
         format: uuid
-        description: Application-generated UUIDv7 (ADR-007).
-      description: Listing-generated durable operation/command UUIDv7. Globally unique in Trade; differs from the
-        external client key.
-    commandIdPath:
-      name: commandId
-      in: path
-      required: true
-      schema:
-        type: string
-        format: uuid
-        description: Application-generated UUIDv7 (ADR-007).
+      description: Deterministic UUIDv5 command ID. Namespace 6b983135-41db-5b88-b703-9ce75c346e63; UTF-8 name is
+        lowercase canonical listingId + ":" + operation (publish or unpublish) + ":" + lowercase canonical public
+        Idempotency-Key. This derived command ID is an explicit exception to entity/event UUIDv7 generation. Reuse
+        the exact ID and frozen payload on retry.
