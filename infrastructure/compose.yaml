@@ -60,7 +60,9 @@ services:
   rocketmq-namesrv:
     image: apache/rocketmq:5.3.2
     profiles: [core]
-    command: [sh, mqnamesrv]
+    # Empty named volumes start root-owned; prepare them before dropping privileges.
+    user: "0:0"
+    command: [sh, -c, 'chown 3000:3000 /home/rocketmq/logs && exec su -m -s /bin/sh rocketmq -c "export PATH=/opt/java/openjdk/bin:$$PATH; exec sh mqnamesrv"']
     environment:
       JAVA_OPT_EXT: '-Xms128m -Xmx128m -Xmn64m'
     ports: ["127.0.0.1:9876:9876"]
@@ -73,10 +75,11 @@ services:
   rocketmq-broker:
     image: apache/rocketmq:5.3.2
     profiles: [core]
+    user: "0:0"
     command:
       - sh
       - -c
-      - 'sed "s/^brokerIP1=.*/brokerIP1=$$ROCKETMQ_BROKER_IP/" /home/rocketmq/broker.conf > /tmp/broker.conf; exec sh mqbroker -c /tmp/broker.conf' 
+      - 'chown 3000:3000 /home/rocketmq/logs /home/rocketmq/store && sed "s/^brokerIP1=.*/brokerIP1=$$ROCKETMQ_BROKER_IP/" /home/rocketmq/broker.conf > /tmp/broker.conf; exec su -m -s /bin/sh rocketmq -c "export PATH=/opt/java/openjdk/bin:$$PATH; exec sh mqbroker -c /tmp/broker.conf"'
     environment:
       NAMESRV_ADDR: rocketmq-namesrv:9876
       JAVA_OPT_EXT: '-Xms256m -Xmx256m -Xmn128m -XX:MaxDirectMemorySize=128m'
@@ -113,7 +116,7 @@ services:
     image: prom/prometheus:v3.2.1
     profiles: [obs]
     command: [--config.file=/etc/prometheus/prometheus.yml, --storage.tsdb.retention.time=7d]
-    ports: ["127.0.0.1:9090:9090"]
+    ports: ["127.0.0.1:${PROMETHEUS_PORT:-19090}:9090"]
     volumes:
       - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - prometheus-data:/prometheus

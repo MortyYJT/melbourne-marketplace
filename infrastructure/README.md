@@ -37,7 +37,7 @@ Redis, Nacos, RocketMQ, Elasticsearch, Prometheus and Jaeger have no authenticat
 | core | RocketMQ 5.3.2 NameServer | 9876 | 384 MiB / 128 MiB |
 | core | RocketMQ 5.3.2 broker | 10909 fast remoting, 10911 remoting, 10912 HA | 1 GiB / 256 MiB + 128 MiB direct |
 | search | Elasticsearch 8.17.4 single node | 9200 | 1 GiB / 512 MiB |
-| obs | Prometheus 3.2.1 | 9090 | 256 MiB |
+| obs | Prometheus 3.2.1 | 19090 (`PROMETHEUS_PORT`) | 256 MiB |
 | obs | Grafana 11.6.0 | 3000 | 256 MiB |
 | obs | Jaeger 1.68.0 all-in-one | 16686 UI, 4317 OTLP gRPC, 4318 OTLP HTTP | 256 MiB / 10,000 traces |
 
@@ -46,6 +46,10 @@ local smoke-test limits, not capacity recommendations. Elasticsearch's single-no
 may be yellow because replica shards cannot be allocated. Prometheus scrapes itself until
 application services are added; Grafana provisions it as the default datasource. Jaeger uses
 bounded in-memory storage, so traces disappear on restart. Persistent services use named volumes.
+The RocketMQ containers briefly start as root to assign their new named-volume directories to
+UID 3000, then run the JVM as the image's `rocketmq` user. The Java path is restored after
+switching users because this image's `su` resets it. Prometheus publishes port 19090 by default
+to avoid the host's occupied 9090; change `PROMETHEUS_PORT` in `.env` when needed.
 
 RocketMQ uses the remoting client and bundled `mqadmin` tools; **no proxy is needed** for this
 client. M0-03 decides the application client: a gRPC client would require adding a proxy.
