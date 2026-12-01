@@ -1,4 +1,4 @@
-name: marketplace
+name: marketplace-infra
 
 x-health: &health
   interval: 5s
@@ -97,7 +97,7 @@ services:
         condition: service_healthy
     healthcheck:
       <<: *health
-      test: [CMD-SHELL, 'sh mqadmin brokerStatus -n rocketmq-namesrv:9876 -b 127.0.0.1:10911 >/dev/null 2>&1']
+      test: [CMD-SHELL, 'bash -c "echo > /dev/tcp/127.0.0.1/10911"']
 
   elasticsearch:
     image: docker.elastic.co/elasticsearch/elasticsearch:8.17.4
@@ -109,7 +109,7 @@ services:
       ES_JAVA_OPTS: '-Xms512m -Xmx512m -XX:ActiveProcessorCount=2'
     ports: ["127.0.0.1:9200:9200"]
     volumes: [elasticsearch-data:/usr/share/elasticsearch/data]
-    mem_limit: 1g
+    mem_limit: 1280m
     healthcheck:
       <<: *health
       test: [CMD, curl, -fsS, 'http://localhost:9200/_cluster/health?wait_for_status=yellow&timeout=3s']

@@ -1,5 +1,9 @@
 # Local infrastructure
 
+The Compose project is `marketplace-infra`, separate from the `marketplace` deploy stack.
+Scripts inherit this name from `compose.yaml`; their status and teardown operations only apply
+to this dev project. Existing volumes from the old project name are not migrated or deleted.
+
 Run from the repository root. Docker Desktop needs about 8 GiB of VM memory on Apple Silicon.
 Images support native Linux arm64; no emulation or `platform: linux/amd64` is used.
 
@@ -36,12 +40,12 @@ Redis, Nacos, RocketMQ, Elasticsearch, Prometheus and Jaeger have no authenticat
 | core | Nacos 2.5.1 standalone (embedded Derby) | 8848 UI/HTTP, 9848 client gRPC, 9849 server gRPC | 768 MiB / 256–384 MiB |
 | core | RocketMQ 5.3.2 NameServer | 9876 | 384 MiB / 128 MiB |
 | core | RocketMQ 5.3.2 broker | 10909 fast remoting, 10911 remoting, 10912 HA | 1 GiB / 256 MiB + 128 MiB direct |
-| search | Elasticsearch 8.17.4 single node | 9200 | 1 GiB / 512 MiB |
+| search | Elasticsearch 8.17.4 single node | 9200 | 1280 MiB / 512 MiB |
 | obs | Prometheus 3.2.1 | 19090 (`PROMETHEUS_PORT`) | 256 MiB |
 | obs | Grafana 11.6.0 | 3000 | 256 MiB |
 | obs | Jaeger 1.68.0 all-in-one | 16686 UI, 4317 OTLP gRPC, 4318 OTLP HTTP | 256 MiB / 10,000 traces |
 
-Total container caps are about 4.6 GiB, leaving room for Docker and applications. These are
+Total container caps are about 4.9 GiB, leaving room for Docker and applications. These are
 local smoke-test limits, not capacity recommendations. Elasticsearch's single-node cluster
 may be yellow because replica shards cannot be allocated. Prometheus scrapes itself until
 application services are added; Grafana provisions it as the default datasource. Jaeger uses

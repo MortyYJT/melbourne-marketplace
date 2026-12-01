@@ -1,0 +1,49 @@
+ Container marketplace-redis-1 Stopping
+ Container marketplace-jaeger-1 Stopping
+ Container marketplace-grafana-1 Stopping
+ Container marketplace-elasticsearch-1 Stopping
+ Container marketplace-rocketmq-broker-1 Stopping
+ Container marketplace-nacos-1 Stopping
+ Container marketplace-postgres-1 Stopping
+ Container marketplace-prometheus-1 Stopping
+ Container marketplace-jaeger-1 Stopped
+ Container marketplace-jaeger-1 Removing
+ Container marketplace-jaeger-1 Removed
+ Container marketplace-prometheus-1 Stopped
+ Container marketplace-prometheus-1 Removing
+ Container marketplace-prometheus-1 Removed
+ Container marketplace-grafana-1 Stopped
+ Container marketplace-grafana-1 Removing
+ Container marketplace-grafana-1 Removed
+ Container marketplace-postgres-1 Stopped
+ Container marketplace-postgres-1 Removing
+ Container marketplace-postgres-1 Removed
+ Container marketplace-redis-1 Stopped
+ Container marketplace-redis-1 Removing
+ Container marketplace-redis-1 Removed
+ Container marketplace-nacos-1 Stopped
+ Container marketplace-nacos-1 Removing
+ Container marketplace-nacos-1 Removed
+ Container marketplace-rocketmq-broker-1 Stopped
+ Container marketplace-rocketmq-broker-1 Removing
+ Container marketplace-rocketmq-broker-1 Removed
+ Container marketplace-rocketmq-namesrv-1 Stopping
+ Container marketplace-elasticsearch-1 Stopped
+ Container marketplace-elasticsearch-1 Removing
+ Container marketplace-elasticsearch-1 Removed
+ Container marketplace-rocketmq-namesrv-1 Stopped
+ Container marketplace-rocketmq-namesrv-1 Removing
+ Container marketplace-rocketmq-namesrv-1 Removed
+ Network marketplace_default Removing
+ Network marketplace_default Removed
+marketplace_elasticsearch-data
+marketplace_grafana-data
+marketplace_nacos-data
+marketplace_nacos-logs
+marketplace_postgres-data
+marketplace_prometheus-data
+marketplace_redis-data
+marketplace_rocketmq-broker-logs
+marketplace_rocketmq-namesrv-logs
+marketplace_rocketmq-store
+PASS: no marketplace containers remain; named volumes retained

@@ -1,0 +1,9 @@
+PASS: user_svc|user_db
+PASS: user_svc rejected from listing_db (permission denied)
+PASS: user_svc rejected from trade_db (permission denied)
+PASS: listing_svc rejected from user_db (permission denied)
+PASS: listing_svc|listing_db
+PASS: listing_svc rejected from trade_db (permission denied)
+PASS: trade_svc rejected from user_db (permission denied)
+PASS: trade_svc rejected from listing_db (permission denied)
+PASS: trade_svc|trade_db
