@@ -4,10 +4,10 @@ import java.net.URI;
 import org.slf4j.MDC;
 import org.springframework.http.ProblemDetail;
 
-final class Problems {
+public final class Problems {
     private Problems() {}
 
-    static ProblemDetail create(ErrorCode code, String detail, String path) {
+    public static ProblemDetail create(ErrorCode code, String detail, String path) {
         var problem = ProblemDetail.forStatusAndDetail(code.status(), detail);
         problem.setInstance(URI.create(path));
         problem.setProperty("code", code.code());
