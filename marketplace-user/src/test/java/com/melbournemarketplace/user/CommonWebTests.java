@@ -1,5 +1,7 @@
 package com.melbournemarketplace.user;
 
+import com.melbournemarketplace.commontest.CommonWebTestApplication;
+
 import com.melbournemarketplace.common.BusinessException;
 import com.melbournemarketplace.common.ErrorCode;
 import jakarta.validation.Valid;
@@ -27,7 +29,7 @@ import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-@SpringBootTest(properties = "marketplace.internal-token=test-secret")
+@SpringBootTest(classes = CommonWebTestApplication.class, properties = "marketplace.internal-token=test-secret")
 @AutoConfigureMockMvc
 @Import(CommonWebTests.ProbeController.class)
 class CommonWebTests {

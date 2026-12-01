@@ -1,5 +1,7 @@
 package com.melbournemarketplace.user;
 
+import com.melbournemarketplace.commontest.CommonWebTestApplication;
+
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -17,7 +19,7 @@ import java.net.http.HttpResponse;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+@SpringBootTest(classes = CommonWebTestApplication.class, webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = "marketplace.internal-token=test-secret")
 @Import(InternalTokenServerTests.ProbeController.class)
 class InternalTokenServerTests {
