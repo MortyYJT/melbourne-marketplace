@@ -1,0 +1,809 @@
+openapi: 3.1.0
+info:
+  title: Melbourne Marketplace Trade API
+  version: 1.0.0
+  description: >-
+    M3-00 draft for lead and independent review before implementation. ADR-003 V0 is synchronous: RESERVED,
+    PAID_SIMULATED, COMPLETED, CANCELLED only; no pending/operation resource. All routes require bearer JWT
+    and private responses use no-store. Trade verifies JWT/ownership, gateway checks revocation. Money is
+    integer AUD cents, UTC timestamps and UUIDv7 entities.
+
+
+    Every POST requires Idempotency-Key (UUID), scope (JWT sub, method + route template, key). Hash validated
+    effective body plus concrete target ID. Final status/body and any Location replay for 24h after
+    completion, with fresh correlation fields. Authenticate/authorize before replay; replay before current
+    state/deadline checks. Different input 422, active same-key claim 409 REQUEST_IN_PROGRESS. Reuse the
+    ADR-006 row with a 30s fenced execution lease; lapsed claims can be reclaimed only by the same key/hash.
+    All business effects, final response and outbox commit together; failure before commit rolls them back. No
+    separate journal or recovery API; uncertain 5xx/transport retries retain the key/body. Public Trade
+    commands have no cross-service I/O or UNCERTAIN authority row.
+
+
+    trade-state-machine.md defines the normative transitions, transaction guards, no-op/replay rules, deadline
+    boundary and response mapping. README.md lists choices awaiting lead review. Existing
+    tradable-listings-api.yaml stays the authority boundary; ListingTradabilityChanged alone drives Listing
+    status. Simulations do not move real funds.
+servers:
+  - url: /
+    description: Public gateway origin; Trade-owned routes
+security:
+  - bearerAuth: []
+tags:
+  - name: Offers
+    description: Private immutable offers and seller decisions
+  - name: Trades
+    description: Reservation, simulated payment, handover and cancellation
+paths:
+  /api/v1/listings/{id}/offers:
+    post:
+      tags: [ Offers ]
+      operationId: submitOffer
+      summary: Offer on an eligible listing
+      description: JWT sub is buyer; seller comes from Trade authority. Reject self-offers 403. Validate ELIGIBLE in
+        Trade, never Listing/cache. One OPEN offer per buyer/listing; a new key cannot bypass
+        OFFER_ALREADY_OPEN. Offered amount is immutable; withdraw then submit to change it. Missing authority
+        404; non-ELIGIBLE LISTING_LOCKED, SOLD LISTING_SOLD. Returns 201 only after offer + final idempotency
+        result commit.
+      parameters:
+        - { $ref: user-api.yaml#/components/parameters/CorrelationId }
+        - { $ref: "#/components/parameters/Id" }
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SubmitOffer" }
+      responses:
+        "201":
+          description: Created atomically; same-key replay returns the original result and any Location header.
+          headers:
+            X-Correlation-Id: { $ref: user-api.yaml#/components/headers/CorrelationId }
+            Cache-Control: { $ref: "#/components/headers/NoStore" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OfferView" }
+        "400": { $ref: "#/components/responses/ValidationFailed" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/KeyReused" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+        default: { $ref: "#/components/responses/UnexpectedError" }
+  /api/v1/offers/mine:
+    get:
+      tags: [ Offers ]
+      operationId: listMyOffers
+      summary: List offers as buyer or seller
+      description: role defaults BUYER; SELLER selects only rows whose stored sellerId is JWT sub. Optional
+        listingId/status filters combine with AND. All states included by default. Sort createdAt DESC,id
+        DESC; offset pages are not snapshots across concurrent writes. No caller IDs accepted as filters.
+      parameters:
+        - { $ref: user-api.yaml#/components/parameters/CorrelationId }
+        - { $ref: "#/components/parameters/Role" }
+        - { $ref: "#/components/parameters/ListingFilter" }
+        - { $ref: "#/components/parameters/OfferStatus" }
+        - { $ref: "#/components/parameters/Page" }
+        - { $ref: "#/components/parameters/Size" }
+      responses:
+        "200":
+          description: Private, caller-scoped current snapshot/page; no-store.
+          headers:
+            X-Correlation-Id: { $ref: user-api.yaml#/components/headers/CorrelationId }
+            Cache-Control: { $ref: "#/components/headers/NoStore" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OfferPage" }
+        "400": { $ref: "#/components/responses/ValidationFailed" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        default: { $ref: "#/components/responses/UnexpectedError" }
+  /api/v1/offers/{id}/accept:
+    post:
+      tags: [ Offers ]
+      operationId: acceptOffer
+      summary: Accept and reserve atomically
+      description: Stored seller only. Authenticate/authorize, then replay completed keys before live state checks.
+        Trade authority must be ELIGIBLE (otherwise LISTING_LOCKED/SOLD), offer OPEN. Reserve with a
+        conditional authority update and insert one RESERVED trade, mark offer ACCEPTED/link trade, final
+        result and outbox in one trade_db transaction. Partial unique active-trade index is a second guard.
+        Competing accept loses 409 LISTING_LOCKED, creates no trade and leaves its offer OPEN. Offer amount is
+        copied unchanged; no public expectedVersion or remote Listing call.
+      parameters:
+        - { $ref: user-api.yaml#/components/parameters/CorrelationId }
+        - { $ref: "#/components/parameters/Id" }
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/EmptyCommand" }
+      responses:
+        "201":
+          description: Created atomically; same-key replay returns the original result and any Location header.
+          headers:
+            X-Correlation-Id: { $ref: user-api.yaml#/components/headers/CorrelationId }
+            Cache-Control: { $ref: "#/components/headers/NoStore" }
+            Location:
+              schema:
+                type: string
+                format: uri-reference
+              description: Created offer/trade resource path; stable on keyed replay.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TradeView" }
+        "400": { $ref: "#/components/responses/ValidationFailed" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/KeyReused" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+        default: { $ref: "#/components/responses/UnexpectedError" }
+  /api/v1/offers/{id}/reject:
+    post:
+      tags: [ Offers ]
+      operationId: rejectOffer
+      summary: Reject an open offer
+      description: Stored seller only; unrelated callers 404, buyer 403. OPEN -> REJECTED. Already REJECTED is 200
+        unchanged; ACCEPTED/WITHDRAWN/EXPIRED return STATE_CONFLICT. Does not release any trade or change
+        authority.
+      parameters:
+        - { $ref: user-api.yaml#/components/parameters/CorrelationId }
+        - { $ref: "#/components/parameters/Id" }
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/EmptyCommand" }
+      responses:
+        "200":
+          description: Confirmed result or documented no-op; may be historical on same-key replay.
+          headers:
+            X-Correlation-Id: { $ref: user-api.yaml#/components/headers/CorrelationId }
+            Cache-Control: { $ref: "#/components/headers/NoStore" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OfferView" }
+        "400": { $ref: "#/components/responses/ValidationFailed" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/KeyReused" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+        default: { $ref: "#/components/responses/UnexpectedError" }
+  /api/v1/offers/{id}/withdraw:
+    post:
+      tags: [ Offers ]
+      operationId: withdrawOffer
+      summary: Withdraw an unaccepted offer
+      description: Stored buyer only; unrelated callers 404, seller 403. OPEN -> WITHDRAWN. Already WITHDRAWN is 200
+        unchanged; other terminal states return STATE_CONFLICT. Does not cancel a reservation.
+      parameters:
+        - { $ref: user-api.yaml#/components/parameters/CorrelationId }
+        - { $ref: "#/components/parameters/Id" }
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/EmptyCommand" }
+      responses:
+        "200":
+          description: Confirmed result or documented no-op; may be historical on same-key replay.
+          headers:
+            X-Correlation-Id: { $ref: user-api.yaml#/components/headers/CorrelationId }
+            Cache-Control: { $ref: "#/components/headers/NoStore" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OfferView" }
+        "400": { $ref: "#/components/responses/ValidationFailed" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/KeyReused" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+        default: { $ref: "#/components/responses/UnexpectedError" }
+  /api/v1/trades/mine:
+    get:
+      tags: [ Trades ]
+      operationId: listMyTrades
+      summary: List participant trade history
+      description: TRD-07 history. role defaults BUYER; SELLER selects stored sellerId=JWT sub. Optional
+        listingId/status AND filters; all states by default. createdAt DESC,id DESC, same bounded offset
+        policy as offers/listings.
+      parameters:
+        - { $ref: user-api.yaml#/components/parameters/CorrelationId }
+        - { $ref: "#/components/parameters/Role" }
+        - { $ref: "#/components/parameters/ListingFilter" }
+        - { $ref: "#/components/parameters/TradeStatus" }
+        - { $ref: "#/components/parameters/Page" }
+        - { $ref: "#/components/parameters/Size" }
+      responses:
+        "200":
+          description: Private, caller-scoped current snapshot/page; no-store.
+          headers:
+            X-Correlation-Id: { $ref: user-api.yaml#/components/headers/CorrelationId }
+            Cache-Control: { $ref: "#/components/headers/NoStore" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TradePage" }
+        "400": { $ref: "#/components/responses/ValidationFailed" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        default: { $ref: "#/components/responses/UnexpectedError" }
+  /api/v1/trades/{id}:
+    get:
+      tags: [ Trades ]
+      operationId: getTrade
+      summary: Read an associated trade/reservation
+      description: Only stored buyer/seller; unrelated caller 404. RESERVED is the committed reservation resource,
+        not a pending guess. Version, deadline, confirmation timestamps and simulated audit records show
+        progress. No private address/payment credentials.
+      parameters:
+        - { $ref: user-api.yaml#/components/parameters/CorrelationId }
+        - { $ref: "#/components/parameters/Id" }
+      responses:
+        "200":
+          description: Private, caller-scoped current snapshot/page; no-store.
+          headers:
+            X-Correlation-Id: { $ref: user-api.yaml#/components/headers/CorrelationId }
+            Cache-Control: { $ref: "#/components/headers/NoStore" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TradeView" }
+        "400": { $ref: "#/components/responses/ValidationFailed" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        default: { $ref: "#/components/responses/UnexpectedError" }
+  /api/v1/trades/{id}/payment-simulation:
+    post:
+      tags: [ Trades ]
+      operationId: simulatePayment
+      summary: Record buyer simulated payment
+      description: Stored buyer only; seller 403, unrelated 404. RESERVED -> PAID_SIMULATED only when matching
+        current occupation and database clock <= paymentDueAt, sampled after locking. Late RESERVED payment
+        returns 409 PAYMENT_DEADLINE_PASSED; expiry worker later cancels it. Unique simulation row uses
+        immutable trade amount, never request/Listing price. Already PAID_SIMULATED is 200 unchanged; terminal
+        trades STATE_CONFLICT. Same-key completed replay precedes those checks. No actual funds.
+      parameters:
+        - { $ref: user-api.yaml#/components/parameters/CorrelationId }
+        - { $ref: "#/components/parameters/Id" }
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/EmptyCommand" }
+      responses:
+        "200":
+          description: Confirmed result or documented no-op; may be historical on same-key replay.
+          headers:
+            X-Correlation-Id: { $ref: user-api.yaml#/components/headers/CorrelationId }
+            Cache-Control: { $ref: "#/components/headers/NoStore" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TradeView" }
+        "400": { $ref: "#/components/responses/ValidationFailed" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/KeyReused" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+        default: { $ref: "#/components/responses/UnexpectedError" }
+  /api/v1/trades/{id}/confirm-handover:
+    post:
+      tags: [ Trades ]
+      operationId: confirmHandover
+      summary: Confirm handover as the authenticated participant
+      description: JWT role selects one confirmation column; client cannot set actor/timestamp or confirm both.
+        PAID_SIMULATED first distinct confirmation increments version and emits TradeHandoverConfirmed. The
+        second atomically completes trade and marks matching authority SOLD, emitting exactly one
+        TradeCompleted and ListingTradabilityChanged. Concurrent buyer/seller confirmations can both succeed.
+        Repeat own confirmation in PAID_SIMULATED, or confirmation in COMPLETED, is 200 unchanged.
+        RESERVED/CANCELLED STATE_CONFLICT.
+      parameters:
+        - { $ref: user-api.yaml#/components/parameters/CorrelationId }
+        - { $ref: "#/components/parameters/Id" }
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/EmptyCommand" }
+      responses:
+        "200":
+          description: Confirmed result or documented no-op; may be historical on same-key replay.
+          headers:
+            X-Correlation-Id: { $ref: user-api.yaml#/components/headers/CorrelationId }
+            Cache-Control: { $ref: "#/components/headers/NoStore" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TradeView" }
+        "400": { $ref: "#/components/responses/ValidationFailed" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/KeyReused" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+        default: { $ref: "#/components/responses/UnexpectedError" }
+  /api/v1/trades/{id}/cancel:
+    post:
+      tags: [ Trades ]
+      operationId: cancelTrade
+      summary: Cancel and release with a simulated refund when paid
+      description: Either stored participant before completion, including after one confirmation.
+        RESERVED/PAID_SIMULATED -> CANCELLED, release only activeTradeId=this trade. Paid cancellation writes
+        one full simulated refund in the same transaction; no actual refund/provider. Cancellation reason is
+        derived from actor, not input. Already CANCELLED is 200 unchanged and never releases a later trade;
+        COMPLETED STATE_CONFLICT.
+      parameters:
+        - { $ref: user-api.yaml#/components/parameters/CorrelationId }
+        - { $ref: "#/components/parameters/Id" }
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/EmptyCommand" }
+      responses:
+        "200":
+          description: Confirmed result or documented no-op; may be historical on same-key replay.
+          headers:
+            X-Correlation-Id: { $ref: user-api.yaml#/components/headers/CorrelationId }
+            Cache-Control: { $ref: "#/components/headers/NoStore" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TradeView" }
+        "400": { $ref: "#/components/responses/ValidationFailed" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/KeyReused" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+        default: { $ref: "#/components/responses/UnexpectedError" }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  headers:
+    NoStore:
+      schema:
+        type: string
+        pattern: '(^|,\s*)no-store(\s*(,|$))'
+      description: Contains no-store; additional cache directives are permitted.
+  parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+      description: Concrete listing, offer or trade UUID for this route.
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema:
+        type: string
+        format: uuid
+      description: Original UUID retained with the same body/target across REQUEST_IN_PROGRESS or uncertain
+        5xx/transport retries; completed replay for 24h.
+    Role:
+      name: role
+      in: query
+      required: false
+      description: Select JWT subject as buyer or seller; never another user.
+      schema:
+        type: string
+        enum: [ BUYER, SELLER ]
+        default: BUYER
+    ListingFilter:
+      name: listingId
+      in: query
+      required: false
+      description: Filter only already caller-scoped rows; does not grant access.
+      schema:
+        type: string
+        format: uuid
+    OfferStatus:
+      name: status
+      in: query
+      required: false
+      description: Omitted means all offer states.
+      schema:
+        type: string
+        enum: [ OPEN, ACCEPTED, REJECTED, WITHDRAWN, EXPIRED ]
+    TradeStatus:
+      name: status
+      in: query
+      required: false
+      description: Omitted means all trade states.
+      schema:
+        type: string
+        enum: [ RESERVED, PAID_SIMULATED, COMPLETED, CANCELLED ]
+    Page:
+      name: page
+      in: query
+      required: false
+      description: Zero-based bounded offset page.
+      schema:
+        type: integer
+        minimum: 0
+        maximum: 10000
+        default: 0
+    Size:
+      name: size
+      in: query
+      required: false
+      description: Bounded page size.
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+  responses:
+    ValidationFailed:
+      description: "VALIDATION_FAILED (400): malformed fields, IDs, query or unknown input; validates before
+        claiming a key."
+      headers:
+        X-Correlation-Id: { $ref: user-api.yaml#/components/headers/CorrelationId }
+        Cache-Control: { $ref: "#/components/headers/NoStore" }
+      content:
+        application/problem+json:
+          schema: { $ref: user-api.yaml#/components/schemas/Problem }
+    Unauthenticated:
+      description: "UNAUTHENTICATED (401): missing/invalid bearer; gateway also checks revocation."
+      headers:
+        X-Correlation-Id: { $ref: user-api.yaml#/components/headers/CorrelationId }
+        Cache-Control: { $ref: "#/components/headers/NoStore" }
+      content:
+        application/problem+json:
+          schema: { $ref: user-api.yaml#/components/schemas/Problem }
+    Forbidden:
+      description: "FORBIDDEN (403): associated participant has the wrong role; also self-offer submission.
+        Unrelated callers get 404 instead."
+      headers:
+        X-Correlation-Id: { $ref: user-api.yaml#/components/headers/CorrelationId }
+        Cache-Control: { $ref: "#/components/headers/NoStore" }
+      content:
+        application/problem+json:
+          schema: { $ref: user-api.yaml#/components/schemas/Problem }
+    NotFound:
+      description: "NOT_FOUND (404): missing resource, unrelated offer/trade, or absent tradability authority for
+        submission/acceptance."
+      headers:
+        X-Correlation-Id: { $ref: user-api.yaml#/components/headers/CorrelationId }
+        Cache-Control: { $ref: "#/components/headers/NoStore" }
+      content:
+        application/problem+json:
+          schema: { $ref: user-api.yaml#/components/schemas/Problem }
+    Conflict:
+      description: "409: OFFER_ALREADY_OPEN, STATE_CONFLICT, LISTING_LOCKED, LISTING_SOLD, PAYMENT_DEADLINE_PASSED;
+        REQUEST_IN_PROGRESS is transient. See errors.md and trade-state-machine.md."
+      headers:
+        X-Correlation-Id: { $ref: user-api.yaml#/components/headers/CorrelationId }
+        Cache-Control: { $ref: "#/components/headers/NoStore" }
+      content:
+        application/problem+json:
+          schema: { $ref: user-api.yaml#/components/schemas/Problem }
+    KeyReused:
+      description: "IDEMPOTENCY_KEY_REUSED (422): the same scoped key has a different effective payload or concrete
+        target ID; never overwrite the earlier result."
+      headers:
+        X-Correlation-Id: { $ref: user-api.yaml#/components/headers/CorrelationId }
+        Cache-Control: { $ref: "#/components/headers/NoStore" }
+      content:
+        application/problem+json:
+          schema: { $ref: user-api.yaml#/components/schemas/Problem }
+    Unavailable:
+      description: "UPSTREAM_UNAVAILABLE (503): required backend unavailable; outcome is not proven rejected. Keep
+        the same key/body for retry."
+      headers:
+        X-Correlation-Id: { $ref: user-api.yaml#/components/headers/CorrelationId }
+        Cache-Control: { $ref: "#/components/headers/NoStore" }
+      content:
+        application/problem+json:
+          schema: { $ref: user-api.yaml#/components/schemas/Problem }
+    UnexpectedError:
+      description: "INTERNAL_ERROR (500): safe generic failure; no assumed business rejection. Retry an uncertain
+        mutation with its original key/body."
+      headers:
+        X-Correlation-Id: { $ref: user-api.yaml#/components/headers/CorrelationId }
+        Cache-Control: { $ref: "#/components/headers/NoStore" }
+      content:
+        application/problem+json:
+          schema: { $ref: user-api.yaml#/components/schemas/Problem }
+  schemas:
+    SubmitOffer:
+      type: object
+      additionalProperties: false
+      required: [ amountCents ]
+      properties:
+        amountCents: { $ref: trade-lifecycle.schema.json#/$defs/money }
+    EmptyCommand:
+      type: object
+      additionalProperties: false
+      description: Required empty JSON object. Actor, timestamps, amounts and expected DB version are server-owned.
+    OfferView:
+      type: object
+      additionalProperties: false
+      required:
+        [
+          id,
+          listingId,
+          buyerId,
+          sellerId,
+          amountCents,
+          currency,
+          status,
+          version,
+          tradeId,
+          createdAt,
+          updatedAt
+        ]
+      properties:
+        id: { $ref: trade-lifecycle.schema.json#/$defs/uuidV7 }
+        listingId: { $ref: trade-lifecycle.schema.json#/$defs/uuidV7 }
+        buyerId: { $ref: trade-lifecycle.schema.json#/$defs/uuidV7 }
+        sellerId: { $ref: trade-lifecycle.schema.json#/$defs/uuidV7 }
+        amountCents: { $ref: trade-lifecycle.schema.json#/$defs/money }
+        currency:
+          const: AUD
+        status:
+          enum: [ OPEN, ACCEPTED, REJECTED, WITHDRAWN, EXPIRED ]
+        version:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
+        tradeId:
+          anyOf:
+            - { $ref: trade-lifecycle.schema.json#/$defs/uuidV7 }
+            - type: "null"
+        createdAt: { $ref: trade-lifecycle.schema.json#/$defs/utc }
+        updatedAt: { $ref: trade-lifecycle.schema.json#/$defs/utc }
+      allOf:
+        - if:
+            properties:
+              status:
+                const: ACCEPTED
+          then:
+            properties:
+              tradeId: { $ref: trade-lifecycle.schema.json#/$defs/uuidV7 }
+          else:
+            properties:
+              tradeId:
+                type: "null"
+      description: Immutable offered amount and participants. Only ACCEPTED links a trade; it stays ACCEPTED even if
+        that trade is cancelled. Other OPEN offers expire on SOLD, not merely on reservation/unpublish. No
+        standalone offer deadline in P0 (lead-review decision).
+    TradeView:
+      type: object
+      additionalProperties: false
+      required:
+        [
+          id,
+          listingId,
+          offerId,
+          buyerId,
+          sellerId,
+          amountCents,
+          currency,
+          status,
+          version,
+          paymentDueAt,
+          buyerConfirmedAt,
+          sellerConfirmedAt,
+          paymentSimulation,
+          refundSimulation,
+          cancellationReason,
+          cancelledAt,
+          completedAt,
+          createdAt,
+          updatedAt
+        ]
+      properties:
+        id: { $ref: trade-lifecycle.schema.json#/$defs/uuidV7 }
+        listingId: { $ref: trade-lifecycle.schema.json#/$defs/uuidV7 }
+        offerId: { $ref: trade-lifecycle.schema.json#/$defs/uuidV7 }
+        buyerId: { $ref: trade-lifecycle.schema.json#/$defs/uuidV7 }
+        sellerId: { $ref: trade-lifecycle.schema.json#/$defs/uuidV7 }
+        amountCents: { $ref: trade-lifecycle.schema.json#/$defs/money }
+        currency:
+          const: AUD
+        status:
+          enum: [ RESERVED, PAID_SIMULATED, COMPLETED, CANCELLED ]
+        version:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
+        paymentDueAt:
+          type: string
+          format: date-time
+          pattern: Z$
+          description: Acceptance database time + configured reservation TTL (default 30 minutes); immutable, retained
+            after payment/closure.
+        buyerConfirmedAt:
+          anyOf:
+            - { $ref: trade-lifecycle.schema.json#/$defs/utc }
+            - type: "null"
+        sellerConfirmedAt:
+          anyOf:
+            - { $ref: trade-lifecycle.schema.json#/$defs/utc }
+            - type: "null"
+        paymentSimulation:
+          anyOf:
+            - { $ref: trade-lifecycle.schema.json#/$defs/paymentSimulation }
+            - type: "null"
+        refundSimulation:
+          anyOf:
+            - { $ref: trade-lifecycle.schema.json#/$defs/refundSimulation }
+            - type: "null"
+        cancellationReason:
+          anyOf:
+            - enum: [ BUYER_CANCELLED, SELLER_CANCELLED, PAYMENT_TIMEOUT ]
+            - type: "null"
+        cancelledAt:
+          anyOf:
+            - { $ref: trade-lifecycle.schema.json#/$defs/utc }
+            - type: "null"
+        completedAt:
+          anyOf:
+            - { $ref: trade-lifecycle.schema.json#/$defs/utc }
+            - type: "null"
+        createdAt: { $ref: trade-lifecycle.schema.json#/$defs/utc }
+        updatedAt: { $ref: trade-lifecycle.schema.json#/$defs/utc }
+      allOf:
+        - if:
+            properties:
+              status:
+                const: RESERVED
+          then:
+            properties:
+              paymentSimulation:
+                type: "null"
+              refundSimulation:
+                type: "null"
+              buyerConfirmedAt:
+                type: "null"
+              sellerConfirmedAt:
+                type: "null"
+        - if:
+            properties:
+              status:
+                const: PAID_SIMULATED
+          then:
+            properties:
+              paymentSimulation: { $ref: trade-lifecycle.schema.json#/$defs/paymentSimulation }
+              refundSimulation:
+                type: "null"
+            anyOf:
+              - properties:
+                  buyerConfirmedAt:
+                    type: "null"
+              - properties:
+                  sellerConfirmedAt:
+                    type: "null"
+        - if:
+            properties:
+              status:
+                const: COMPLETED
+          then:
+            properties:
+              paymentSimulation: { $ref: trade-lifecycle.schema.json#/$defs/paymentSimulation }
+              refundSimulation:
+                type: "null"
+              buyerConfirmedAt: { $ref: trade-lifecycle.schema.json#/$defs/utc }
+              sellerConfirmedAt: { $ref: trade-lifecycle.schema.json#/$defs/utc }
+              completedAt: { $ref: trade-lifecycle.schema.json#/$defs/utc }
+        - if:
+            properties:
+              status:
+                enum: [ RESERVED, PAID_SIMULATED, COMPLETED ]
+          then:
+            properties:
+              cancelledAt:
+                type: "null"
+              cancellationReason:
+                type: "null"
+        - if:
+            properties:
+              status:
+                enum: [ RESERVED, PAID_SIMULATED, CANCELLED ]
+          then:
+            properties:
+              completedAt:
+                type: "null"
+        - if:
+            properties:
+              status:
+                const: CANCELLED
+          then:
+            properties:
+              cancelledAt: { $ref: trade-lifecycle.schema.json#/$defs/utc }
+              cancellationReason:
+                enum: [ BUYER_CANCELLED, SELLER_CANCELLED, PAYMENT_TIMEOUT ]
+            anyOf:
+              - properties:
+                  buyerConfirmedAt:
+                    type: "null"
+              - properties:
+                  sellerConfirmedAt:
+                    type: "null"
+            allOf:
+              - if:
+                  properties:
+                    paymentSimulation:
+                      type: "null"
+                then:
+                  properties:
+                    refundSimulation:
+                      type: "null"
+                    buyerConfirmedAt:
+                      type: "null"
+                    sellerConfirmedAt:
+                      type: "null"
+                else:
+                  properties:
+                    refundSimulation: { $ref: trade-lifecycle.schema.json#/$defs/refundSimulation }
+              - if:
+                  properties:
+                    cancellationReason:
+                      const: PAYMENT_TIMEOUT
+                then:
+                  properties:
+                    paymentSimulation:
+                      type: "null"
+                    refundSimulation:
+                      type: "null"
+      description: Authoritative current trade/reservation snapshot. id and version are independent of listing
+        tradability version. Simulations use this immutable amount; refund is full, exactly once, only on paid
+        cancellation. Payment deadline remains historical after payment. No real funds or exact address
+        fields.
+    OfferPage:
+      type: object
+      additionalProperties: false
+      required: [ items, page, size, totalElements ]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/OfferView" }
+        page:
+          type: integer
+          minimum: 0
+        size:
+          type: integer
+          minimum: 1
+          maximum: 100
+        totalElements:
+          type: integer
+          format: int64
+          minimum: 0
+    TradePage:
+      type: object
+      additionalProperties: false
+      required: [ items, page, size, totalElements ]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/TradeView" }
+        page:
+          type: integer
+          minimum: 0
+        size:
+          type: integer
+          minimum: 1
+          maximum: 100
+        totalElements:
+          type: integer
+          format: int64
+          minimum: 0

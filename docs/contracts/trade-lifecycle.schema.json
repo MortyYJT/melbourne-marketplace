@@ -1,0 +1,242 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:melbourne-marketplace:event:trade-lifecycle:v1",
+  "title": "Trade lifecycle full snapshots v1",
+  "description": "M3-00 draft. Trade outbox, normal RocketMQ topic trade_lifecycle_v1; tag=eventType, keys=eventId. Listing uses ListingTradabilityChanged on its existing topic instead. Full snapshot; version orders each Trade, independently of the listing authority version.",
+  "$comment": "Business state, simulations, command result and outbox commit together. eventId is stable across send retries/replay and is the inbox uniqueness key; version maps aggregate_version and tradeId maps aggregate_id. Consumers insert inbox(eventId) and apply only newer versions in their own transaction, ACK after commit; gaps are valid. Producer enforces buyerId != sellerId, payment/refund amounts equal amountCents and refund.paymentId equals payment.id, and occurredAt equals updatedAt. No-op/replayed commands emit no event. Consumers tolerate unknown additive properties even though this current producer schema is closed. Incompatible semantics require reviewed schema/topic versioning. No real payment, address or credentials.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "eventId",
+    "eventType",
+    "schemaVersion",
+    "aggregateType",
+    "tradeId",
+    "listingId",
+    "offerId",
+    "buyerId",
+    "sellerId",
+    "amountCents",
+    "currency",
+    "status",
+    "version",
+    "paymentDueAt",
+    "buyerConfirmedAt",
+    "sellerConfirmedAt",
+    "paymentSimulation",
+    "refundSimulation",
+    "cancellationReason",
+    "cancelledAt",
+    "completedAt",
+    "createdAt",
+    "updatedAt",
+    "occurredAt",
+    "correlationId"
+  ],
+  "properties": {
+    "eventId": {"$ref": "#/$defs/uuidV7"},
+    "eventType": {
+      "enum": ["TradeReserved", "TradePaymentSimulated", "TradeHandoverConfirmed", "TradeCompleted", "TradeCancelled"]
+    },
+    "schemaVersion": {"const": 1},
+    "aggregateType": {"const": "Trade"},
+    "tradeId": {"$ref": "#/$defs/uuidV7"},
+    "listingId": {"$ref": "#/$defs/uuidV7"},
+    "offerId": {"$ref": "#/$defs/uuidV7"},
+    "buyerId": {"$ref": "#/$defs/uuidV7"},
+    "sellerId": {"$ref": "#/$defs/uuidV7"},
+    "amountCents": {"$ref": "#/$defs/money"},
+    "currency": {"const": "AUD"},
+    "status": {"enum": ["RESERVED", "PAID_SIMULATED", "COMPLETED", "CANCELLED"]},
+    "version": {"type": "integer", "format": "int64", "minimum": 1, "maximum": 9007199254740991},
+    "paymentDueAt": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "Z$",
+      "description": "Acceptance database time + configured reservation TTL (default 30 minutes); immutable, retained after payment/closure."
+    },
+    "buyerConfirmedAt": {"anyOf": [{"$ref": "#/$defs/utc"}, {"type": "null"}]},
+    "sellerConfirmedAt": {"anyOf": [{"$ref": "#/$defs/utc"}, {"type": "null"}]},
+    "paymentSimulation": {"anyOf": [{"$ref": "#/$defs/paymentSimulation"}, {"type": "null"}]},
+    "refundSimulation": {"anyOf": [{"$ref": "#/$defs/refundSimulation"}, {"type": "null"}]},
+    "cancellationReason": {"anyOf": [{"enum": ["BUYER_CANCELLED", "SELLER_CANCELLED", "PAYMENT_TIMEOUT"]}, {"type": "null"}]},
+    "cancelledAt": {"anyOf": [{"$ref": "#/$defs/utc"}, {"type": "null"}]},
+    "completedAt": {"anyOf": [{"$ref": "#/$defs/utc"}, {"type": "null"}]},
+    "createdAt": {"$ref": "#/$defs/utc"},
+    "updatedAt": {"$ref": "#/$defs/utc"},
+    "occurredAt": {"$ref": "#/$defs/utc"},
+    "correlationId": {"type": "string", "pattern": "^[A-Za-z0-9._-]{1,64}$"}
+  },
+  "$defs": {
+    "uuidV7": {
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
+    },
+    "utc": {"type": "string", "format": "date-time", "pattern": "Z$"},
+    "money": {
+      "type": "integer",
+      "format": "int64",
+      "minimum": 0,
+      "maximum": 9007199254740991,
+      "description": "Integer AUD cents, immutable once offered; no floating-point money."
+    },
+    "paymentSimulation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "amountCents", "currency", "simulatedAt"],
+      "properties": {
+        "id": {"$ref": "#/$defs/uuidV7"},
+        "amountCents": {"$ref": "#/$defs/money"},
+        "currency": {"const": "AUD"},
+        "simulatedAt": {"$ref": "#/$defs/utc"}
+      }
+    },
+    "refundSimulation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "paymentId", "amountCents", "currency", "simulatedAt"],
+      "properties": {
+        "id": {"$ref": "#/$defs/uuidV7"},
+        "paymentId": {"$ref": "#/$defs/uuidV7"},
+        "amountCents": {"$ref": "#/$defs/money"},
+        "currency": {"const": "AUD"},
+        "simulatedAt": {"$ref": "#/$defs/utc"}
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {"properties": {"status": {"const": "RESERVED"}}},
+      "then": {
+        "properties": {
+          "paymentSimulation": {"type": "null"},
+          "refundSimulation": {"type": "null"},
+          "buyerConfirmedAt": {"type": "null"},
+          "sellerConfirmedAt": {"type": "null"}
+        }
+      }
+    },
+    {
+      "if": {"properties": {"status": {"const": "PAID_SIMULATED"}}},
+      "then": {
+        "properties": {"paymentSimulation": {"$ref": "#/$defs/paymentSimulation"}, "refundSimulation": {"type": "null"}},
+        "anyOf": [
+          {"properties": {"buyerConfirmedAt": {"type": "null"}}},
+          {"properties": {"sellerConfirmedAt": {"type": "null"}}}
+        ]
+      }
+    },
+    {
+      "if": {"properties": {"status": {"const": "COMPLETED"}}},
+      "then": {
+        "properties": {
+          "paymentSimulation": {"$ref": "#/$defs/paymentSimulation"},
+          "refundSimulation": {"type": "null"},
+          "buyerConfirmedAt": {"$ref": "#/$defs/utc"},
+          "sellerConfirmedAt": {"$ref": "#/$defs/utc"},
+          "completedAt": {"$ref": "#/$defs/utc"}
+        }
+      }
+    },
+    {
+      "if": {"properties": {"status": {"enum": ["RESERVED", "PAID_SIMULATED", "COMPLETED"]}}},
+      "then": {"properties": {"cancelledAt": {"type": "null"}, "cancellationReason": {"type": "null"}}}
+    },
+    {
+      "if": {"properties": {"status": {"enum": ["RESERVED", "PAID_SIMULATED", "CANCELLED"]}}},
+      "then": {"properties": {"completedAt": {"type": "null"}}}
+    },
+    {
+      "if": {"properties": {"status": {"const": "CANCELLED"}}},
+      "then": {
+        "properties": {
+          "cancelledAt": {"$ref": "#/$defs/utc"},
+          "cancellationReason": {"enum": ["BUYER_CANCELLED", "SELLER_CANCELLED", "PAYMENT_TIMEOUT"]}
+        },
+        "anyOf": [
+          {"properties": {"buyerConfirmedAt": {"type": "null"}}},
+          {"properties": {"sellerConfirmedAt": {"type": "null"}}}
+        ],
+        "allOf": [
+          {
+            "if": {"properties": {"paymentSimulation": {"type": "null"}}},
+            "then": {
+              "properties": {
+                "refundSimulation": {"type": "null"},
+                "buyerConfirmedAt": {"type": "null"},
+                "sellerConfirmedAt": {"type": "null"}
+              }
+            },
+            "else": {"properties": {"refundSimulation": {"$ref": "#/$defs/refundSimulation"}}}
+          },
+          {
+            "if": {"properties": {"cancellationReason": {"const": "PAYMENT_TIMEOUT"}}},
+            "then": {"properties": {"paymentSimulation": {"type": "null"}, "refundSimulation": {"type": "null"}}}
+          }
+        ]
+      }
+    },
+    {
+      "if": {"properties": {"eventType": {"const": "TradeReserved"}}},
+      "then": {"properties": {"status": {"const": "RESERVED"}, "version": {"const": 1}}}
+    },
+    {
+      "if": {"properties": {"eventType": {"const": "TradePaymentSimulated"}}},
+      "then": {
+        "properties": {
+          "status": {"const": "PAID_SIMULATED"},
+          "buyerConfirmedAt": {"type": "null"},
+          "sellerConfirmedAt": {"type": "null"}
+        }
+      }
+    },
+    {
+      "if": {"properties": {"eventType": {"const": "TradeHandoverConfirmed"}}},
+      "then": {
+        "properties": {"status": {"const": "PAID_SIMULATED"}},
+        "oneOf": [
+          {"properties": {"buyerConfirmedAt": {"$ref": "#/$defs/utc"}, "sellerConfirmedAt": {"type": "null"}}},
+          {"properties": {"sellerConfirmedAt": {"$ref": "#/$defs/utc"}, "buyerConfirmedAt": {"type": "null"}}}
+        ]
+      }
+    },
+    {
+      "if": {"properties": {"eventType": {"const": "TradeCompleted"}}},
+      "then": {"properties": {"status": {"const": "COMPLETED"}}}
+    },
+    {
+      "if": {"properties": {"eventType": {"const": "TradeCancelled"}}},
+      "then": {"properties": {"status": {"const": "CANCELLED"}}}
+    }
+  ],
+  "examples": [
+    {
+      "eventId": "01950000-0000-7000-8000-000000000014",
+      "eventType": "TradeReserved",
+      "schemaVersion": 1,
+      "aggregateType": "Trade",
+      "tradeId": "01950000-0000-7000-8000-000000000001",
+      "listingId": "01950000-0000-7000-8000-000000000002",
+      "offerId": "01950000-0000-7000-8000-000000000003",
+      "buyerId": "01950000-0000-7000-8000-000000000004",
+      "sellerId": "01950000-0000-7000-8000-000000000007",
+      "amountCents": 1000,
+      "currency": "AUD",
+      "status": "RESERVED",
+      "version": 1,
+      "paymentDueAt": "2026-12-02T10:30:00Z",
+      "buyerConfirmedAt": null,
+      "sellerConfirmedAt": null,
+      "paymentSimulation": null,
+      "refundSimulation": null,
+      "cancellationReason": null,
+      "cancelledAt": null,
+      "completedAt": null,
+      "createdAt": "2026-12-02T10:00:00Z",
+      "updatedAt": "2026-12-02T10:00:00Z",
+      "occurredAt": "2026-12-02T10:00:00Z",
+      "correlationId": "reserve-42"
+    }
+  ]
+}

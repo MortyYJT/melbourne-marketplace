@@ -49,8 +49,10 @@ Example:
 | IDEMPOTENCY_KEY_REUSED | 422 | Same key used for a different request |
 | REQUEST_IN_PROGRESS | 409 | Equivalent request has an active execution claim, or a competing write is blocked by an IN_PROGRESS/UNCERTAIN authority row (including a lapsed lease) |
 | VERSION_CONFLICT | 409 | Expected listing contentVersion or Trade tradability version does not match; read the newer state before creating a new intent |
-| LISTING_LOCKED | 409 | Trade rejects unpublish outside ELIGIBLE (including already INELIGIBLE per the authority table), or a reservation prevents edit/archive |
-| LISTING_SOLD | 409 | Terminal SOLD prevents publication or metadata editing; soft archive does not reopen tradability |
+| LISTING_LOCKED | 409 | Authority is not ELIGIBLE for offer submission/acceptance; Trade also rejects unpublish outside ELIGIBLE, or a reservation prevents edit/archive |
+| LISTING_SOLD | 409 | Terminal SOLD prevents new offers/trades, publication or metadata editing; soft archive does not reopen tradability |
+| OFFER_ALREADY_OPEN | 409 | Another OPEN offer already exists for this buyer/listing; a new idempotency key cannot bypass the business uniqueness rule |
+| PAYMENT_DEADLINE_PASSED | 409 | A still-RESERVED trade is overdue by the database clock; no payment was simulated, and this error does not claim the expiry worker already cancelled it |
 | RATE_LIMITED | 429 | Request rate exceeded |
 | INTERNAL_ERROR | 500 | Unexpected server failure |
 | UPSTREAM_UNAVAILABLE | 503 | Required upstream unavailable, including an uncertain publish/unpublish outcome; not proof that the command was rejected |
@@ -120,3 +122,39 @@ after same-key replay/reclaim and competing-row checks. A Trade 404 maps to that
 After Trade's 24h result retention expires, a same-key retry can complete with VERSION_CONFLICT
 even if originally applied. It does not prove no prior effect: frozen expectedVersion prevents
 double apply and the event converges the projection. Retain the original key/body for retry.
+
+## Public Trade outcomes (M3-00 draft)
+
+The protocol/transition table is in [trade-state-machine.md](trade-state-machine.md).
+Private offer/trade resources use NOT_FOUND for unrelated callers and FORBIDDEN
+for a known participant using the wrong role; self-offer submission is FORBIDDEN.
+Authority absence is NOT_FOUND; submission/acceptance against RESERVED/INELIGIBLE
+uses LISTING_LOCKED, against SOLD uses LISTING_SOLD. Current-state conflicts use
+STATE_CONFLICT; there is no public expectedVersion precondition in this draft.
+The internal eligibility API retains its existing VERSION_CONFLICT semantics.
+
+| Situation | Public result | Existing ADR-006 row |
+| --- | --- | --- |
+| Offer submitted / reservation accepted | 201 offer / Trade snapshot | COMPLETED; retain original result and accept Location |
+| Other mutation or documented unchanged repeat | 200 snapshot | COMPLETED; no-op has no new version/event/audit |
+| Final business conflict | 409 OFFER_ALREADY_OPEN / STATE_CONFLICT / LISTING_LOCKED / LISTING_SOLD / PAYMENT_DEADLINE_PASSED | COMPLETED with that error; rejected business effects absent |
+| Matching active same-key execution | 409 REQUEST_IN_PROGRESS | Transient; keep key/body and retry |
+| Same scoped key, changed valid body or concrete target | 422 IDEMPOTENCY_KEY_REUSED | Original row is unchanged |
+| Auth/authorization/validation before claim | 400/401/403/404 | No business change/keyed result |
+| Unexpected failure / uncertain transport | 500 INTERNAL_ERROR / 503 UPSTREAM_UNAVAILABLE / no response | No assumed rejection; keep key/body; replay if committed, otherwise same-key lease recovery |
+
+Public Trade claims use the existing row with a 30-second execution lease/token.
+A crash before business commit rolls back effects; a lapsed claim may be reclaimed
+by the same key/hash. An old execution cannot finalize a newer claim. Successful
+or business-error completion and outbox commit with the business transaction;
+completed results replay for 24h after completion with fresh correlation fields,
+before current state/deadline checks. A replayed receipt can be historical; GET
+is the current state. No separate journal, operation resource or cross-service
+UNCERTAIN command is added. Internal Trade eligibility commands still insert
+their key inside their business transaction, as the accepted M2 contract requires.
+
+Late payment checks DB time after acquiring locks. PAID_SIMULATED new-key payment
+is an unchanged 200 even after its historical deadline; RESERVED after the deadline
+gets PAYMENT_DEADLINE_PASSED, and CANCELLED/COMPLETED payment gets STATE_CONFLICT.
+No fake cancellation/refund success is returned: paid cancellation commits the
+unique full simulated refund and matching release before returning CANCELLED.

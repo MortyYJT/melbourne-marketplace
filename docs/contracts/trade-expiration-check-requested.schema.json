@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:melbourne-marketplace:event:trade-expiration-check-requested:v1",
+  "title": "TradeExpirationCheckRequested v1",
+  "description": "M3-00 draft. Delayed RocketMQ topic trade_expiration_v1, tag TradeExpirationCheckRequested, keys=eventId. This is a conditional check trigger, not a new trade-state snapshot or an instruction to release a listing.",
+  "$comment": "Written with TradeReserved and the reservation transaction, with its own stable eventId. aggregate_version is the expected Trade version at scheduling; dueAt equals immutable paymentDueAt. Send/replay retains eventId, version, dueAt, occurredAt and correlationId. Consumer rechecks RESERVED, matching trade/version/dueAt, payment_due_at < database clock and authority.active_trade_id. Inbox + conditional cancellation/release + outbox commit before ACK, including safe no-op handling. Old/early/duplicate checks cannot cancel a paid/completed trade or a later reservation. Periodic database scan invokes the same conditional transition without relying on message delivery. Version equality is a guard here, not a projection newer-than rule; different event types may share a Trade version.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "eventId",
+    "eventType",
+    "schemaVersion",
+    "aggregateType",
+    "tradeId",
+    "version",
+    "dueAt",
+    "occurredAt",
+    "correlationId"
+  ],
+  "properties": {
+    "eventId": {"$ref": "#/$defs/uuidV7"},
+    "eventType": {"const": "TradeExpirationCheckRequested"},
+    "schemaVersion": {"const": 1},
+    "aggregateType": {"const": "Trade"},
+    "tradeId": {"$ref": "#/$defs/uuidV7"},
+    "version": {"type": "integer", "format": "int64", "minimum": 1, "maximum": 9007199254740991},
+    "dueAt": {"$ref": "#/$defs/utc"},
+    "occurredAt": {"$ref": "#/$defs/utc"},
+    "correlationId": {"type": "string", "pattern": "^[A-Za-z0-9._-]{1,64}$"}
+  },
+  "$defs": {
+    "uuidV7": {
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
+    },
+    "utc": {"type": "string", "format": "date-time", "pattern": "Z$"}
+  },
+  "examples": [
+    {
+      "eventId": "01950000-0000-7000-8000-000000000015",
+      "eventType": "TradeExpirationCheckRequested",
+      "schemaVersion": 1,
+      "aggregateType": "Trade",
+      "tradeId": "01950000-0000-7000-8000-000000000001",
+      "version": 1,
+      "dueAt": "2026-12-02T10:30:00Z",
+      "occurredAt": "2026-12-02T10:00:00Z",
+      "correlationId": "reserve-42"
+    }
+  ]
+}

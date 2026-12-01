@@ -6,6 +6,10 @@
 | [listing-api.yaml](listing-api.yaml) | Owned draft CRUD/archive, public browse and idempotent publish/unpublish |
 | [tradable-listings-api.yaml](tradable-listings-api.yaml) | Trade-owned eligibility commands and current state; all `/internal/**` require X-Internal-Token |
 | [listing-tradability-changed.schema.json](listing-tradability-changed.schema.json) | Trade outbox -> Listing inbox full-snapshot event, schema version 1 |
+| [trade-api.yaml](trade-api.yaml) | M3-00 draft: private offers, reservation/trade history and simulated payment/handover/cancel |
+| [trade-state-machine.md](trade-state-machine.md) | Trade/offer transition tables, acceptance transaction, idempotency mapping, expiry and race outcomes |
+| [trade-lifecycle.schema.json](trade-lifecycle.schema.json) | Full Trade progress/audit snapshots, stable eventId and per-Trade version |
+| [trade-expiration-check-requested.schema.json](trade-expiration-check-requested.schema.json) | Conditional delayed expiry trigger, revalidated in Trade with a DB scan fallback |
 | [errors.md](errors.md) | Shared RFC 9457 ProblemDetail fields and stable error code/status mappings |
 
 These contracts describe target behavior, not a claim that the endpoints are deployed.
@@ -195,3 +199,65 @@ npx --yes --package ajv-cli --package ajv-formats ajv compile --spec=draft2020 -
 Independent review must verify the approved decisions above before M2-02/M2-03 or M3
 implementation. The M2 Trade stub must implement the same authority/error/version/command
 contract; it must not turn every publish/unpublish into an unconditional success.
+
+## M3-00 draft — decisions for lead review
+
+The M3 files extend the accepted M2 authority protocol without changing it. They
+gate M3 implementation and are **not approved implementation requirements yet**.
+ADR-003 supplies the four Trade states; the following fill real policy gaps:
+
+1. **Offer closure:** use OPEN/ACCEPTED/REJECTED/WITHDRAWN/EXPIRED, omit the PRD's
+   ACCEPT_PENDING in synchronous V0. Keep other OPEN offers during reservation,
+   release and unpublish; expire them only on SOLD in the completion transaction.
+   No independent offer TTL/job. Accepted offers stay ACCEPTED and keep their
+   trade link even after cancellation; an amount change requires withdraw/new offer.
+2. **Paid window:** no automatic post-payment handover deadline in P0. Either
+   participant may cancel until completion, including after one confirmation;
+   paid cancellation makes one full simulated refund. Both-confirmed completion
+   wins against cancellation only through the local conditional transaction.
+3. **Command preconditions/no-ops:** no public expectedVersion field; immutable
+   offer amounts, current DB state/version/occupation and keyed replay suffice.
+   Use the documented unchanged 200s for repeat reject/withdraw/pay/confirmation/
+   cancellation with a new key; other illegal states conflict. This lets both
+   concurrent participant confirmations succeed without client-version retry churn.
+4. **First confirmation event:** emit TradeHandoverConfirmed for the first party;
+   the completing confirmation emits only TradeCompleted. Each is a full snapshot
+   at its own Trade version. Listing continues to consume only the existing
+   ListingTradabilityChanged events, never lifecycle events as release commands.
+
+Reservation TTL=30 minutes (configurable) and strict overdue predicate `< DB now`
+come from PRD/ADR-003. Payment at exact equality is allowed; late payment rejects
+without a simulation while the expiry worker converges to CANCELLED. These are
+not new asynchronous trade states. The expiry signal is deliberately a guarded
+trigger rather than a full progress snapshot; its minimal fields follow ADR-003.
+
+### M3 handoff and checks
+
+All public trade routes authenticate bearer tokens and return no-store. Scope
+reads by the JWT participant before filters; wrong-role participants receive 403,
+unrelated readers/writers 404. Lists use BUYER/SELLER role plus bounded offset
+filters, following Listing conventions. Empty filtered lists return 200.
+For TRD-07 history, `/trades/mine` supplements direct trade GET; offers expose
+accepted trade IDs. No extra single-offer GET, pending operation or recovery API.
+Gateway must route POST `/api/v1/listings/{id}/offers` to Trade **before** its
+Listing `/api/v1/listings/**` route; `/offers/**` and `/trades/**` are private too.
+
+Schemas validate producers; consumers follow ADR-008 inbox/newer-snapshot rules
+and tolerate additive fields. Lifecycle and authority versions are independent.
+The complete state/transaction/expiry protocol is in trade-state-machine.md.
+No HTTP/status/schema check substitutes for M3's real PostgreSQL, MQ, concurrency
+and failure tests (INV-01..08).
+
+Run from the repository root (Node/npm required; tools stay under ignored target):
+
+```sh
+npx --yes @redocly/cli lint docs/contracts/user-api.yaml docs/contracts/listing-api.yaml docs/contracts/tradable-listings-api.yaml docs/contracts/trade-api.yaml
+npx --yes --package ajv-cli --package ajv-formats ajv compile --spec=draft2020 -c ajv-formats -s 'docs/contracts/*.schema.json'
+npm install --prefix target/contract-tools --no-save --package-lock=false ajv@8.17.1 ajv-formats@3.0.1 yaml@2.8.1
+node docs/contracts/tests/trade-cases.cjs
+```
+
+The harness checks request/view/event schemas, mutation keys/private/no-store
+structure and a serial race model. That model enumerates allowed outcomes; it
+does not claim to execute real transactions, simulate isolation or prove runtime
+outbox reliability. M3-01..06 must turn those cases into component-backed tests.
