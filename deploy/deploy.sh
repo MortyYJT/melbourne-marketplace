@@ -44,7 +44,7 @@ export COMPOSE_PARALLEL_LIMIT=1
 compose_release() {
     directory=$1
     shift
-    IMAGE_TAG=$(cut -c1-12 "$directory/REVISION") \
+    MARKETPLACE_SECRETS="$root/secrets" IMAGE_TAG=$(cut -c1-12 "$directory/REVISION") \
     RELEASE_ID=$(basename "$directory") EDGE_NETWORK=$(cat "$directory/EDGE_NETWORK") \
         docker compose -p "$project" -f "$directory/deploy/compose.server-lite.yaml" "$@"
 }
@@ -52,6 +52,8 @@ compose_release() {
 image_name() {
     if [ "$2" = web ]; then
         sed -n 's/^    image: \(nginx:.*\)$/\1/p' "$1/deploy/compose.server-lite.yaml"
+    elif [ "$2" = postgres ] || [ "$2" = redis ]; then
+        sed -n "/^  $2:/,/^  [a-z]/s/^    image: \(.*\)$/\1/p" "$1/deploy/compose.server-lite.yaml"
     else
         printf 'marketplace/%s/%s:%s' "$(basename "$1")" "$2" "$(cut -c1-12 "$1/REVISION")"
     fi
@@ -59,8 +61,10 @@ image_name() {
 
 save_image_ids() {
     directory=$1
-    for service in gateway user listing trade web; do
-        image=$(docker image inspect "$(image_name "$directory" "$service")" --format '{{.Id}}') || return 1
+    for service in gateway user listing trade web postgres redis; do
+        reference=$(image_name "$directory" "$service")
+        [ -n "$reference" ] || continue
+        image=$(docker image inspect "$reference" --format '{{.Id}}') || return 1
         [ -n "$image" ] || return 1
         printf '%s %s\n' "$service" "$image"
     done
@@ -75,9 +79,12 @@ verify_image_ids() {
 }
 
 ensure_web_image() {
-    if ! docker image inspect "$(image_name "$1" web)" >/dev/null 2>&1; then
-        compose_release "$1" pull web
-    fi
+    for service in web postgres redis; do
+        image=$(image_name "$1" "$service")
+        if [ -n "$image" ] && ! docker image inspect "$image" >/dev/null 2>&1; then
+            compose_release "$1" pull "$service"
+        fi
+    done
 }
 
 verify_running_images() {
@@ -130,10 +137,14 @@ finish() {
     set +e
     if [ "$live_touched" = true ] && [ "$committed" = false ]; then
         record 'activation=failed; restoring previous deployment'
-        compose_release "$release" down
+        if grep -q '^  postgres:' "$release/deploy/compose.server-lite.yaml"; then
+            compose_release "$release" stop web gateway user listing trade
+        else
+            compose_release "$release" down
+        fi
         cleaned=$?
         if [ -n "$previous" ]; then
-            if verify_image_ids "$root/$previous" && compose_release "$root/$previous" up -d --force-recreate --no-build --pull never && healthy "$root/$previous" && verify_running_images "$root/$previous"; then
+            if verify_image_ids "$root/$previous" && compose_release "$root/$previous" up -d --no-build --pull never --no-deps web gateway user listing trade && healthy "$root/$previous" && verify_running_images "$root/$previous"; then
                 rollback_result=restored
             else
                 rollback_result=failed
@@ -161,6 +172,9 @@ trap 'exit 143' TERM
 printf 'Memory before deployment:\n'
 free -h
 record "attempt=$id revision=$revision"
+if grep -q '^  postgres:' "$stage/deploy/compose.server-lite.yaml"; then
+    sh "$stage/deploy/init-secrets.sh" "$root/secrets"
+fi
 # Bind even a build-failing upload, so a later retry cannot change that revision's payload.
 fingerprint="$(sha256sum "$stage/SHA256SUMS" | cut -d ' ' -f1):$EDGE_NETWORK"
 identity="$root/revisions/$revision.payload"
@@ -207,7 +221,7 @@ else
     replace_pointer "revisions/$revision" "../releases/$id"
 fi
 live_touched=true
-compose_release "$release" up -d --force-recreate --no-build --pull never
+compose_release "$release" up -d --no-build --pull never
 healthy "$release"
 verify_running_images "$release"
 containers=$(compose_release "$release" ps -q)
