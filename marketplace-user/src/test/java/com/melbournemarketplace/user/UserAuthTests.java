@@ -24,10 +24,16 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
 import org.springframework.security.oauth2.jwt.*;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doAnswer;
 import static org.hamcrest.Matchers.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -36,6 +42,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc
 class UserAuthTests extends UserInfrastructureTest {
     @Autowired MockMvc mvc;
+    @MockitoSpyBean PasswordEncoder passwords;
     @Autowired ObjectMapper mapper;
     @Autowired JdbcTemplate jdbc;
     @Autowired org.redisson.api.RedissonClient redis;
@@ -82,6 +89,50 @@ class UserAuthTests extends UserInfrastructureTest {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.email").doesNotExist())
                 .andExpect(jsonPath("$.passwordHash").doesNotExist())
                 .andExpect(jsonPath("$.displayName").value("Morty"));
+    }
+
+    @Test
+    void expiredBearerDoesNotBlockLogin() throws Exception {
+        String email = email();
+        var user = register(email);
+        String expired = signed(user.path("id").asText(), KEYS, Instant.now().minusSeconds(120));
+        mvc.perform(json(post("/api/v1/auth/login"), Map.of("email", email, "password", "password-123"))
+                        .header("Authorization", bearer(expired)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.accessToken").isNotEmpty());
+    }
+
+    @Test
+    void expiredBearerDoesNotBlockRefreshButStillCannotReadMe() throws Exception {
+        String email = email();
+        var user = register(email);
+        var pair = login(email);
+        String expired = signed(user.path("id").asText(), KEYS, Instant.now().minusSeconds(120));
+        mvc.perform(refreshRequest(pair.path("refreshToken").asText()).header("Authorization", bearer(expired)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.refreshToken", not(pair.path("refreshToken").asText())));
+        problem(get("/api/v1/users/me").header("Authorization", bearer(expired)), 401, "UNAUTHENTICATED");
+    }
+
+    @Test
+    void expiredBearerDoesNotBlockPublicProfile() throws Exception {
+        String id = register(email()).path("id").asText();
+        String expired = signed(id, KEYS, Instant.now().minusSeconds(120));
+        mvc.perform(get("/api/v1/users/" + id).header("Authorization", bearer(expired)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.id").value(id))
+                .andExpect(jsonPath("$.email").doesNotExist());
+    }
+
+    @Test
+    void loginPasswordMatchRunsOutsideDatabaseTransaction() throws Exception {
+        String email = email();
+        register(email);
+        var matchedInsideTransaction = new AtomicBoolean();
+        doAnswer(invocation -> {
+            matchedInsideTransaction.set(TransactionSynchronizationManager.isActualTransactionActive());
+            return invocation.callRealMethod();
+        }).when(passwords).matches(anyString(), anyString());
+        login(email);
+        assertThat(matchedInsideTransaction).isFalse();
     }
 
     @Test

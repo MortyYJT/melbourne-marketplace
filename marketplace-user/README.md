@@ -51,7 +51,8 @@ do not disable persistence or add fallback users to make that smoke pass.
   with BCrypt strength 10, creates refresh families and issues tokens through `TokenIssuer`.
   Case-insensitive email uniqueness is a PostgreSQL index, and insert-on-conflict decides
   duplicate registration races. Unknown email and wrong password share one 401 message;
-  a dummy BCrypt check reduces timing differences.
+  a dummy BCrypt check reduces timing differences. Login lookup and BCrypt run outside
+  a transaction; only refresh-family/token creation opens the login transaction.
 - Refresh credentials contain 32 random bytes, returned as unpadded base64url. Only the
   SHA-256 hash is persisted. Each expires 14 days after issuance.
 - Rotation and logout lock the refresh-family row. Rotation then re-reads token state.
@@ -67,6 +68,8 @@ do not disable persistence or add fallback users to make that smoke pass.
   Public/private response records prevent password hashes or private email from leaking.
 - `AuthenticationConfiguration` configures stateless resource-server security. Authentication
   failures use the common `Problems.create` factory, also used by the servlet token filter.
+  Public routes ignore bearer headers, so an expired access token cannot block refresh,
+  login or public profile reads; `/users/me` and logout still require a valid JWT.
   This public factory is the only common-library API addition; no auth domain code moved there.
 
 Request bodies reject unknown properties. Passwords require 8–72 Unicode characters
@@ -99,7 +102,9 @@ unexpected failures use the common safe 500 envelope and correlation ID.
 ## Verification and limits
 
 `./mvnw -B verify` runs real PostgreSQL 17 and Redis 7.4 Testcontainers on random host
-ports, independent of dev core. Docker must be running; user tests do not silently skip.
+ports, independent of dev core. User-module tests require Docker and error when it is
+unavailable; they do not silently skip. In contrast, the compatibility component ITs
+use `disabledWithoutDocker` (and RocketMQ additionally requires the `compat-mq` profile).
 Temporary signing keys are generated outside the repository. Existing common-web tests
 keep a separate web-only test application so they exercise their filters without domain
 infrastructure or resource-server security. The user auth tests run the real service,

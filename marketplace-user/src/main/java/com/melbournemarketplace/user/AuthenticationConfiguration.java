@@ -36,6 +36,11 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
 import org.springframework.security.oauth2.jwt.*;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
+import org.springframework.security.web.util.matcher.AndRequestMatcher;
+import org.springframework.security.web.util.matcher.NegatedRequestMatcher;
+import org.springframework.security.web.util.matcher.OrRequestMatcher;
+import org.springframework.security.oauth2.server.resource.web.DefaultBearerTokenResolver;
 
 @Configuration(proxyBeanMethods = false)
 class AuthenticationConfiguration {
@@ -89,22 +94,34 @@ class AuthenticationConfiguration {
 
     @Bean
     SecurityFilterChain security(HttpSecurity http, ObjectMapper mapper) throws Exception {
+        var paths = PathPatternRequestMatcher.withDefaults();
+        var publicProfile = new AndRequestMatcher(
+                paths.matcher(HttpMethod.GET, "/api/v1/users/{id}"),
+                new NegatedRequestMatcher(paths.matcher("/api/v1/users/me")));
+        var publicRequests = new OrRequestMatcher(
+                paths.matcher(HttpMethod.POST, "/api/v1/auth/register"),
+                paths.matcher(HttpMethod.POST, "/api/v1/auth/login"),
+                paths.matcher(HttpMethod.POST, "/api/v1/auth/refresh"),
+                publicProfile,
+                paths.matcher(HttpMethod.GET, "/.well-known/jwks.json"),
+                paths.matcher(HttpMethod.GET, "/actuator/health"),
+                paths.matcher(HttpMethod.GET, "/actuator/health/**"),
+                paths.matcher("/internal"), paths.matcher("/internal/**"));
+        var bearerTokens = new DefaultBearerTokenResolver();
         return http.csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(routes -> routes
-                        .requestMatchers("/api/v1/users/me", "/api/v1/auth/logout").authenticated()
-                        .requestMatchers(HttpMethod.POST, "/api/v1/auth/register",
-                                "/api/v1/auth/login", "/api/v1/auth/refresh").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/v1/users/*", "/.well-known/jwks.json",
-                                "/actuator/health", "/actuator/health/**").permitAll()
-                        .requestMatchers("/internal", "/internal/**").permitAll()
+                        .requestMatchers(publicRequests).permitAll()
                         .anyRequest().authenticated())
                 .exceptionHandling(errors -> errors
                         .authenticationEntryPoint((request, response, exception) ->
                                 securityProblem(mapper, request, response, ErrorCode.UNAUTHENTICATED))
                         .accessDeniedHandler((request, response, exception) ->
                                 securityProblem(mapper, request, response, ErrorCode.FORBIDDEN)))
-                .oauth2ResourceServer(resource -> resource.jwt(jwt -> {}).authenticationEntryPoint(
+                // Public endpoints must ignore stale bearer headers, especially during refresh.
+                .oauth2ResourceServer(resource -> resource
+                        .bearerTokenResolver(request -> publicRequests.matches(request) ? null : bearerTokens.resolve(request))
+                        .jwt(jwt -> {}).authenticationEntryPoint(
                         (request, response, exception) ->
                                 securityProblem(mapper, request, response, ErrorCode.UNAUTHENTICATED)))
                 .build();

@@ -18,6 +18,8 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
 class AuthenticationService {
@@ -27,17 +29,20 @@ class AuthenticationService {
     private final TokenIssuer issuer;
     private final RedissonClient redis;
     private final Clock clock;
+    private final TransactionTemplate transactions;
     private final SecureRandom random = new SecureRandom();
     private final String dummyPasswordHash;
 
     AuthenticationService(UserMapper users, RefreshMapper refresh, PasswordEncoder passwords,
-                          TokenIssuer issuer, RedissonClient redis, Clock clock) {
+                          TokenIssuer issuer, RedissonClient redis, Clock clock,
+                          PlatformTransactionManager transactionManager) {
         this.users = users;
         this.refresh = refresh;
         this.passwords = passwords;
         this.issuer = issuer;
         this.redis = redis;
         this.clock = clock;
+        this.transactions = new TransactionTemplate(transactionManager);
         dummyPasswordHash = passwords.encode(UUID.randomUUID().toString());
     }
 
@@ -49,7 +54,6 @@ class AuthenticationService {
         return UserProfiles.view(users.findById(user.id()));
     }
 
-    @Transactional
     public TokenIssuer.TokenPair login(String email, String password) {
         var user = users.findByEmail(email);
         // Unknown users still pay the BCrypt cost, reducing account-enumeration timing differences.
@@ -57,9 +61,11 @@ class AuthenticationService {
         if (user == null || !matches) {
             throw new BusinessException(ErrorCode.UNAUTHENTICATED, "Invalid email or password.");
         }
-        UUID familyId = Ids.newId();
-        refresh.insertFamily(familyId, user.id());
-        return newPair(user.id(), familyId);
+        return transactions.execute(status -> {
+            UUID familyId = Ids.newId();
+            refresh.insertFamily(familyId, user.id());
+            return newPair(user.id(), familyId);
+        });
     }
 
     // A reuse rejection must commit family revocation rather than roll it back with the 401.
