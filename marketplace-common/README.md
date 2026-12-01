@@ -75,3 +75,8 @@ the WebFlux gateway. Common's servlet security configuration does not activate i
 reactive apps. `Problems.create` also accepts an explicit correlation ID for reactive
 callers, where thread-local MDC is not the request context. JWT decoding uses lazy
 private JWKS fetches with 1s connect / 2s read timeouts; startup needs no live user.
+
+`ServletFirewallAutoConfiguration` installs Spring Security's request-rejection handler
+when servlet security is present. It writes a 400 VALIDATION_FAILED ProblemDetail in
+the original request/MDC scope rather than calling `sendError`, avoiding a second
+`/error` dispatch with missing correlation context. Applications can override the handler.

@@ -13,6 +13,8 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.List;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -33,20 +35,23 @@ import reactor.netty.http.server.HttpServer;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+        properties = "marketplace.auth.jwks-refresh-interval=3s")
 class GatewayAuthTests {
     static final KeyPair KEYS = keys();
     static final String REDIS_PASSWORD = "gateway-test-password";
     static final GenericContainer<?> REDIS = new GenericContainer<>("redis:7.4").withExposedPorts(6379)
             .withCommand("redis-server", "--requirepass", REDIS_PASSWORD);
     static final AtomicInteger API_REQUESTS = new AtomicInteger();
+    static final AtomicInteger JWKS_REQUESTS = new AtomicInteger();
+    static final JWKSet ORIGINAL_KEYS = new JWKSet(publicKey(KEYS, "gateway-test"));
+    static final AtomicReference<JWKSet> PUBLISHED_KEYS = new AtomicReference<>(ORIGINAL_KEYS);
     static final DisposableServer USER = HttpServer.create().host("localhost").port(0)
             .handle((request, response) -> {
                 response.header("Content-Type", "application/json");
                 if (request.uri().equals("/.well-known/jwks.json")) {
-                    var key = new RSAKey.Builder((RSAPublicKey) KEYS.getPublic())
-                            .keyID("gateway-test").keyUse(KeyUse.SIGNATURE).algorithm(JWSAlgorithm.RS256).build();
-                    return response.sendString(Mono.just(new JWKSet(key).toString()));
+                    JWKS_REQUESTS.incrementAndGet();
+                    return response.sendString(Mono.just(PUBLISHED_KEYS.get().toString()));
                 }
                 API_REQUESTS.incrementAndGet();
                 String id = request.requestHeaders().get("X-Correlation-Id", "");
@@ -88,6 +93,50 @@ class GatewayAuthTests {
         var claims = claims();
         claims.put("exp", Instant.now().minusSeconds(1).getEpochSecond());
         unauthorized(token(claims, KEYS));
+    }
+
+    @Test
+    void bogusKidsFetchAtMostOnceAndRotatedKeyAppearsAfterRefreshInterval() throws Exception {
+        var rotated = keys();
+        int before = JWKS_REQUESTS.get();
+        for (int i = 0; i < 5; i++) {
+            unauthorized(token(claims(), KEYS, "bogus-" + i));
+        }
+        assertThat(JWKS_REQUESTS.get() - before).isLessThanOrEqualTo(1);
+        try {
+            PUBLISHED_KEYS.set(new JWKSet(List.of(publicKey(KEYS, "gateway-test"), publicKey(rotated, "rotated-key"))));
+            Thread.sleep(3100);
+            int beforeRotation = JWKS_REQUESTS.get();
+            client.get().uri("/api/v1/users/me")
+                    .headers(headers -> headers.setBearerAuth(token(claims(), rotated, "rotated-key")))
+                    .exchange().expectStatus().isOk();
+            assertThat(JWKS_REQUESTS.get() - beforeRotation).isEqualTo(1);
+        } finally {
+            PUBLISHED_KEYS.set(ORIGINAL_KEYS);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"//api/v1/users/me", "/api/v1/./users/me",
+            "/api/v1/auth/../users/me", "/api/v1/users/me;x", "/api/v1/%2e%2e/users/me"})
+    void firewallRejectionsUseCorrelatedProblemDetails(String path) {
+        client.get().uri(URI.create("http://localhost:" + port + path))
+                .header("X-Correlation-Id", "bad-path-42").exchange().expectStatus().isBadRequest()
+                .expectHeader().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                .expectHeader().valueEquals("X-Correlation-Id", "bad-path-42")
+                .expectBody().jsonPath("$.code").isEqualTo("VALIDATION_FAILED")
+                .jsonPath("$.correlationId").isEqualTo("bad-path-42");
+    }
+
+    @Test
+    void firewallRejectionGeneratesCorrelationIdWhenMissing() {
+        var result = client.get().uri(URI.create("http://localhost:" + port + "/api/v1/users/me;x"))
+                .exchange().expectStatus().isBadRequest()
+                .expectHeader().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                .expectBody().jsonPath("$.code").isEqualTo("VALIDATION_FAILED").returnResult();
+        String id = result.getResponseHeaders().getFirst("X-Correlation-Id");
+        assertThat(UUID.fromString(id).version()).isEqualTo(4);
+        assertThat(new String(result.getResponseBody(), java.nio.charset.StandardCharsets.UTF_8)).contains(id);
     }
 
     @Test
@@ -212,12 +261,21 @@ class GatewayAuthTests {
     }
 
     private static String token(Map<String, Object> claims, KeyPair keys) {
+        return token(claims, keys, "gateway-test");
+    }
+
+    private static String token(Map<String, Object> claims, KeyPair keys, String kid) {
         try {
-            var object = new JWSObject(new JWSHeader.Builder(JWSAlgorithm.RS256).keyID("gateway-test").build(),
+            var object = new JWSObject(new JWSHeader.Builder(JWSAlgorithm.RS256).keyID(kid).build(),
                     new Payload(claims));
             object.sign(new RSASSASigner((RSAPrivateKey) keys.getPrivate()));
             return object.serialize();
         } catch (JOSEException exception) { throw new IllegalStateException(exception); }
+    }
+
+    private static RSAKey publicKey(KeyPair keys, String kid) {
+        return new RSAKey.Builder((RSAPublicKey) keys.getPublic())
+                .keyID(kid).keyUse(KeyUse.SIGNATURE).algorithm(JWSAlgorithm.RS256).build();
     }
 
     private static KeyPair keys() {

@@ -68,3 +68,8 @@ the detail. The instance remains the request path, so path parameters are still 
 there. Framework status failures use the matching generic error code rather than an
 exception-supplied reason. Statuses without a defined generic mapping are treated as
 INTERNAL_ERROR (500); business-specific codes must be raised using BusinessException.
+
+Spring Security firewall rejections use 400 VALIDATION_FAILED with a generic detail,
+the original request path as instance, and the request's correlation ID (generated when
+absent). Both WebFlux gateway and servlet services write this response directly, without
+an authenticated `/error` dispatch. No fieldErrors list is included for path rejection.

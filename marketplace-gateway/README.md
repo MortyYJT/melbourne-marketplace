@@ -21,7 +21,14 @@ The WebFlux gateway forwards `/api/v1/auth/**` and `/api/v1/users/**` unchanged 
    Redis I/O uses reactive Lettuce, never a blocking Redisson call on the Netty event loop.
 
 Error bodies use common ProblemDetail and the same request correlation ID.
-The gateway never fetches keys through its own public routes.
+Firewall-rejected paths return 400 VALIDATION_FAILED with that ID instead of an empty
+response. The gateway never fetches keys through its own public routes.
+
+JWKS HTTP responses are shared for 30 seconds (`marketplace.auth.jwks-refresh-interval`),
+including failed fetches. Concurrent cache misses share one request. Unknown kids are
+rejected using the cached document without one HTTP fetch per attacker-supplied kid.
+A newly rotated kid may wait up to that interval before acceptance; outage recovery can
+also wait for the cached failure to expire. No per-kid map grows with untrusted input.
 
 ## Configuration and D-02
 

@@ -16,6 +16,8 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.dao.DataAccessException;
 import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.client.reactive.ReactorClientHttpConnector;
 import org.springframework.security.authentication.*;
 import org.springframework.security.config.web.server.ServerHttpSecurity;
@@ -24,10 +26,12 @@ import org.springframework.security.oauth2.jwt.*;
 import org.springframework.security.oauth2.server.resource.authentication.JwtReactiveAuthenticationManager;
 import org.springframework.security.oauth2.server.resource.web.server.authentication.ServerBearerTokenAuthenticationConverter;
 import org.springframework.security.web.server.SecurityWebFilterChain;
+import org.springframework.security.web.server.firewall.ServerExchangeRejectedHandler;
 import org.springframework.security.web.server.context.NoOpServerSecurityContextRepository;
 import org.springframework.security.web.server.savedrequest.NoOpServerRequestCache;
 import org.springframework.security.web.server.util.matcher.*;
 import org.springframework.web.reactive.function.client.WebClient;
+import org.springframework.web.reactive.function.client.ClientResponse;
 import org.springframework.web.server.ServerWebExchange;
 import reactor.core.publisher.Mono;
 import reactor.netty.http.client.HttpClient;
@@ -44,20 +48,32 @@ class GatewaySecurityConfiguration {
         var client = LettuceClientConfiguration.builder().commandTimeout(Duration.ofSeconds(2))
                 .clientOptions(ClientOptions.builder().socketOptions(SocketOptions.builder()
                         .connectTimeout(Duration.ofSeconds(1)).build()).build());
-        if (uri.isSsl()) client.useSsl();
         return new LettuceConnectionFactory(server, client.build());
     }
 
     @Bean
-    ReactiveJwtDecoder jwtDecoder(@Value("${marketplace.auth.jwk-set-uri}") String uri) {
+    ReactiveJwtDecoder jwtDecoder(@Value("${marketplace.auth.jwk-set-uri}") String uri,
+                                  @Value("${marketplace.auth.jwks-refresh-interval:30s}") Duration refreshInterval) {
         var transport = HttpClient.create().option(ChannelOption.CONNECT_TIMEOUT_MILLIS, 1000)
                 .responseTimeout(Duration.ofSeconds(2));
         var client = WebClient.builder().clientConnector(new ReactorClientHttpConnector(transport)).build();
+        // Cache one endpoint response, not attacker-controlled kid entries; concurrent misses share the fetch.
+        var jwks = client.get().uri(uri).retrieve().bodyToMono(String.class).cache(refreshInterval);
+        var cachedClient = WebClient.builder().exchangeFunction(request -> jwks.map(body ->
+                // Each decoder fetch needs its own consumable response body.
+                ClientResponse.create(HttpStatus.OK).header("Content-Type", MediaType.APPLICATION_JSON_VALUE)
+                        .body(body).build())).build();
         var decoder = NimbusReactiveJwtDecoder.withJwkSetUri(uri).jwsAlgorithm(SignatureAlgorithm.RS256)
-                .webClient(client).build();
+                .webClient(cachedClient).build();
         decoder.setClaimSetConverter(JwtValidation::claims);
         decoder.setJwtValidator(JwtValidation.validator());
         return decoder;
+    }
+
+    @Bean
+    ServerExchangeRejectedHandler rejectedPaths(GatewayProblems problems) {
+        return (exchange, exception) ->
+                problems.write(exchange, ErrorCode.VALIDATION_FAILED, "Request path is invalid.");
     }
 
     @Bean
