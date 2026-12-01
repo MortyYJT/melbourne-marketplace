@@ -4,10 +4,14 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.melbournemarketplace.common.BusinessException;
 import com.melbournemarketplace.common.ErrorCode;
+import com.melbournemarketplace.common.CorrelationIdFilter;
+import com.melbournemarketplace.common.Ids;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 import java.util.UUID;
+import java.time.Instant;
+import org.slf4j.MDC;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -18,6 +22,9 @@ class TradabilityService {
         static Result error(ErrorCode code, TradabilityState state) { return new Result(code.status().value(), code, state); }
     }
     record EffectiveRequest(UUID listingId, EligibilityCommand command) {}
+    record Event(UUID eventId, String eventType, int schemaVersion, String aggregateType,
+                 UUID listingId, UUID sellerId, TradabilityState.Status status, UUID activeTradeId,
+                 long version, Instant occurredAt, String correlationId) {}
     private final TradabilityMapper database;
     private final ObjectMapper json;
     TradabilityService(TradabilityMapper database, ObjectMapper json) { this.database = database; this.json = json; }
@@ -47,9 +54,9 @@ class TradabilityService {
         return result;
     }
 
-    private Result apply(UUID id, EligibilityCommand input) {
+    private Result apply(UUID id, EligibilityCommand input) throws JsonProcessingException {
         if (input.eligible() && input.expectedVersion() == 0 && database.initialize(id, input.sellerId()) == 1) {
-            return Result.success(database.find(id));
+            return changed(database.find(id));
         }
         var state = database.lock(id);
         if (state == null) return Result.error(input.eligible() ? ErrorCode.VERSION_CONFLICT : ErrorCode.NOT_FOUND, null);
@@ -60,6 +67,17 @@ class TradabilityService {
             if (state.status() != TradabilityState.Status.INELIGIBLE) return Result.success(state);
         } else if (state.status() != TradabilityState.Status.ELIGIBLE) return Result.error(ErrorCode.LISTING_LOCKED, state);
         database.transition(id, state.version(), input.eligible() ? TradabilityState.Status.ELIGIBLE : TradabilityState.Status.INELIGIBLE);
-        return Result.success(database.find(id));
+        return changed(database.find(id));
+    }
+
+    private Result changed(TradabilityState state) throws JsonProcessingException {
+        String correlationId = MDC.get(CorrelationIdFilter.MDC_KEY);
+        // Direct service calls have no HTTP correlation filter.
+        if (correlationId == null) correlationId = UUID.randomUUID().toString();
+        var event = new Event(Ids.newId(), "ListingTradabilityChanged", 1, "TradableListing",
+                state.listingId(), state.sellerId(), state.status(), state.activeTradeId(),
+                state.version(), state.updatedAt(), correlationId);
+        database.enqueue(event, json.writeValueAsString(event));
+        return Result.success(state);
     }
 }
