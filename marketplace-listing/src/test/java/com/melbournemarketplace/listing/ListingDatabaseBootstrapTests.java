@@ -20,6 +20,7 @@ class ListingDatabaseBootstrapTests {
     static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:17")
             .withUsername("postgres").withDatabaseName("bootstrap").withPassword("admin-test-password")
             .withEnv("USER_DB_PASSWORD", "user-test-password").withEnv("LISTING_DB_PASSWORD", LISTING_PASSWORD)
+            .withEnv("TRADE_DB_PASSWORD", "trade-test-password")
             .withCopyFileToContainer(MountableFile.forHostPath(Path.of("../deploy/postgres-init.sh")),
                     "/docker-entrypoint-initdb.d/10-services.sh")
             .withCopyFileToContainer(MountableFile.forHostPath(Path.of("../deploy/provision-listing-db.sh")),
@@ -52,7 +53,7 @@ class ListingDatabaseBootstrapTests {
             assertThat(role.getBoolean(1)).isFalse();
         }
         assertThat(Flyway.configure().dataSource(url, "listing_svc", LISTING_PASSWORD).load().info().current().getVersion().toString())
-                .isEqualTo("1");
+                .isEqualTo("2");
         assertThatThrownBy(() -> DriverManager.getConnection(url, "user_svc", "user-test-password").close())
                 .isInstanceOf(SQLException.class).hasMessageContaining("permission denied");
         String userUrl = url.replace("/listing_db", "/user_db");

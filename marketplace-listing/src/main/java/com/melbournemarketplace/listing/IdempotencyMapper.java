@@ -8,7 +8,7 @@ interface IdempotencyMapper {
     @Delete("""
             DELETE FROM idempotency_keys WHERE user_id=#{owner} AND request_key=#{key}
                 AND route='POST /api/v1/listings' AND status='COMPLETED'
-                AND created_at < clock_timestamp() - interval '24 hours'
+                AND COALESCE(completed_at,created_at) < clock_timestamp() - interval '24 hours'
             """)
     int expireCompleted(@Param("owner") UUID owner, @Param("key") UUID key);
 
@@ -38,7 +38,7 @@ interface IdempotencyMapper {
     int reclaim(@Param("owner") UUID owner, @Param("key") UUID key, @Param("token") UUID token);
 
     @Update("""
-            UPDATE idempotency_keys SET status='COMPLETED', response_body=CAST(#{body} AS jsonb)
+            UPDATE idempotency_keys SET status='COMPLETED', response_status=201, completed_at=clock_timestamp(), response_body=CAST(#{body} AS jsonb)
             WHERE user_id=#{owner} AND request_key=#{key} AND route='POST /api/v1/listings'
                 AND claim_token=#{token}
             """)

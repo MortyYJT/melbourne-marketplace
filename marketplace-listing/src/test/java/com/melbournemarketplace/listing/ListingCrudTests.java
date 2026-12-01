@@ -251,7 +251,7 @@ class ListingCrudTests extends ListingInfrastructureTest {
         mvc.perform(post("/api/v1/listings").with(jwt().jwt(token -> token.subject(other.toString())))
                         .header("Idempotency-Key", key).contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isCreated());
-        jdbc.update("UPDATE idempotency_keys SET created_at=clock_timestamp()-interval '25 hours' WHERE user_id=?", owner);
+        jdbc.update("UPDATE idempotency_keys SET created_at=clock_timestamp()-interval '25 hours',completed_at=clock_timestamp()-interval '25 hours' WHERE user_id=?", owner);
         var afterExpiry = mvc.perform(post("/api/v1/listings").with(jwt().jwt(token -> token.subject(owner.toString())))
                         .header("Idempotency-Key", key).contentType(MediaType.APPLICATION_JSON).content(payload("New intent", 200, "Carlton")))
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();

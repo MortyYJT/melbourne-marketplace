@@ -16,7 +16,10 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api/v1/listings")
 class ListingController {
     private final ListingService listings;
-    ListingController(ListingService listings) { this.listings = listings; }
+    private final PublicationService publications;
+    ListingController(ListingService listings, PublicationService publications) {
+        this.listings = listings; this.publications = publications;
+    }
 
     @ModelAttribute
     void noStore(HttpServletResponse response) { response.setHeader("Cache-Control", "no-store"); }
@@ -53,6 +56,17 @@ class ListingController {
                                 @RequestParam @Min(1) @Max(ListingInput.MAX_NUMBER) long expectedContentVersion) {
         listings.archive(id, UUID.fromString(jwt.getSubject()), expectedContentVersion);
         return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/{id}/publish")
+    PublicationClaims.PublicResult publish(@PathVariable UUID id, @AuthenticationPrincipal Jwt jwt,
+            @RequestHeader("Idempotency-Key") UUID key, @Valid @RequestBody VersionRequest request) throws JsonProcessingException {
+        return publications.execute(id, UUID.fromString(jwt.getSubject()), key, true, request.expectedContentVersion());
+    }
+    @PostMapping("/{id}/unpublish")
+    PublicationClaims.PublicResult unpublish(@PathVariable UUID id, @AuthenticationPrincipal Jwt jwt,
+            @RequestHeader("Idempotency-Key") UUID key, @Valid @RequestBody VersionRequest request) throws JsonProcessingException {
+        return publications.execute(id, UUID.fromString(jwt.getSubject()), key, false, request.expectedContentVersion());
     }
 
 }

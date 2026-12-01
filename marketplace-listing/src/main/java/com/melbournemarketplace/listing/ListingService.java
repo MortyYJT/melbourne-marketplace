@@ -75,7 +75,7 @@ class ListingService {
         if (listings.archive(id, version) == 0) throw versionConflict();
     }
 
-    private Listing owned(Listing listing, UUID owner) {
+    Listing owned(Listing listing, UUID owner) {
         if (listing == null) throw notFound();
         if (!listing.sellerId().equals(owner)) {
             if (!listing.publiclyVisible()) throw notFound();
@@ -84,8 +84,7 @@ class ListingService {
         return listing;
     }
 
-    private void requireNoPendingCommand(Listing listing) {
-        // M2-03 must acquire the same listing row lock before creating an authority claim.
+    void requireNoPendingCommand(Listing listing) {
         if (listings.hasUnfinishedCommand(listing.id())) {
             throw new BusinessException(ErrorCode.REQUEST_IN_PROGRESS, "An authority command is unresolved.");
         }

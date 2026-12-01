@@ -19,6 +19,8 @@ spring:
 server:
   port: 8082
 marketplace:
+  services:
+    trade-url: ${TRADE_URL:http://localhost:8083}
   auth:
     jwk-set-uri: ${USER_JWKS_URI:${USER_URL:http://localhost:8081}/.well-known/jwks.json}
   internal-token: ${MARKETPLACE_INTERNAL_TOKEN:}

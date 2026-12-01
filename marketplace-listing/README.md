@@ -1,7 +1,6 @@
-# Listing CRUD (M2-02)
+# Listing CRUD and publication (M2-02 / M2-03)
 
-The HTTP contract is in `docs/contracts/listing-api.yaml`. Publish/unpublish and
-Trade projection events are implemented by M2-03, not this change. A create stores
+The HTTP contract is in `docs/contracts/listing-api.yaml`. A create stores
 a private DRAFT. There are no address or coordinate columns or request fields.
 
 Set `LISTING_DB_PASSWORD`; optional `LISTING_DB_URL` and `LISTING_DB_USERNAME`
@@ -15,6 +14,9 @@ gateway's discovery routes. Server-lite uses static routing and its own DB env f
 executes the SQL. Public gateway reads permit anonymous callers but validate a
 supplied bearer and check Redis revocation. `/mine` and all mutations are private.
 Listing verifies JWTs again, and all listing controller responses use `no-store`.
+`TRADE_URL` defaults to `http://localhost:8083`; configure the same
+`MARKETPLACE_INTERNAL_TOKEN` in Listing and Trade. The `discovery` profile uses
+`http://marketplace-trade` with a load-balanced RestClient builder instead.
 
 Create hashes the validated record, independent of JSON property order.
 `CreateIdempotency.claim` commits the ADR-006 claim separately; `ListingCreation`
@@ -29,21 +31,34 @@ update. Browse combines bound filters with AND and always uses createdAt/id
 descending ties. Offset pages are deterministic under ties, not snapshots across
 concurrent writes.
 
-M2-03 must lock the same listing row before inserting a publication claim.
-`idempotency_keys.listing_id` and its partial index support the existing guard:
+`PublicationClaims` locks that same listing row before inserting a publication claim.
+`idempotency_keys.listing_id` and its partial index support the guard:
 IN_PROGRESS and UNCERTAIN block edits/archive, including lease-lapsed rows.
-M2-03 adds its frozen command fields/result statuses in a later migration; it
-must preserve the create route's stored 201 response and claim-token fencing.
-M2-03/M2-04 handoff: add idempotency cleanup later, preserving unresolved authority rows.
+The V2 migration adds the deterministic UUIDv5 command ID, frozen JSON payload,
+response status and completion time to the same ADR-006 row. Nullable additions
+let the previous create-only version keep writing during rollback. Final results
+remain replayable for 24 hours after completion, even after prolonged uncertainty.
+M2-04 handoff: add idempotency cleanup later, preserving unresolved authority rows.
+
+`PublicationService` claims in a transaction, calls Trade outside any transaction,
+then finalizes under the listing lock and current lease token. RestClient uses the
+ADR-005 1s connect / 2s read limits and `@HttpExchange`; there is no application
+retry loop. Trade 5xx/transport errors mark UNCERTAIN; only an owner's same-key
+retry re-sends the frozen command. The README/error mapping in `docs/contracts`
+defines final outcomes. Local draft-unpublish/version/archive errors are stored
+as final keyed responses too. A newer synchronous snapshot updates the projection
+without changing contentVersion; old snapshots cannot overwrite a newer projection.
+M3-04 supplies the outbox/inbox event path; this milestone has no event consumer.
 
 With JDK 21 and Docker available, run:
 
 ```sh
-mvn -q -pl marketplace-listing,marketplace-gateway -am verify
+mvn -q -pl marketplace-listing,marketplace-trade -am verify
 ```
 
-CRUD/lease/concurrency tests use PostgreSQL 17. The deployment bootstrap test runs
+CRUD/lease/concurrency tests use PostgreSQL 17. Publication tests use a local HTTP
+Trade double for timeouts, socket failures and response mappings. The deployment bootstrap test runs
 Flyway as a non-superuser role and checks database isolation. Gateway tests use
-signed JWTs and Redis 7.4. No developer database or fixed host ports are used.
+signed JWTs and Redis 7.4 in their own module. No developer database or fixed host ports are used.
 Deployment provisions the listing role/database idempotently before activating
 applications; the persistent first-init script is not used for this step.
