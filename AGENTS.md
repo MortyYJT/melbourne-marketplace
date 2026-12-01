@@ -1,18 +1,18 @@
-# AGENTS.md — rules for GPT agents via Codex
+# AGENTS.md — rules for coding agents
 
 This repository is a learning-oriented Java backend project. The owner (`MortyYJT`) must be able
 to read, explain and defend every line in a job interview. Write code a strong junior engineer
 can follow.
 
 ## Active agent routing
-- All AI roles use GPT via Codex in Cindy Orca: lead, developer workers, independent
-  reviewer, and recovery/replacement sessions.
-- Independent review requires a separate reviewer session from the implementing worker;
-  using the same engine does not remove that separation.
-- On a 5-hour quota limit, wait; do not use a reset card. Only near weekly quota
-  exhaustion may an existing, authorized official reset card be used, and only through
-  an actually supported operation. If unavailable, wait. Never purchase a card or invent
-  reset capability; never fall back to another engine, provider, or GPT model.
+- Lead: Claude Code session (Cindy Orca lead).
+- Developer workers `dev1..devN`: Codex (GPT), each in its own worktree.
+- Reviewer: Claude Code worker in a separate session from the implementer.
+  Recovery/replacement sessions follow the same role assignments.
+- A 5-hour quota limit in any role waits for reset; do not use a reset card for it.
+  Only when Codex's weekly quota is nearly exhausted may Codex itself apply an existing,
+  authorized official reset card through a supported official action. Otherwise wait.
+  No purchases or invented capability.
 - Apply quota pauses only to affected nonterminal tasks doing or awaiting work.
   MERGED stays terminal. For eligible work, record a known reset time with
   `tb wait-quota --until ... --kind ...`; an unknown time uses
@@ -22,8 +22,8 @@ can follow.
   append quota context separately using `tb set ... progress=...`. Do not use
   `wait-quota` or `resume` to release it. Resume a quota-only pause only after quota
   is available and no other blocker remains; consult `tb show` and `tb log` first.
-- Follow `docs/DEVELOPMENT_WORKFLOW.md` for dispatch and recovery. Older role assignments
-  in the PRD, ADR context, or archived handoff notes are historical, not routing instructions.
+- Follow `docs/DEVELOPMENT_WORKFLOW.md` for dispatch and recovery. The GPT-only period
+  (2026-12-01) is historical; the mixed-engine assignments above are active again.
 
 ## Source of truth
 - Product requirements: `docs/PRD.md`

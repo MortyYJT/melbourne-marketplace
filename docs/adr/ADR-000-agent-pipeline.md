@@ -1,8 +1,27 @@
 # ADR-000 Agent pipeline: host orchestration + SQLite ledger
 
-Status: accepted (2026-11-30); role routing amended 2026-12-01.
+Status: accepted (2026-11-30); original mixed-engine routing restored 2026-12-01.
 
-## Routing amendment (2026-12-01)
+## Active amendment: restore original routing (2026-12-01)
+
+The owner reports Claude is available again. Restore the original Cindy Orca roles:
+Claude Code lead, Codex (GPT) developer workers in their own worktrees, and a Claude
+Code reviewer in a separate session from the implementer. This supersedes the GPT-only
+routing merged in `59f400c` (`66fa44a`, `c4f7384`, `2f527e7`).
+
+Keep the quota safeguards: any role's 5-hour limit waits for reset. Codex may itself
+apply an existing, authorized official reset card only near weekly exhaustion through
+a supported official action; otherwise wait. No purchases or invented capability.
+Quota pauses affect only nonterminal pending work; MERGED stays terminal. Only the same
+quota incident permits BLOCKED-to-QUOTA_WAIT. Preserve unrelated blockers/approvals and
+record added quota context through `tb set ... progress=...`; quota recovery does not
+make unfinished review PASS. Operational details remain in `docs/DEVELOPMENT_WORKFLOW.md`.
+
+## Historical GPT-only amendment (2026-12-01)
+
+The following records the superseded GPT-only period, not current routing or recovery
+instructions. Its engine restrictions no longer apply.
+
 All active AI roles now use GPT via Codex in Cindy Orca: lead, developer workers,
 independent reviewer, and recovery/replacement sessions. Review independence requires
 a separate session from the implementer, not a different engine. A 5-hour quota limit
