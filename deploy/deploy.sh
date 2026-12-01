@@ -203,7 +203,7 @@ if [ -n "$registered" ]; then
     verify_image_ids "$release"
     if [ "$previous" = "$registered" ]; then
         live_touched=true
-        compose_release "$release" up -d --no-build --pull never
+        compose_release "$release" up -d --no-build --pull never --no-deps web gateway user listing trade
         healthy "$release"
         verify_running_images "$release"
         record 'activation=reused-current; current and previous unchanged'

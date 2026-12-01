@@ -1,7 +1,8 @@
 # Snapshot-based server-lite deployment
 
-The server runs nginx, gateway, user, listing and trade without Maven, Git or
-private-repository access. Search and business features remain planned. The root
+The server runs nginx, gateway, user, listing, trade, PostgreSQL and Redis without
+Maven, Git or private-repository access. User-service functionality is supplied by
+M1-02; search and the remaining business services are planned. The root
 multi-stage Dockerfile remains available for local/CI source builds; server-lite
 uses `deploy/Dockerfile.runtime` with prebuilt Java 21 JARs.
 
@@ -101,7 +102,7 @@ same checksums and network reuses that release and its recorded images; it never
 rebuilds or overwrites them. A different payload or network for the same revision
 is rejected as a conflict before changing live state. If the canonical release
 is already current, activation runs idempotent `compose up -d --no-build` first,
-checks health and all five running container image IDs, then returns success
+checks health and recorded running container image IDs, then returns success
 without changing `current` or `previous`. Healthy, matching containers stay in
 place; missing or partial containers are recreated for manual recovery. This also handles a lost success
 acknowledgement: retrying B does not replace rollback A with a duplicate B.
@@ -279,3 +280,7 @@ before adding more infrastructure. Rollback does not downgrade PG/Redis images.
 The deploy-only gateway route file forwards `/api/v1/auth/**` and
 `/api/v1/users/**` to user. User validates JWTs itself; gateway denylist enforcement
 remains the separate M1-03 task. These routes do not expose internal/JWKS paths.
+
+Registered-release recovery also reconciles only the five application services
+with `--no-deps`. Start or repair stopped data services separately before app
+rollback; rollback deliberately never reconciles their containers.
