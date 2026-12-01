@@ -176,6 +176,8 @@ Cross-service API/event contracts are merged to `main` before dependent tasks st
 
 ## Quality gate before merge
 
+GitHub Actions runs JDK 21 `./mvnw -B verify` and `python3 -m unittest discover -s deploy/tests -p 'test_*.py'` on every push and pull request; no secrets or opt-in `compat-mq` profile are required.
+
 1. `./mvnw -q verify` (or the task-specific command) green in the task worktree
 2. Contract check (OpenAPI / event schema files unchanged or intentionally versioned)
 3. Independent Claude Code reviewer verdict PASS, no unresolved high-severity finding

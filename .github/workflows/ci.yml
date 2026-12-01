@@ -16,3 +16,7 @@ jobs:
           cache: maven
       - name: Build and test all modules
         run: ./mvnw -B verify
+      - name: Test deployment scripts
+        run: |
+          command -v python3 git docker rsync sh openssl
+          python3 -m unittest discover -s deploy/tests -p 'test_*.py'
