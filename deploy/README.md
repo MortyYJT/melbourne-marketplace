@@ -299,8 +299,10 @@ the user/admin passwords, and writes `listing.env` for the listing service.
 `deploy.sh` then runs `up -d --wait postgres` before app activation. Adding the
 new env-file entry recreates the PostgreSQL container while keeping its named
 data volume. `provision-listing-db.sh` runs psql as the administrator inside that
-container, checks that `LISTING_DB_PASSWORD` is present, and passes it through a
-psql variable without printing it. Role/database creation is conditional, so
+container, checks that `LISTING_DB_PASSWORD` is present, and reads it into a psql
+variable with `\getenv`, keeping it out of command arguments and output.
+Releases with `LISTING_DB_URL` require this checksummed helper in their shipped
+bundle; a missing helper fails activation explicitly. Role/database creation is conditional, so
 retries preserve existing passwords and data; REVOKE/GRANT are reapplied.
 This path also covers new volumes and does not refresh or depend on the retained
 first-init script. Listing then runs its own Flyway migration on startup.

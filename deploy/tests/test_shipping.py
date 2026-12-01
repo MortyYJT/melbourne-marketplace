@@ -87,6 +87,16 @@ printf '{name}:%s\\n' "$*" >> "$COMMAND_LOG"
         self.assertNotEqual(*destinations)
         self.assertTrue(all(self.sha[:12] in d for d in destinations))
 
+    def test_prepared_bundle_includes_checksummed_listing_provisioner(self):
+        result = self.ship('--prepare-only')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        bundle = Path(result.stdout.split('Prepared bundle: ', 1)[1].strip())
+        helper = bundle / 'deploy/provision-listing-db.sh'
+        self.assertTrue(helper.is_file(), 'Listing database provisioner must be shipped')
+        self.assertEqual(helper.read_bytes(), (self.repo / 'deploy/provision-listing-db.sh').read_bytes())
+        checksum = hashlib.sha256(helper.read_bytes()).hexdigest()
+        self.assertIn(checksum + '  deploy/provision-listing-db.sh', (bundle / 'SHA256SUMS').read_text().splitlines())
+
     def test_interrupted_transfer_never_activates(self):
         self.env['RSYNC_RESULT'] = '23'
         result = self.ship()
@@ -241,15 +251,34 @@ elif operation=='exec':
                 rows.append(hashlib.sha256(path.read_bytes()).hexdigest() + '  ' + str(path.relative_to(stage)))
         (stage / 'SHA256SUMS').write_text('\n'.join(sorted(rows)) + '\n')
 
-    def data_stage(self, name, revision=None, version='old'):
+    def data_stage(self, name, revision=None, version='old', listing_db=True):
         stage = self.stage(name, revision)
         config = stage / 'deploy/compose.server-lite.yaml'
         config.write_text(config.read_text() + f'  postgres:\n    image: postgres:test-{version}\n  redis:\n    image: redis:test-{version}\n')
         (stage / 'deploy/init-secrets.sh').write_text('#!/bin/sh\nexit 0\n')
         (stage / 'deploy/postgres-init.sh').write_text('original init script\n')
-        (stage / 'deploy/provision-listing-db.sh').write_text('# fixture listing provisioning\n')
+        if listing_db:
+            config.write_text(config.read_text() + '  listing:\n    environment:\n      LISTING_DB_URL: jdbc:postgresql://postgres:5432/listing_db\n')
+            (stage / 'deploy/provision-listing-db.sh').write_text('# fixture listing provisioning\n')
         self.manifest(stage)
         return stage
+
+    def test_release_needing_listing_database_rejects_missing_provisioner(self):
+        stage = self.data_stage('missing-helper')
+        (stage / 'deploy/provision-listing-db.sh').unlink()
+        self.manifest(stage)
+        result = self.activate(stage)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('Missing required listing database provisioning script', result.stdout + result.stderr)
+        calls = [json.loads(line)[1] for line in (self.root / 'docker-log').read_text().splitlines()]
+        self.assertFalse(any('up' in call for call in calls))
+
+    def test_legacy_release_without_listing_database_skips_provisioning(self):
+        result = self.activate(self.data_stage('legacy', listing_db=False))
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        calls = [json.loads(line)[1] for line in (self.root / 'docker-log').read_text().splitlines()]
+        self.assertFalse(any(call[-1] == 'postgres' and 'up' in call for call in calls))
+        self.assertFalse((self.root / 'provision-input').exists())
 
     def test_listing_database_is_provisioned_before_apps_on_activation_and_retry(self):
         for name in ['a', 'retry-a']:

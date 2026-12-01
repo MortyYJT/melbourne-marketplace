@@ -42,7 +42,7 @@ tar -xf "$work/source.tar" -C "$work/source"
 payload="$work/payload"
 mkdir -p "$payload/deploy/jars"
 # Only runtime files enter the bundle; tests, local configuration and build scratch stay local.
-for file in Dockerfile.runtime .dockerignore compose.server-lite.yaml nginx.conf deploy.sh init-secrets.sh postgres-init.sh; do
+for file in Dockerfile.runtime .dockerignore compose.server-lite.yaml nginx.conf deploy.sh init-secrets.sh postgres-init.sh provision-listing-db.sh; do
     cp "$work/source/deploy/$file" "$payload/deploy/$file"
 done
 cp -R "$work/source/web" "$payload/web"

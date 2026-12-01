@@ -6,9 +6,25 @@ import tempfile
 import unittest
 
 SCRIPT = Path(__file__).resolve().parents[1] / 'init-secrets.sh'
+PROVISION = SCRIPT.parent / 'provision-listing-db.sh'
 
 
 class SecretsTest(unittest.TestCase):
+    def test_provisioning_keeps_password_out_of_psql_arguments_and_input(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            fake = root / 'psql'
+            fake.write_text('#!/bin/sh\nprintf "%s\\n" "$@" > "$PSQL_ARGS_FILE"\ncat > "$PSQL_INPUT_FILE"\n')
+            fake.chmod(0o755)
+            password = "listing'test-password"
+            env = {**os.environ, 'PATH': str(root) + ':' + os.environ['PATH'],
+                   'POSTGRES_USER': 'postgres', 'LISTING_DB_PASSWORD': password,
+                   'PSQL_ARGS_FILE': str(root / 'args'), 'PSQL_INPUT_FILE': str(root / 'input')}
+            result = subprocess.run(['sh', str(PROVISION)], env=env, check=True, capture_output=True, text=True)
+            self.assertNotIn(password, (root / 'args').read_text())
+            self.assertNotIn(password, (root / 'input').read_text())
+            self.assertNotIn(password, result.stdout + result.stderr)
+
     def test_secrets_are_private_and_reused(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)

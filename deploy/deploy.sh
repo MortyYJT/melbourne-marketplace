@@ -52,7 +52,11 @@ compose_release() {
 provision_listing_database() {
     directory=$1
     # Registered releases from before M2-02 do not need a listing database.
-    if [ -f "$directory/deploy/provision-listing-db.sh" ]; then
+    if grep -q LISTING_DB_URL "$directory/deploy/compose.server-lite.yaml"; then
+        [ -f "$directory/deploy/provision-listing-db.sh" ] || {
+            record 'Missing required listing database provisioning script: deploy/provision-listing-db.sh'
+            return 1
+        }
         compose_release "$directory" up -d --wait postgres
         compose_release "$directory" exec -T postgres sh -s < "$directory/deploy/provision-listing-db.sh"
     fi
