@@ -77,9 +77,16 @@ services:
       dockerfile: Dockerfile.runtime
       args:
         MODULE: marketplace-listing
+    env_file: ${MARKETPLACE_SECRETS}/listing.env
     environment:
       <<: *jvm-environment
       USER_URL: http://user:8081
+      LISTING_DB_URL: jdbc:postgresql://postgres:5432/listing_db
+      LISTING_DB_USERNAME: listing_svc
+      SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: '5'
+      SERVER_TOMCAT_THREADS_MAX: '50'
+    depends_on:
+      postgres: {condition: service_healthy}
 
   trade:
     <<: *jvm

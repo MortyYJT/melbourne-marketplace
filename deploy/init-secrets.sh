@@ -10,6 +10,12 @@ fi
 if [ ! -f "$secrets/user.env" ]; then
     grep '^USER_DB_PASSWORD=' "$secrets/postgres.env" > "$secrets/user.env"
 fi
+if ! grep -q '^LISTING_DB_PASSWORD=' "$secrets/postgres.env"; then
+    printf 'LISTING_DB_PASSWORD=%s\n' "$(openssl rand -hex 24)" >> "$secrets/postgres.env"
+fi
+if [ ! -f "$secrets/listing.env" ]; then
+    grep '^LISTING_DB_PASSWORD=' "$secrets/postgres.env" > "$secrets/listing.env"
+fi
 if [ ! -f "$secrets/user-private.pem" ]; then
     openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out "$secrets/user-private.pem" 2>/dev/null
 fi

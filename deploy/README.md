@@ -268,8 +268,9 @@ against a bundle prepared before tuning. Evidence remains under ignored
 
 Server-lite now provides PostgreSQL 17 (128 MiB) and Redis 7.4 (32 MiB), pinned by
 image digest and included in IMAGE_IDS verification. Both use named volumes and
-only the internal network; neither publishes host ports. PostgreSQL creates only
-`user_db` and its owning login `user_svc`. Flyway runs as that service role.
+only the internal network; neither publishes host ports. On a new volume PostgreSQL
+creates `user_db` / `user_svc` and `listing_db` / `listing_svc`. Each login owns only
+its database; PUBLIC cannot connect to either. Flyway runs as the service role.
 Redis reserves 12 MiB for keys with `noeviction`; a full keyspace rejects writes
 rather than evicting denylist entries. AOF uses every-second fsync (a crash can
 lose the last second); automatic AOF rewrites are disabled for the small budget.
@@ -290,6 +291,16 @@ once. The bind mount uses that stable file, so removing an inactive failed relea
 cannot break PostgreSQL's next restart. Future schema changes belong in Flyway,
 not in this retained first-init script. PostgreSQL readiness probes TCP on
 127.0.0.1; its temporary init-only Unix socket does not mark it ready early.
+
+M2-02 adds `LISTING_DB_PASSWORD` to the existing `postgres.env` without rotating
+the user/admin passwords, and writes `listing.env` for the listing service.
+**Before activating M2-02 against an existing PostgreSQL volume**, run the new
+release's `init-secrets.sh <deploy-root>/secrets`, then provision `listing_svc`
+and `listing_db` once as the PostgreSQL administrator. Use the four listing SQL
+statements in `postgres-init.sh`, passing `listing_password` to psql from the
+generated `LISTING_DB_PASSWORD` (do not print it or embed it in SQL).
+The retained init script and existing volume are deliberately not recreated or
+rerun. The listing service then runs its own Flyway migration on startup.
 
 **Data persists across releases and rollback.** Deployment never uses `down -v`.
 Rollback stops/replaces application services only, preserving PG/Redis and their
