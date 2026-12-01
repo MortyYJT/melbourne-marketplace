@@ -1,6 +1,10 @@
 spring:
   application:
     name: marketplace-user
+  cloud:
+    nacos:
+      discovery:
+        enabled: false
   datasource:
     url: ${USER_DB_URL:jdbc:postgresql://localhost:5432/user_db}
     username: ${USER_DB_USERNAME:user_svc}

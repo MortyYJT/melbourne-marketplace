@@ -70,7 +70,8 @@ do not disable persistence or add fallback users to make that smoke pass.
   failures use the common `Problems.create` factory, also used by the servlet token filter.
   Public routes ignore bearer headers, so an expired access token cannot block refresh,
   login or public profile reads; `/users/me` and logout still require a valid JWT.
-  This public factory is the only common-library API addition; no auth domain code moved there.
+  Signature claim checks are shared through common `JwtValidation`; auth domain code
+  remains in this module.
 
 Request bodies reject unknown properties. Passwords require 8–72 Unicode characters
 and at most 72 UTF-8 bytes, with no BCrypt truncation. Bean Validation emits field errors;
@@ -80,8 +81,8 @@ unexpected failures use the common safe 500 envelope and correlation ID.
 
 - Route `/api/v1/auth/**` and `/api/v1/users/**` to this service. Public registration,
   login, refresh and GET public-profile endpoints need no access token; logout and
-  `/users/me` require one. Nacos discovery remains test-scoped from the compatibility
-  spike; runtime discovery/routing configuration is a separate integration step.
+  `/users/me` require one. Static routing is the default; the optional `discovery`
+  profile enables user registration and gateway load-balanced routes.
 - Fetch verification keys privately from user `GET /.well-known/jwks.json`; never expose
   that route through the public gateway. Only public RSA parameters are returned.
 - JWTs use RS256, the configured `kid`, and required `sub`, `jti`, `iat`, `exp`.
@@ -119,3 +120,11 @@ partial logout; clients receive no guarantee of success unless the endpoint retu
 Consumed tokens/families are retained for reuse detection; a retention cleanup policy is
 future work. Production denylist Redis needs an eviction/durability policy suitable for
 revocations; the memory-limited local dev cache is not a production guarantee.
+
+M1-03 implements gateway signature/claim checks and Redis denial through reactive
+Lettuce. Public routes ignore stale bearer headers at both hops. For static deployment
+set gateway `USER_URL=http://user:8081` and `REDIS_HOST=redis`; listing/trade also need
+the private user URL for their shared resource-server configuration. Start DB/Redis,
+then user with keys, then gateway. Nacos is disabled unless the `discovery` profile is
+explicitly selected on user and gateway. See `marketplace-gateway/README.md` and its
+`scripts/auth-e2e.py` for the end-to-end register/login/me/logout/rejection flow.

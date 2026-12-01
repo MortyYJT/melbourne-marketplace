@@ -1,10 +1,41 @@
 spring:
   application:
     name: marketplace-gateway
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      connect-timeout: 1s
+      timeout: 2s
+  cloud:
+    nacos:
+      discovery:
+        enabled: false
+    gateway:
+      server:
+        webflux:
+          routes:
+            - id: user-auth
+              uri: ${marketplace.services.user-url}
+              predicates:
+                - Path=/api/v1/auth/**
+            - id: user-profiles
+              uri: ${marketplace.services.user-url}
+              predicates:
+                - Path=/api/v1/users/**
 server:
   port: 8080
 marketplace:
+  services:
+    user-url: ${USER_URL:http://localhost:8081}
+  auth:
+    jwk-set-uri: ${USER_JWKS_URI:${marketplace.services.user-url}/.well-known/jwks.json}
   health:
     user-url: ${USER_URL:http://localhost:8081}
     listing-url: ${LISTING_URL:http://localhost:8082}
     trade-url: ${TRADE_URL:http://localhost:8083}
+logging:
+  structured:
+    format:
+      console: ecs

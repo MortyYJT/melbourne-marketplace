@@ -1,0 +1,227 @@
+package com.melbournemarketplace.gateway;
+
+import com.nimbusds.jose.*;
+import com.nimbusds.jose.crypto.RSASSASigner;
+import com.nimbusds.jose.jwk.*;
+import java.security.KeyPair;
+import java.security.KeyPairGenerator;
+import java.security.interfaces.RSAPrivateKey;
+import java.security.interfaces.RSAPublicKey;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import java.net.URI;
+import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.reactive.server.WebTestClient;
+import org.testcontainers.containers.GenericContainer;
+import reactor.core.publisher.Mono;
+import reactor.netty.DisposableServer;
+import reactor.netty.http.server.HttpServer;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+class GatewayAuthTests {
+    static final KeyPair KEYS = keys();
+    static final GenericContainer<?> REDIS = new GenericContainer<>("redis:7.4").withExposedPorts(6379);
+    static final AtomicInteger API_REQUESTS = new AtomicInteger();
+    static final DisposableServer USER = HttpServer.create().host("localhost").port(0)
+            .handle((request, response) -> {
+                response.header("Content-Type", "application/json");
+                if (request.uri().equals("/.well-known/jwks.json")) {
+                    var key = new RSAKey.Builder((RSAPublicKey) KEYS.getPublic())
+                            .keyID("gateway-test").keyUse(KeyUse.SIGNATURE).algorithm(JWSAlgorithm.RS256).build();
+                    return response.sendString(Mono.just(new JWKSet(key).toString()));
+                }
+                API_REQUESTS.incrementAndGet();
+                String id = request.requestHeaders().get("X-Correlation-Id", "");
+                return request.receive().aggregate().asString().defaultIfEmpty("")
+                        .flatMap(body -> response.status(request.uri().endsWith("/register") ? 201 : 200)
+                                .header("X-Correlation-Id", id)
+                                .sendString(Mono.just("{\"forwarded\":true,\"correlationId\":\"" + id + "\"}"))
+                                .then());
+            }).bindNow();
+
+    static { REDIS.start(); }
+
+    @DynamicPropertySource
+    static void dependencies(DynamicPropertyRegistry properties) {
+        properties.add("marketplace.services.user-url", () -> "http://localhost:" + USER.port());
+        properties.add("marketplace.auth.jwk-set-uri", () -> "http://localhost:" + USER.port() + "/.well-known/jwks.json");
+        properties.add("spring.data.redis.url", () -> "redis://" + REDIS.getHost() + ":" + REDIS.getMappedPort(6379));
+    }
+
+    @Autowired WebTestClient client;
+    @LocalServerPort int port;
+    @Autowired ReactiveStringRedisTemplate redis;
+
+    @AfterAll
+    static void stopUser() { USER.disposeNow(); }
+
+    @Test
+    void validTokenIsVerifiedUsingPrivateJwksAndForwardedWithOneCorrelationId() throws Exception {
+        client.get().uri("/api/v1/users/me").headers(headers -> headers.setBearerAuth(token(claims(), KEYS)))
+                .header("X-Correlation-Id", "gateway-42").exchange().expectStatus().isOk()
+                .expectHeader().valueEquals("X-Correlation-Id", "gateway-42")
+                .expectBody().jsonPath("$.forwarded").isEqualTo(true)
+                .jsonPath("$.correlationId").isEqualTo("gateway-42");
+    }
+
+    @Test
+    void expiredTokenIsRejectedWithZeroSkew() throws Exception {
+        var claims = claims();
+        claims.put("exp", Instant.now().minusSeconds(1).getEpochSecond());
+        unauthorized(token(claims, KEYS));
+    }
+
+    @Test
+    void forgedTokenIsRejected() throws Exception { unauthorized(token(claims(), keys())); }
+
+    @Test
+    void denylistedTokenIsRejectedWithoutForwarding() throws Exception {
+        var claims = claims();
+        redis.opsForValue().set("auth:deny:" + claims.get("jti"), "1", Duration.ofMinutes(15)).block();
+        int before = API_REQUESTS.get();
+        unauthorized(token(claims, KEYS));
+        assertThat(API_REQUESTS.get()).isEqualTo(before);
+    }
+
+    @Test
+    void redisTimeoutFailsClosedWithoutForwarding() throws Exception {
+        String token = token(claims(), KEYS);
+        int before = API_REQUESTS.get();
+        REDIS.execInContainer("redis-cli", "CLIENT", "PAUSE", "5000", "ALL");
+        try {
+            client.get().uri("/api/v1/users/me").headers(headers -> headers.setBearerAuth(token))
+                    .header("X-Correlation-Id", "redis-timeout-42").exchange()
+                    .expectStatus().isEqualTo(503).expectBody()
+                    .jsonPath("$.code").isEqualTo("UPSTREAM_UNAVAILABLE")
+                    .jsonPath("$.correlationId").isEqualTo("redis-timeout-42");
+            assertThat(API_REQUESTS.get()).isEqualTo(before);
+        } finally {
+            REDIS.execInContainer("redis-cli", "CLIENT", "UNPAUSE");
+        }
+    }
+
+    @Test
+    void missingTokenIsRejectedWithGeneratedCorrelationId() {
+        var result = client.get().uri("/api/v1/users/me").exchange().expectStatus().isUnauthorized()
+                .expectBody().jsonPath("$.code").isEqualTo("UNAUTHENTICATED").returnResult();
+        String id = result.getResponseHeaders().getFirst("X-Correlation-Id");
+        assertThat(UUID.fromString(id).version()).isEqualTo(4);
+        assertThat(new String(result.getResponseBody(), java.nio.charset.StandardCharsets.UTF_8)).contains(id);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"sub", "jti", "iat", "exp"})
+    void missingRawClaimIsRejected(String missing) throws Exception {
+        var claims = claims();
+        claims.remove(missing);
+        unauthorized(token(claims, KEYS));
+    }
+
+    @Test
+    void nullIssuedAtCannotBeSynthesizedFromExpiration() throws Exception {
+        var claims = claims();
+        claims.put("iat", null);
+        unauthorized(token(claims, KEYS));
+    }
+
+    @Test
+    void nonRs256TokenIsRejected() throws Exception {
+        var signed = new JWSObject(new JWSHeader.Builder(JWSAlgorithm.RS512).keyID("gateway-test").build(),
+                new Payload(claims()));
+        signed.sign(new RSASSASigner((RSAPrivateKey) KEYS.getPrivate()));
+        unauthorized(signed.serialize());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/api/v1/auth/login", "/api/v1/auth/refresh", "/api/v1/auth/register"})
+    void expiredBearerIsIgnoredOnPublicAuthRoutes(String path) throws Exception {
+        var claims = claims();
+        claims.put("exp", Instant.now().minusSeconds(10).getEpochSecond());
+        client.post().uri(path).headers(headers -> headers.setBearerAuth(token(claims, KEYS)))
+                .contentType(MediaType.APPLICATION_JSON).bodyValue("{}").exchange()
+                .expectStatus().isEqualTo(path.endsWith("/register") ? 201 : 200)
+                .expectBody().jsonPath("$.forwarded").isEqualTo(true);
+    }
+
+    @Test
+    void expiredBearerIsIgnoredOnPublicProfileButNotOnMe() throws Exception {
+        var claims = claims();
+        claims.put("exp", Instant.now().minusSeconds(10).getEpochSecond());
+        String expired = token(claims, KEYS);
+        client.get().uri("/api/v1/users/" + UUID.randomUUID())
+                .headers(headers -> headers.setBearerAuth(expired)).exchange().expectStatus().isOk();
+        unauthorized(expired);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/internal/probe", "/internal", "/%69nternal/probe",
+            "/internal;x/probe", "/.well-known/jwks.json"})
+    void internalAndJwksPathsAreNeverExposed(String path) throws Exception {
+        int before = API_REQUESTS.get();
+        client.get().uri(URI.create("http://localhost:" + port + path))
+                .headers(headers -> headers.setBearerAuth(token(claims(), KEYS)))
+                .header("X-Correlation-Id", "blocked-42").exchange().expectStatus().isNotFound()
+                .expectHeader().valueEquals("X-Correlation-Id", "blocked-42")
+                .expectBody().jsonPath("$.code").isEqualTo("NOT_FOUND")
+                .jsonPath("$.correlationId").isEqualTo("blocked-42");
+        assertThat(API_REQUESTS.get()).isEqualTo(before);
+    }
+
+    @Test
+    void invalidCorrelationIdIsReplacedBeforeForwarding() {
+        var result = client.get().uri("/api/v1/users/" + UUID.randomUUID())
+                .header("X-Correlation-Id", "bad value").exchange().expectStatus().isOk()
+                .expectBody().returnResult();
+        String id = result.getResponseHeaders().getFirst("X-Correlation-Id");
+        assertThat(UUID.fromString(id).version()).isEqualTo(4);
+        assertThat(new String(result.getResponseBody(), java.nio.charset.StandardCharsets.UTF_8)).contains(id);
+    }
+
+    private void unauthorized(String token) {
+        client.get().uri("/api/v1/users/me").headers(headers -> headers.setBearerAuth(token))
+                .header("X-Correlation-Id", "rejected-42").exchange().expectStatus().isUnauthorized()
+                .expectHeader().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                .expectHeader().valueEquals("X-Correlation-Id", "rejected-42")
+                .expectBody().jsonPath("$.code").isEqualTo("UNAUTHENTICATED")
+                .jsonPath("$.correlationId").isEqualTo("rejected-42");
+    }
+
+    private Map<String, Object> claims() {
+        return new HashMap<>(Map.of("sub", UUID.randomUUID().toString(), "jti", UUID.randomUUID().toString(),
+                "iat", Instant.now().minusSeconds(30).getEpochSecond(),
+                "exp", Instant.now().plusSeconds(900).getEpochSecond()));
+    }
+
+    private static String token(Map<String, Object> claims, KeyPair keys) {
+        try {
+            var object = new JWSObject(new JWSHeader.Builder(JWSAlgorithm.RS256).keyID("gateway-test").build(),
+                    new Payload(claims));
+            object.sign(new RSASSASigner((RSAPrivateKey) keys.getPrivate()));
+            return object.serialize();
+        } catch (JOSEException exception) { throw new IllegalStateException(exception); }
+    }
+
+    private static KeyPair keys() {
+        try {
+            var generator = KeyPairGenerator.getInstance("RSA");
+            generator.initialize(2048);
+            return generator.generateKeyPair();
+        } catch (java.security.GeneralSecurityException exception) { throw new IllegalStateException(exception); }
+    }
+}
