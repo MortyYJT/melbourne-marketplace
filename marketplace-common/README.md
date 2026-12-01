@@ -1,7 +1,8 @@
 # marketplace-common
 
-A technical library for blocking Spring MVC services. It has no domain model, database
-access, HTTP clients, or JWT authentication. Add a Maven dependency on
+A technical library for blocking Spring MVC services, with error/filter/ID helpers and
+optional JWT resource-server configuration. It has no domain model, database access or
+application service-client interfaces. Add a Maven dependency on
 `com.melbournemarketplace:marketplace-common` using the reactor version.
 
 ## Automatic MVC setup

@@ -36,7 +36,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class GatewayAuthTests {
     static final KeyPair KEYS = keys();
-    static final GenericContainer<?> REDIS = new GenericContainer<>("redis:7.4").withExposedPorts(6379);
+    static final String REDIS_PASSWORD = "gateway-test-password";
+    static final GenericContainer<?> REDIS = new GenericContainer<>("redis:7.4").withExposedPorts(6379)
+            .withCommand("redis-server", "--requirepass", REDIS_PASSWORD);
     static final AtomicInteger API_REQUESTS = new AtomicInteger();
     static final DisposableServer USER = HttpServer.create().host("localhost").port(0)
             .handle((request, response) -> {
@@ -61,7 +63,8 @@ class GatewayAuthTests {
     static void dependencies(DynamicPropertyRegistry properties) {
         properties.add("marketplace.services.user-url", () -> "http://localhost:" + USER.port());
         properties.add("marketplace.auth.jwk-set-uri", () -> "http://localhost:" + USER.port() + "/.well-known/jwks.json");
-        properties.add("spring.data.redis.url", () -> "redis://" + REDIS.getHost() + ":" + REDIS.getMappedPort(6379));
+        properties.add("marketplace.redis.address", () -> "redis://" + REDIS.getHost() + ":" + REDIS.getMappedPort(6379));
+        properties.add("marketplace.redis.password", () -> REDIS_PASSWORD);
     }
 
     @Autowired WebTestClient client;
@@ -103,7 +106,7 @@ class GatewayAuthTests {
     void redisTimeoutFailsClosedWithoutForwarding() throws Exception {
         String token = token(claims(), KEYS);
         int before = API_REQUESTS.get();
-        REDIS.execInContainer("redis-cli", "CLIENT", "PAUSE", "5000", "ALL");
+        REDIS.execInContainer("redis-cli", "-a", REDIS_PASSWORD, "CLIENT", "PAUSE", "5000", "ALL");
         try {
             client.get().uri("/api/v1/users/me").headers(headers -> headers.setBearerAuth(token))
                     .header("X-Correlation-Id", "redis-timeout-42").exchange()
@@ -112,7 +115,7 @@ class GatewayAuthTests {
                     .jsonPath("$.correlationId").isEqualTo("redis-timeout-42");
             assertThat(API_REQUESTS.get()).isEqualTo(before);
         } finally {
-            REDIS.execInContainer("redis-cli", "CLIENT", "UNPAUSE");
+            REDIS.execInContainer("redis-cli", "-a", REDIS_PASSWORD, "CLIENT", "UNPAUSE");
         }
     }
 

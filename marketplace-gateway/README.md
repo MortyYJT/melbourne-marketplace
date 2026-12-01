@@ -30,14 +30,16 @@ The gateway never fetches keys through its own public routes.
 | USER_URL | `http://localhost:8081`; deployed value `http://user:8081` |
 | USER_JWKS_URI | `USER_URL + /.well-known/jwks.json`; private HTTP key endpoint |
 | LISTING_URL / TRADE_URL | Existing aggregate-health targets; localhost ports 8082/8083 |
-| REDIS_HOST / REDIS_PORT | `localhost` / `6379`; deploy with `REDIS_HOST=redis` |
+| REDIS_ADDRESS | `redis://localhost:6379`; deploy with `redis://redis:6379` |
 | REDIS_PASSWORD | Empty unless Redis requires authentication |
 | NACOS_ADDR | Used only by the opt-in discovery profile; default `127.0.0.1:8848` |
 
-User uses `REDIS_ADDRESS`; gateway uses `REDIS_HOST`/`REDIS_PORT`. Point both at the
-same Redis/database 0. D-02 must add gateway Redis configuration and give listing/trade
-`USER_URL=http://user:8081` (or explicit `USER_JWKS_URI`) for independent JWT validation.
-The deployment's existing static gateway-routes override can remain; do not enable discovery.
+User and gateway use the same `REDIS_ADDRESS` and separate `REDIS_PASSWORD` convention
+on database 0. The gateway's Lettuce factory preserves that separate password instead
+of letting Spring's Redis URL property override it. Server-lite supplies this address
+and gives listing/trade `USER_URL=http://user:8081` for independent JWT validation.
+The gateway application owns the only route list; the deploy-only override was removed.
+Keep the discovery profile off in server-lite.
 
 Recommended start order: PostgreSQL/Redis -> user with matching keys -> gateway.
 Listing/trade need the private JWKS URL but no key files. JWKS is fetched lazily:

@@ -1,13 +1,6 @@
 spring:
   application:
     name: marketplace-gateway
-  data:
-    redis:
-      host: ${REDIS_HOST:localhost}
-      port: ${REDIS_PORT:6379}
-      password: ${REDIS_PASSWORD:}
-      connect-timeout: 1s
-      timeout: 2s
   cloud:
     nacos:
       discovery:
@@ -27,6 +20,9 @@ spring:
 server:
   port: 8080
 marketplace:
+  redis:
+    address: ${REDIS_ADDRESS:redis://localhost:6379}
+    password: ${REDIS_PASSWORD:}
   services:
     user-url: ${USER_URL:http://localhost:8081}
   auth:

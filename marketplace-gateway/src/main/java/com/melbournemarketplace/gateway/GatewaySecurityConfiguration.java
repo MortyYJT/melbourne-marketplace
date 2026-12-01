@@ -3,6 +3,12 @@ package com.melbournemarketplace.gateway;
 import com.melbournemarketplace.common.ErrorCode;
 import com.melbournemarketplace.common.JwtValidation;
 import io.netty.channel.ChannelOption;
+import io.lettuce.core.RedisURI;
+import io.lettuce.core.ClientOptions;
+import io.lettuce.core.SocketOptions;
+import org.springframework.data.redis.connection.RedisStandaloneConfiguration;
+import org.springframework.data.redis.connection.lettuce.LettuceClientConfiguration;
+import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
 import java.time.Duration;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -28,6 +34,20 @@ import reactor.netty.http.client.HttpClient;
 
 @Configuration(proxyBeanMethods = false)
 class GatewaySecurityConfiguration {
+    @Bean
+    LettuceConnectionFactory redisConnectionFactory(
+            @Value("${marketplace.redis.address}") String address,
+            @Value("${marketplace.redis.password:}") String password) {
+        var uri = RedisURI.create(address);
+        var server = new RedisStandaloneConfiguration(uri.getHost(), uri.getPort());
+        if (!password.isEmpty()) server.setPassword(password);
+        var client = LettuceClientConfiguration.builder().commandTimeout(Duration.ofSeconds(2))
+                .clientOptions(ClientOptions.builder().socketOptions(SocketOptions.builder()
+                        .connectTimeout(Duration.ofSeconds(1)).build()).build());
+        if (uri.isSsl()) client.useSsl();
+        return new LettuceConnectionFactory(server, client.build());
+    }
+
     @Bean
     ReactiveJwtDecoder jwtDecoder(@Value("${marketplace.auth.jwk-set-uri}") String uri) {
         var transport = HttpClient.create().option(ChannelOption.CONNECT_TIMEOUT_MILLIS, 1000)

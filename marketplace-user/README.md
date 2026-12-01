@@ -41,9 +41,9 @@ Flyway runs `V1__users_and_refresh_tokens.sql` at startup. Both Flyway core and 
 PostgreSQL module are runtime dependencies, along with the driver and pinned
 MyBatis-Plus/Redisson versions. ECS JSON logging uses Spring Boot's built-in encoder.
 
-The former server-lite stack has no PostgreSQL/Redis or key provisioning. Its user
-startup/health smoke is expected to fail until D-02 supplies those dependencies;
-do not disable persistence or add fallback users to make that smoke pass.
+Server-lite now provisions PostgreSQL/Redis and persistent signing keys through
+`deploy/compose.server-lite.yaml`. See `deploy/README.md` for its private secrets layout.
+The service still requires these dependencies; it has no infrastructure-free fallback.
 
 ## Entry points and transactions
 
@@ -123,7 +123,7 @@ revocations; the memory-limited local dev cache is not a production guarantee.
 
 M1-03 implements gateway signature/claim checks and Redis denial through reactive
 Lettuce. Public routes ignore stale bearer headers at both hops. For static deployment
-set gateway `USER_URL=http://user:8081` and `REDIS_HOST=redis`; listing/trade also need
+set gateway `USER_URL=http://user:8081` and `REDIS_ADDRESS=redis://redis:6379`; listing/trade also need
 the private user URL for their shared resource-server configuration. Start DB/Redis,
 then user with keys, then gateway. Nacos is disabled unless the `discovery` profile is
 explicitly selected on user and gateway. See `marketplace-gateway/README.md` and its

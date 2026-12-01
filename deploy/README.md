@@ -278,9 +278,14 @@ names depend on the Compose project; keep the production project name stable.
 The combined hard memory limit is now 1,472 MiB, so measure the real shared host
 before adding more infrastructure. Rollback does not downgrade PG/Redis images.
 
-The deploy-only gateway route file forwards `/api/v1/auth/**` and
-`/api/v1/users/**` to user. User validates JWTs itself; gateway denylist enforcement
-remains the separate M1-03 task. These routes do not expose internal/JWKS paths.
+Gateway routes are defined only in `marketplace-gateway/src/main/resources/application.yml`;
+there is no deploy-only route list override. Server-lite sets `USER_URL=http://user:8081`
+and `REDIS_ADDRESS=redis://redis:6379` on gateway; `REDIS_PASSWORD` is optional and
+must match the Redis server if authentication is enabled. The current private Redis has
+no password. Listing/trade receive the same private user URL for JWKS verification.
+Gateway validates JWTs and checks the logout denylist; internal/JWKS paths stay private.
+Start data services, then user with signing keys, then gateway. No Nacos profile is
+enabled in this stack.
 
 Registered-release recovery also reconciles only the five application services
 with `--no-deps`. Start or repair stopped data services separately before app
