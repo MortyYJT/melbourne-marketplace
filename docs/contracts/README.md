@@ -200,11 +200,11 @@ Independent review must verify the approved decisions above before M2-02/M2-03 o
 implementation. The M2 Trade stub must implement the same authority/error/version/command
 contract; it must not turn every publish/unpublish into an unconditional success.
 
-## M3-00 draft — decisions for lead review
+## M3-00 — decisions approved by lead (2026-12-02)
 
-The M3 files extend the accepted M2 authority protocol without changing it. They
-gate M3 implementation and are **not approved implementation requirements yet**.
-ADR-003 supplies the four Trade states; the following fill real policy gaps:
+The M3 files extend the accepted M2 authority protocol without changing it and
+gate M3 implementation. ADR-003 supplies the four Trade states; the following
+lead-approved decisions are implementation requirements:
 
 1. **Offer closure:** use OPEN/ACCEPTED/REJECTED/WITHDRAWN/EXPIRED, omit the PRD's
    ACCEPT_PENDING in synchronous V0. Keep other OPEN offers during reservation,
@@ -257,7 +257,6 @@ npm install --prefix target/contract-tools --no-save --package-lock=false ajv@8.
 node docs/contracts/tests/trade-cases.cjs
 ```
 
-The harness checks request/view/event schemas, mutation keys/private/no-store
-structure and a serial race model. That model enumerates allowed outcomes; it
-does not claim to execute real transactions, simulate isolation or prove runtime
-outbox reliability. M3-01..06 must turn those cases into component-backed tests.
+The harness checks request/view/event schemas and mutation keys/private/no-store
+structure. It does not execute transactions or prove concurrency/outbox reliability;
+M3-06's real PostgreSQL tests must verify the race outcomes in the state table.

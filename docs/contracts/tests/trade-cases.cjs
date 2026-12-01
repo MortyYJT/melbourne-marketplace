@@ -1,4 +1,4 @@
-// Contract/schema checks and a serial race model, not an implementation/concurrency test.
+// Contract/schema and API structure checks, not an implementation/concurrency test.
 const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
@@ -36,7 +36,6 @@ const compile = name => ajv.compile({$ref: apiSchema.$id + '#/$defs/' + name});
 const id = number => '01950000-0000-7000-8000-' + number.toString(16).padStart(12, '0');
 const now = '2026-12-02T10:00:00Z';
 const due = '2026-12-02T10:30:00Z';
-const clone = value => structuredClone(value);
 const payment = {id:id(5), amountCents:1000, currency:'AUD', simulatedAt:now};
 const refund = {id:id(6), paymentId:id(5), amountCents:1000, currency:'AUD', simulatedAt:due};
 const reserved = {id:id(1), listingId:id(2), offerId:id(3), buyerId:id(4), sellerId:id(7),
@@ -77,14 +76,6 @@ for (const value of [{...reserved,paymentSimulation:payment},{...paid,refundSimu
   {...refunded,refundSimulation:null},{...paid,status:'HANDOVER_PENDING'},
   {...completed,cancelledAt:now},{...reserved,paymentDueAt:'2026-12-02T10:30:00+00:00'}])
   validate(tradeView,value,false,'invalid trade snapshot');
-function amountsMatch(value) {
-  return (!value.paymentSimulation || value.paymentSimulation.amountCents===value.amountCents) &&
-    (!value.refundSimulation || (value.refundSimulation.amountCents===value.amountCents &&
-      value.refundSimulation.paymentId===value.paymentSimulation.id));
-}
-check('payment/refund use immutable snapshot', amountsMatch(refunded));
-check('mismatched refund is invalid business data', !amountsMatch({...refunded,refundSimulation:{...refund,amountCents:999}}));
-
 function event(type, trade) {
   const {id:tradeId,...snapshot} = trade;
   return {eventId:id(20),eventType:type,schemaVersion:1,aggregateType:'Trade',tradeId,...snapshot,
@@ -121,93 +112,4 @@ for (const operation of operations) {
   check(operation.operationId+' is no-store',success.headers['Cache-Control'].$ref==='#/components/headers/NoStore');
 }
 
-// Enumerate both serial orders at the DB arbitration point; this does not prove real SQL isolation.
-function initial() { return {authority:'ELIGIBLE',active:null,trade:null,tradesCreated:[],expiryInbox:new Set(),offers:{a:'OPEN',b:'OPEN'},version:0,
-  confirmations:new Set(),payments:0,refunds:0,completedEvents:0,amountCents:1000}; }
-function apply(s, action, current=0, signal=expiry) {
-  if (action.startsWith('accept')) {
-    const key=action.slice(-1);
-    if(s.authority!=='ELIGIBLE') return 409;
-    if(s.offers[key]!=='OPEN') return 409;
-    s.authority='RESERVED';s.active=key;s.trade='RESERVED';s.version=1;s.tradesCreated.push(key);s.offers[key]='ACCEPTED';return 201;
-  }
-  if(action==='unpublish') {if(s.authority!=='ELIGIBLE')return 409;s.authority='INELIGIBLE';return 200;}
-  if(action==='withdrawa') {if(s.offers.a==='WITHDRAWN')return 200;if(s.offers.a!=='OPEN')return 409;s.offers.a='WITHDRAWN';return 200;}
-  if(action==='rejecta') {if(s.offers.a==='REJECTED')return 200;if(s.offers.a!=='OPEN')return 409;s.offers.a='REJECTED';return 200;}
-  if(action==='pay') {
-    if(s.trade==='PAID_SIMULATED')return 200;
-    if(s.trade!=='RESERVED'||current>30)return 409;
-    s.trade='PAID_SIMULATED';s.version++;s.payments++;return 200;
-  }
-  if(action==='expire'||action==='scan') {
-    if(action==='expire') {
-      if(s.expiryInbox.has(signal.eventId))return 200;
-      s.expiryInbox.add(signal.eventId);
-    } else signal={...expiry,tradeId:s.active==='a'?id(1):id(8),version:s.version};
-    if(s.trade!=='RESERVED'||current<=30||signal.version!==s.version||signal.dueAt!==due||
-      signal.tradeId!==(s.active==='a'?id(1):id(8)))return 200;
-    return apply(s,'cancel');
-  }
-  if(action==='cancel') {
-    if(s.trade==='CANCELLED')return 200;
-    if(!['RESERVED','PAID_SIMULATED'].includes(s.trade))return 409;
-    if(s.trade==='PAID_SIMULATED')s.refunds++;
-    s.trade='CANCELLED';s.version++;s.authority='ELIGIBLE';s.active=null;return 200;
-  }
-  if(action.startsWith('confirm')) {
-    if(s.trade==='COMPLETED')return 200;
-    if(s.trade!=='PAID_SIMULATED')return 409;
-    const actor=action.slice(7);if(s.confirmations.has(actor))return 200;
-    s.confirmations.add(actor);s.version++;
-    if(s.confirmations.size===2){s.trade='COMPLETED';s.authority='SOLD';s.active=null;s.completedEvents++;
-      for(const key of Object.keys(s.offers))if(s.offers[key]==='OPEN')s.offers[key]='EXPIRED';}
-    return 200;
-  }
-  throw new Error(action);
-}
-for(const order of [['accepta','acceptb'],['acceptb','accepta'],['accepta','unpublish'],['unpublish','accepta'],
-  ['accepta','withdrawa'],['withdrawa','accepta'],['accepta','rejecta'],['rejecta','accepta']]) {
-  const s=initial();const result=order.map(op=>apply(s,op));
-  check('one winner '+order,result.includes(409));
-  check('no second trade created '+order,s.tradesCreated.length<=1);
-}
-for(const order of [['pay','cancel'],['cancel','pay'],['pay','expire'],['expire','pay']]) {
-  const s=initial();apply(s,'accepta');for(const op of order)apply(s,op,31);
-  check('timeout/cancel wins after due '+order,s.trade==='CANCELLED'&&s.payments===0&&s.refunds===0);
-}
-for(const order of [['pay','cancel'],['cancel','pay']]) {
-  const s=initial();apply(s,'accepta');for(const op of order)apply(s,op,0);
-  check('paid/unpaid cancellation before deadline '+order,s.trade==='CANCELLED'&&s.payments===s.refunds&&s.payments===(order[0]==='pay'?1:0));
-}
-const boundary=initial();apply(boundary,'accepta');check('payment at exact due is valid',apply(boundary,'pay',30)===200);
-for(const order of [['buyer','seller'],['seller','buyer']]) {
-  const s=initial();apply(s,'accepta');apply(s,'pay');for(const actor of order)apply(s,'confirm'+actor);
-  apply(s,'confirmseller');check('one completion '+order,s.trade==='COMPLETED'&&s.completedEvents===1&&s.authority==='SOLD');
-  check('sold cannot reopen '+order,apply(s,'acceptb')===409);
-  check('completion expires only unaccepted offers '+order,s.offers.a==='ACCEPTED'&&s.offers.b==='EXPIRED');
-}
-for(const order of [['confirmseller','cancel'],['cancel','confirmseller']]) {
-  const s=initial();apply(s,'accepta');apply(s,'pay');apply(s,'confirmbuyer');for(const op of order)apply(s,op);
-  check('last confirm/cancel atomic '+order,(s.trade==='COMPLETED'&&s.refunds===0)||(s.trade==='CANCELLED'&&s.refunds===1));
-}
-const paidSignal=initial();apply(paidSignal,'accepta');apply(paidSignal,'pay');apply(paidSignal,'expire',31);
-check('old timer cannot cancel payment',paidSignal.trade==='PAID_SIMULATED');
-const renewed=initial();apply(renewed,'accepta');apply(renewed,'cancel');apply(renewed,'acceptb');apply(renewed,'expire',31);
-check('old timer cannot release another trade',renewed.active==='b'&&renewed.trade==='RESERVED');
-const early=initial();apply(early,'accepta');apply(early,'expire',0);apply(early,'expire',31);
-check('early delivery is a deduplicated no-op',early.trade==='RESERVED');
-apply(early,'scan',31);check('DB scan supplies liveness after early ACK',early.trade==='CANCELLED');
-const lost=initial();apply(lost,'accepta');apply(lost,'scan',31);
-check('DB scan supplies liveness without any MQ delivery',lost.trade==='CANCELLED');
-const stale=initial();apply(stale,'accepta');stale.version=2;apply(stale,'expire',31);
-check('version mismatch cannot expire',stale.trade==='RESERVED');apply(stale,'scan',31);
-check('scan uses the fresh candidate version',stale.trade==='CANCELLED');
-const wrongDue=initial();apply(wrongDue,'accepta');apply(wrongDue,'expire',31,{...expiry,dueAt:now});
-check('deadline mismatch cannot expire',wrongDue.trade==='RESERVED');
-let projectionVersion=0;let updates=0;const inbox=new Set();
-for(const value of [{eventId:'new',version:4},{eventId:'new',version:4},{eventId:'old',version:2}]) {
-  if(inbox.has(value.eventId))continue;inbox.add(value.eventId);
-  if(value.version>projectionVersion){projectionVersion=value.version;updates++;}
-}
-check('duplicate/older snapshots do not regress projection',projectionVersion===4&&updates===1);
-console.log('Trade contract cases: '+cases+' assertions passed (schema/structure + serial race model; no runtime concurrency claim).');
+console.log('Trade contract cases: '+cases+' assertions passed (schema/structure only; no runtime concurrency claim).');

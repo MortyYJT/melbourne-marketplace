@@ -20,7 +20,7 @@ info:
 
 
     trade-state-machine.md defines the normative transitions, transaction guards, no-op/replay rules, deadline
-    boundary and response mapping. README.md lists choices awaiting lead review. Existing
+    boundary and response mapping. README.md lists the lead-approved decisions. Existing
     tradable-listings-api.yaml stays the authority boundary; ListingTradabilityChanged alone drives Listing
     status. Simulations do not move real funds.
 servers:
@@ -584,7 +584,7 @@ components:
                 type: "null"
       description: Immutable offered amount and participants. Only ACCEPTED links a trade; it stays ACCEPTED even if
         that trade is cancelled. Other OPEN offers expire on SOLD, not merely on reservation/unpublish. No
-        standalone offer deadline in P0 (lead-review decision).
+        standalone offer deadline in P0 (lead-approved decision).
     TradeView:
       type: object
       additionalProperties: false

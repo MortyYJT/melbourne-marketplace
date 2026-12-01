@@ -2,7 +2,7 @@
 
 Normative companion to [trade-api.yaml](trade-api.yaml), subject to lead/independent
 review before M3 implementation. ADR-003's synchronous V0 overrides the PRD's
-intermediate trade states. The few proposed policy choices are listed in README.
+intermediate trade states. The approved policy decisions are listed in README.
 
 ## Actors, money and reads
 
@@ -52,7 +52,7 @@ Offer version starts at 1; amount, buyer, seller and listing are immutable.
 
 Other OPEN offers stay OPEN during reservation, cancellation and unpublish; after
 release/republication they may be accepted at their original offered amount.
-There is no ACCEPT_PENDING in this synchronous proposal and no extra offer events.
+There is no ACCEPT_PENDING in synchronous V0 and no extra offer events.
 Trade/authority events below are the declared P0 event contracts.
 
 New-key unchanged responses: reject an already REJECTED offer, withdraw an already
@@ -67,9 +67,15 @@ Trade alone validates seller/eligibility against `tradable_listings`; Listing's
 possibly stale public/cache/search status never permits an offer or reservation.
 No synchronous Listing call or cross-service DB access occurs in these commands.
 
-Accept, cancel, expire and complete serialize on the same authority row. Lock
-authority before related trade/offer rows; offer-only reject/withdraw do not later
-acquire authority. Derive observed versions inside the TX, not from client fields.
+Every trade mutation (accept, pay, either confirmation, cancel, expire and complete)
+locks the authority row first, then the trade row (or inserts it for accept), before
+related offer updates. Keep this order even when authority state does not change,
+so these operations cannot deadlock by acquiring authority/trade in reverse order.
+Offer-only reject/withdraw do not later acquire authority. submitOffer takes
+`FOR SHARE` on authority through the offer insert/commit: completion's authority
+write lock waits for existing submissions, and submissions waiting on completion
+see SOLD. Expiring OPEN offers therefore cannot miss a concurrent insert.
+Derive observed versions inside the TX, not from client fields.
 Acceptance performs the conditional reservation (schematic SQL):
 
 ```sql
@@ -94,7 +100,8 @@ failure rolls back the reservation; never persist an occupation without its trad
 The unique index also guards programming errors, but only terminal authority SOLD
 prevents a new trade after completion.
 
-Payment/completion/cancel/expiry must match `active_trade_id=:trade_id` and legal
+Payment/either confirmation/completion/cancel/expiry lock authority before trade
+and must match `active_trade_id=:trade_id` and legal
 trade/authority state; release increments authority version and clears only that
 ID. Unique `simulated_payments(trade_id)` / `simulated_refunds(trade_id)` protect
 audit rows. Refund amount/payment reference are derived, never requested. A stale
@@ -140,6 +147,8 @@ insert is inside the business TX, so no intermediate claim commits (M2-01).
 Schedule `TradeExpirationCheckRequested{tradeId,version,dueAt}` through the outbox
 at reservation. Use a delayed message delivery target of paymentDueAt, retaining
 the same eventId/version/dueAt across publish retries. Delivery time is not authority.
+ADR-008 has no outbox deliver-at column: the M3-04 publisher computes the RocketMQ
+delay level from payload `dueAt` at send time; do not add a column.
 
 Both consumer and periodic bounded DB scan call the same conditional expiry:
 trade RESERVED, exact candidate ID/version/deadline, `payment_due_at <` DB clock
@@ -149,24 +158,32 @@ Late payment returns PAYMENT_DEADLINE_PASSED without a payment/audit/state chang
 It may remain visibly RESERVED/overdue until a worker commits cancellation; no fake
 success or extra EXPIRED trade state. Paid trades never expire in this policy.
 
-The scanner uses an index on `(payment_due_at,id) WHERE status='RESERVED'`, discovers
+The bounded fallback scan runs every 60 seconds. It uses an index on
+`(payment_due_at,id) WHERE status='RESERVED'`, discovers
 current candidates and then applies the same authority-first lock order; do not
 hold trade locks while waiting for authority. It supplies liveness when delivery
-is lost/delayed/early. No scan-interval/latency SLA is claimed by this contract.
-For MQ, inbox insertion, safe no-op or expiry/correct release, and resulting
+is lost/delayed. A not-yet-overdue MQ check by the DB clock returns
+`RECONSUME_LATER`; roll back its inbox insertion so redelivery can recheck it.
+Do not ACK an early check as a completed no-op. For other MQ outcomes,
+inbox insertion, safe no-op or expiry/correct release, and resulting
 outbox commit before ACK. Transient DB failure rolls back and retries. A scan needs
 no synthetic inbox ID: the conditional state transition is its duplicate guard.
 
 | Race | Required stable outcome |
 | --- | --- |
 | Two accepts / expired Redis lock holder | One reservation/active trade; other accept 409. DB guards decide even if a Redis lock expires |
-| Accept vs unpublish | Same authority row: reservation wins -> unpublish LISTING_LOCKED; unpublish wins -> accept LISTING_LOCKED |
+| Accept vs unpublish | Same authority row: reservation wins -> unpublish 409 VERSION_CONFLICT (stale expectedVersion) or LISTING_LOCKED; never success. Unpublish wins -> accept LISTING_LOCKED |
 | Accept vs withdraw/reject | One OPEN transition wins; no accepted-and-withdrawn offer |
 | Pay vs expiry/cancel | One legal DB outcome; no payment after the strict expiry boundary; paid cancel refunds once |
 | Concurrent confirmations / last confirm vs cancel | Both parties can succeed; one completion, or cancellation with one refund; never both terminal outcomes |
 | Old expiry/cancel after a new reservation | No change to the newer activeTradeId/version |
 | Lost HTTP reply, MQ send or ACK; crash | Same-key response replay, stable outbox eventId/inbox dedup; rollback leaves no partial business/outbox result |
 | Projection failure / event reordering | Trade stays authoritative; inbox+newer version repairs Listing, never a cache-driven rollback |
+
+The M2 eligibility command check order stays seller, expectedVersion, then
+transition. Reservation increments authority version, so a frozen stale unpublish
+usually gets VERSION_CONFLICT; LISTING_LOCKED applies when Listing already saw
+RESERVED and sent its version. Never change that order to force a locked response.
 
 ## Event transport and ordering
 
