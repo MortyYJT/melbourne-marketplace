@@ -1,6 +1,21 @@
 spring:
   application:
     name: marketplace-listing
+  cloud:
+    nacos:
+      discovery:
+        enabled: false
+  datasource:
+    url: ${LISTING_DB_URL:jdbc:postgresql://localhost:5432/listing_db}
+    username: ${LISTING_DB_USERNAME:listing_svc}
+    password: ${LISTING_DB_PASSWORD}
+  jackson:
+    deserialization:
+      fail-on-unknown-properties: true
+      accept-float-as-int: false
+      fail-on-numbers-for-enums: true
+    mapper:
+      allow-coercion-of-scalars: false
 server:
   port: 8082
 marketplace:
@@ -11,3 +26,6 @@ logging:
   structured:
     format:
       console: ecs
+
+mybatis-plus:
+  type-handlers-package: com.melbournemarketplace.listing
