@@ -6,15 +6,29 @@ of the Maven artifact version. See the [release steps](deploy/README.md#release-
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-02
+
+### Added
+- Public listing detail cache (5 s cache-aside) on a separate, disposable `cache-redis`, so
+  cache pressure cannot block the auth denylist Redis.
+- Read-path baseline (`docs/benchmarks/m2-04-read-baseline.md`) and a partial index for
+  public price ordering.
+- CI also runs the deployment script tests.
+
+### Fixed
+- Projection updates no longer overwrite a listing's `updatedAt`; the 503 detail states that the
+  outcome is uncertain.
+
 ## [0.3.0] - 2026-12-02
 
 ### Added
 - Listing publish/unpublish through the Trade internal API, plus the Trade stub.
-- Deployed commit: `bdda126` (current deployed release).
+- Deployed commit: `bdda126`.
 
 ## [0.2.0] - 2026-12-02
 
 ### Added
+- Listing contracts (listing and tradability APIs, tradability event schema).
 - M2-02 listing CRUD, public listing reads and listing database provisioning.
 - Deployed commit: `3e42efc`.
 
@@ -26,7 +40,8 @@ of the Maven artifact version. See the [release steps](deploy/README.md#release-
 - First server deployment and correlated firewall errors.
 - Deployed commit: `71c7b16`.
 
-[Unreleased]: https://github.com/MortyYJT/melbourne-marketplace/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/MortyYJT/melbourne-marketplace/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/MortyYJT/melbourne-marketplace/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/MortyYJT/melbourne-marketplace/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/MortyYJT/melbourne-marketplace/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/MortyYJT/melbourne-marketplace/tree/v0.1.0
