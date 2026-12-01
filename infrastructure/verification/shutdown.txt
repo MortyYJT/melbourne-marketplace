@@ -1,0 +1,31 @@
+ Container marketplace-infra-rocketmq-broker-1 Stopping
+ Container marketplace-infra-postgres-1 Stopping
+ Container marketplace-infra-redis-1 Stopping
+ Container marketplace-infra-nacos-1 Stopping
+ Container marketplace-infra-postgres-1 Stopped
+ Container marketplace-infra-postgres-1 Removing
+ Container marketplace-infra-postgres-1 Removed
+ Container marketplace-infra-redis-1 Stopped
+ Container marketplace-infra-redis-1 Removing
+ Container marketplace-infra-redis-1 Removed
+ Container marketplace-infra-nacos-1 Stopped
+ Container marketplace-infra-nacos-1 Removing
+ Container marketplace-infra-nacos-1 Removed
+ Container marketplace-infra-rocketmq-broker-1 Stopped
+ Container marketplace-infra-rocketmq-broker-1 Removing
+ Container marketplace-infra-rocketmq-broker-1 Removed
+ Container marketplace-infra-rocketmq-namesrv-1 Stopping
+ Container marketplace-infra-rocketmq-namesrv-1 Stopped
+ Container marketplace-infra-rocketmq-namesrv-1 Removing
+ Container marketplace-infra-rocketmq-namesrv-1 Removed
+ Network marketplace-infra_default Removing
+ Network marketplace-infra_default Removed
+PASS: no marketplace-infra containers remain; seven named core volumes retained
+marketplace-infra_nacos-data
+marketplace-infra_nacos-logs
+marketplace-infra_postgres-data
+marketplace-infra_redis-data
+marketplace-infra_rocketmq-broker-logs
+marketplace-infra_rocketmq-namesrv-logs
+marketplace-infra_rocketmq-store
+PASS: unrelated container IDs/names and old marketplace volume list unchanged

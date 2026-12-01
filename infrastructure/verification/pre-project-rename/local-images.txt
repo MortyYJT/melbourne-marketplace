@@ -1,0 +1,8 @@
+postgres:17 linux/arm64 postgres@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9
+redis:7.4 linux/arm64 redis@sha256:6b645a37f49b0546582468706b32e71a8b7fbb5ba4583d0f9e27a8004716b738
+nacos/nacos-server:v2.5.1 linux/arm64 nacos/nacos-server@sha256:8987908cb94ed5f9d30522a64493d35732a6c05f216d667a7addb022f3d92e80
+apache/rocketmq:5.3.2 linux/arm64 apache/rocketmq@sha256:4a80ff5cd4b0a3d3ef6dc338ce2028a85bd995648cb3aa5c3e753746d2dbc587
+docker.elastic.co/elasticsearch/elasticsearch:8.17.4 linux/arm64 docker.elastic.co/elasticsearch/elasticsearch@sha256:413d8df69823e9f41f6008f025fcbaf31a5849ab9c74894731d7ded65543cd56
+prom/prometheus:v3.2.1 linux/arm64 prom/prometheus@sha256:6927e0919a144aa7616fd0137d4816816d42f6b816de3af269ab065250859a62
+grafana/grafana:11.6.0 linux/arm64 grafana/grafana@sha256:62d2b9d20a19714ebfe48d1bb405086081bc602aa053e28cf6d73c7537640dfb
+jaegertracing/all-in-one:1.68.0 linux/arm64 jaegertracing/all-in-one@sha256:6279882637ae03e70f519965d2ba5ca84cb785f4baf4f0d7237e827a37c33a42

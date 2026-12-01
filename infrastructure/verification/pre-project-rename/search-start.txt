@@ -1,0 +1,15 @@
+$ infrastructure/scripts/up.sh search
+ Container marketplace-elasticsearch-1 Creating
+ Container marketplace-elasticsearch-1 Created
+ Container marketplace-elasticsearch-1 Starting
+ Container marketplace-elasticsearch-1 Started
+$ infrastructure/scripts/wait-healthy.sh
+NAME                             IMAGE                                                  COMMAND                  SERVICE            CREATED          STATUS                    PORTS
+marketplace-elasticsearch-1      docker.elastic.co/elasticsearch/elasticsearch:8.17.4   "/bin/tini -- /usr/l…"   elasticsearch      6 seconds ago    Up 6 seconds (healthy)    127.0.0.1:9200->9200/tcp
+marketplace-nacos-1              nacos/nacos-server:v2.5.1                              "sh bin/docker-start…"   nacos              22 seconds ago   Up 21 seconds (healthy)   127.0.0.1:8848->8848/tcp, 127.0.0.1:9848-9849->9848-9849/tcp
+marketplace-postgres-1           postgres:17                                            "docker-entrypoint.s…"   postgres           22 seconds ago   Up 21 seconds (healthy)   127.0.0.1:5432->5432/tcp
+marketplace-redis-1              redis:7.4                                              "docker-entrypoint.s…"   redis              22 seconds ago   Up 21 seconds (healthy)   127.0.0.1:6379->6379/tcp
+marketplace-rocketmq-broker-1    apache/rocketmq:5.3.2                                  "./docker-entrypoint…"   rocketmq-broker    21 seconds ago   Up 16 seconds (healthy)   127.0.0.1:10909->10909/tcp, 127.0.0.1:10911-10912->10911-10912/tcp
+marketplace-rocketmq-namesrv-1   apache/rocketmq:5.3.2                                  "./docker-entrypoint…"   rocketmq-namesrv   22 seconds ago   Up 21 seconds (healthy)   127.0.0.1:9876->9876/tcp
+PASS: all started services healthy
+PASS: search startup and healthy wait in 6.6 seconds (images cached)
