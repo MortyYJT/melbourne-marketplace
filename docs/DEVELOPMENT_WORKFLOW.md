@@ -1,26 +1,25 @@
-# Development Workflow (GPT via Codex for every AI role)
+# Development Workflow (Claude lead + Codex workers)
 
 Status: active. Routing updated 2026-12-01. Decision record:
-`docs/adr/ADR-000-agent-pipeline.md` (see its dated routing amendment).
-Earlier mixed-engine assignments are historical; this workflow governs current dispatch.
+`docs/adr/ADR-000-agent-pipeline.md` (see the mixed-engine restoration amendment).
+The GPT-only period on 2026-12-01 (merge `59f400c`) is historical; the owner has restored
+the original routing now that Claude is available again.
 
 ## Roles
 
 | Role | Runs as | Responsibility |
 |---|---|---|
-| Lead | GPT via Codex (Cindy Orca lead session) | Architecture, contracts, task breakdown, dispatch, merge decision |
-| Developer workers `dev1..devN` | GPT via Codex (Orca worker, own git worktree) | Implementation, tests, fixes, docs, learning notes |
-| Reviewer | GPT via Codex (separate Orca reviewer session) | Independent review of a task branch; verdict PASS / REWORK with findings |
+| Lead | Claude Code session (Cindy Orca lead) | Architecture, contracts, task breakdown, dispatch, merge decision |
+| Developer workers `dev1..devN` | Codex (GPT; Orca worker, own git worktree) | Implementation, tests, fixes, docs, learning notes |
+| Reviewer | Claude Code worker (separate session from the implementer) | Independent review of a task branch; verdict PASS / REWORK with findings |
 | Product Owner | MortyYJT | Product direction, irreversible decisions, MVP acceptance |
 
-Every AI role, including replacement and recovery sessions, must use GPT through the
-Codex engine. Independence means a separate reviewer session that did not implement the
-change; it does not require another model provider. Never route review or lead work to a
-different engine when Codex is unavailable.
+Recovery and replacement sessions follow the role assignments above. Independent
+review uses a separate session from the implementer.
 
 ## Why not a custom scheduler daemon
 
-The host app (Cindy) already provides persistent GPT/Codex sessions, per-worker git
+The host app (Cindy) already provides persistent Claude/Codex sessions, per-worker git
 worktrees, automatic result report-back to the lead, and heartbeat schedules that can wake
 the lead session. Rebuilding those around `codex exec` would duplicate them. What the host
 does **not** provide is a durable task ledger with our state machine, so that is the only
@@ -73,32 +72,27 @@ rules below before any quota transition.
 
 | Failure | Detection | Action |
 |---|---|---|
-| GPT/Codex 5-hour limit (any role) | Actual usage-limit report | Wait; do not use a reset card. Only for eligible affected work, use `QUOTA_WAIT` with the reported reset time or quota-only `BLOCKED` if unknown; preserve unrelated blockers |
-| GPT/Codex weekly quota nearly exhausted (any role) | Actual weekly quota evidence | Optionally use an existing, authorized official reset card only through an actually supported operation; otherwise wait. No purchases, invented capability, or engine fallback |
+| 5-hour quota limit (any role) | Actual usage-limit report | Wait; do not use a reset card. Only for eligible affected work, use `QUOTA_WAIT` with the reported reset time or quota-only `BLOCKED` if unknown; preserve unrelated blockers |
+| Codex weekly quota nearly exhausted | Actual weekly quota evidence | Codex may itself apply an existing, authorized official reset card through a supported official action; otherwise wait. No purchases or invented capability |
 | Quota reset time missing | Usage-limit message has no usable reset time | Only for eligible affected work, use `tb move TASK-ID BLOCKED --note 'Quota reset time unknown; ...'`; no invented deadline. For an unrelated existing blocker, keep it unchanged and append quota context through `tb set ... progress=...` |
-| Network error / process crash | Worker turn ends with error, no report | Retry same message up to 3 times with backoff, using GPT via Codex |
-| Context exhausted | Worker reports context limit | Archive worker, start a fresh GPT/Codex worker on the same branch with a handoff summary |
+| Network error / process crash | Worker turn ends with error, no report | Retry same message up to 3 times with backoff in the assigned role |
+| Context exhausted | Worker reports context limit | Archive the session; start a fresh session for the same role/branch with a handoff summary |
 | Auth expired | Auth error text | `BLOCKED` + notify owner (needs login) |
 | Build/test failure | Lead's gate run | `REWORK` to same worker with the failing output |
 | Merge conflict | `git merge` fails | Worker rebases its branch on `main` and re-runs the gate |
-| Lead session interrupted / reboot | — | Resume a GPT/Codex lead from ledger + `git worktree list` + `note/handoff.md`; preserve any pending quota wait |
+| Lead session interrupted / reboot | — | Resume a Claude Code lead from ledger + `git worktree list` + `note/handoff.md`; preserve any pending quota wait |
 
 ### Quota recovery and reset cards
 
-The same policy applies to lead, developer, reviewer and replacement sessions. A 5-hour
-limit always waits; never spend a reset card on it. Only when the weekly quota is nearly
-exhausted may an existing, authorized official reset card optionally be used, and only
-if an actual supported official operation is available. Check current capability before
-acting; historical CLI observations are not proof of current availability. Never buy a
-card, simulate redemption, invent an operation, or assume quota was restored. If the
-card or operation is unavailable, or redemption fails, wait. Record any actual operation
-receipt and confirm available quota before resuming.
+For every role, a 5-hour limit waits for reset; do not spend a reset card.
+Only when Codex's weekly quota is nearly exhausted may Codex itself apply an existing,
+authorized official reset card through an actually supported official action. No purchases
+or invented capability. If unavailable or unsuccessful, wait. Record the result and
+confirm available quota before resuming.
 
-Do not change engine, provider, or GPT model to bypass a quota limit. Recovery and any
-replacement session remain GPT via Codex. Preserve the affected session, branch/worktree,
-pending verification/review and previous state; recovery does not turn an unfinished
-review into PASS. If the lead is limited, its next heartbeat or manual recovery must use
-GPT via Codex under the same policy.
+Preserve the affected role/session, branch/worktree, pending verification/review and
+previous state. Recovery does not turn an unfinished review into PASS; continue in the
+assigned role.
 
 ### Quota-pause eligibility and unrelated blockers
 
@@ -170,7 +164,7 @@ confirmed official card operation) and no other blocker remains, call
 and blocker checks before resuming. The CLI does not enforce either check. Resume
 restores the saved state and clears pause metadata; it does not dispatch, approve a
 review or merge. Unrelated blockers must still follow their original approval process.
-Continue the pending work with GPT via Codex.
+Continue the pending work in its assigned role.
 
 Heartbeat: a Cindy schedule bound to the lead session, every 45 min, with a zero-token pre-run
 check (`tb due`) so the lead is only woken when a quota wait has ended or a task has stalled.
@@ -184,7 +178,7 @@ Cross-service API/event contracts are merged to `main` before dependent tasks st
 
 1. `./mvnw -q verify` (or the task-specific command) green in the task worktree
 2. Contract check (OpenAPI / event schema files unchanged or intentionally versioned)
-3. Independent GPT/Codex reviewer verdict PASS, no unresolved high-severity finding
+3. Independent Claude Code reviewer verdict PASS, no unresolved high-severity finding
 4. Learning notes present in the worker report and committed under `docs/learning/` when the
    task closes a topic
 5. Ledger state matches git (branch merged ⇒ MERGED)
@@ -193,7 +187,7 @@ Cross-service API/event contracts are merged to `main` before dependent tasks st
 
 - Progress: `tb list` in the project dir, or read `note/handoff.md`
 - Pause: pause the heartbeat schedule in Cindy and stop dispatching (tell the lead "pause")
-- Resume: tell the GPT/Codex lead "resume"; it rebuilds state from the ledger, inspects
+- Resume: tell the Claude Code lead "resume"; it rebuilds state from the ledger, inspects
   `tb list --state BLOCKED`, and checks incident identity and unrelated approvals before
   resuming eligible quota-only work under the quota/reset-card policy
 - Logs: `tb log <task-id>`; worker transcripts in Cindy
