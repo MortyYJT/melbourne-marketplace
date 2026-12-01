@@ -7,19 +7,30 @@ The packaged server-lite JARs therefore keep their existing infrastructure-free 
 
 ## Component integration tests
 
-Stop dev core first: the remoting fixture publishes the broker's loopback address on ports
-9876 and 10909–10912. Testcontainers uses an isolated, random Compose project for just NameServer
-and broker, reusing the real infrastructure configuration. It removes its own volumes afterward.
-PostgreSQL and Redis use standalone Testcontainers with random host ports.
+The default merge gate keeps PostgreSQL and Redis integration tests enabled, using random host
+ports. It excludes `RocketMqCompatibilityIT` entirely, so it can run while dev core is UP or
+alongside other worktree gates:
 
 ```sh
-infrastructure/scripts/down.sh
 ./mvnw -B verify
 ```
 
-All three integration classes use `@Testcontainers(disabledWithoutDocker = true)`: they skip
-when Docker is absent. `-DskipITs` is also available when intentionally running only the existing
-unit/context tests; that is not a substitute for the compatibility acceptance run.
+The messaging test is opt-in because remoting publishes the broker's fixed loopback ports
+9876 and 10909–10912. Stop dev core and avoid other MQ-profile runs on this host first:
+
+```sh
+infrastructure/scripts/down.sh
+./mvnw -B -Pcompat-mq verify
+```
+
+Testcontainers uses an isolated, random Compose project for just NameServer and broker,
+reusing the real infrastructure configuration. It removes its own volumes afterward; the
+fixed host ports still require the explicit profile despite isolated resource names.
+
+All three integration classes use `@Testcontainers(disabledWithoutDocker = true)`. Skipping
+when Docker is unavailable is the expected Testcontainers behavior; this spike did not simulate
+a Docker-absent machine. `-DskipITs` is also available when intentionally running only the
+existing unit/context tests; that is not a substitute for compatibility acceptance.
 
 - Database: Boot autoconfigures the datasource and Flyway, applies a real PostgreSQL migration,
   then MyBatis-Plus inserts, selects, updates and deletes; migration history is checked.
@@ -38,6 +49,10 @@ entry points with the **test-only** `compat` profile. It waits for healthy Nacos
 and requests the gateway route. Ports 19080–19082 must be free; Nacos defaults to localhost:8848
 and can be changed through `NACOS_ADDR`. It always stops its three Java processes; their logs
 remain in each module's ignored `target/compat-smoke.log`.
+
+`discovery-smoke.py` runs `./mvnw -B -DskipTests install`, which writes this reactor's
+SNAPSHOT artifacts into the local Maven repository (`~/.m2/repository`) before resolving the
+test classpaths. It does not only compile into the worktree's `target/` directories.
 
 ```sh
 infrastructure/scripts/up.sh core

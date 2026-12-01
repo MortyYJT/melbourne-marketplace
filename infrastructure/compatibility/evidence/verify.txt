@@ -1,34 +1,35 @@
-$ ./mvnw -B verify
-[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.218 s -- in com.melbournemarketplace.common.CommonComponentsTests
+$ infrastructure/scripts/down.sh
+$ ./mvnw -B -Pcompat-mq verify
+[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.217 s -- in com.melbournemarketplace.common.CommonComponentsTests
 [INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0
-[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.279 s -- in com.melbournemarketplace.gateway.GatewayApplicationTests
-[INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.466 s -- in com.melbournemarketplace.gateway.PublicHealthTests
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.291 s -- in com.melbournemarketplace.gateway.GatewayApplicationTests
+[INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.439 s -- in com.melbournemarketplace.gateway.PublicHealthTests
 [INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0
-[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.242 s -- in com.melbournemarketplace.user.InternalTokenServerTests
-[INFO] Tests run: 20, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.254 s -- in com.melbournemarketplace.user.CommonWebTests
-[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.098 s -- in com.melbournemarketplace.user.UserApplicationTests
+[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.226 s -- in com.melbournemarketplace.user.InternalTokenServerTests
+[INFO] Tests run: 20, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.247 s -- in com.melbournemarketplace.user.CommonWebTests
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.100 s -- in com.melbournemarketplace.user.UserApplicationTests
 [INFO] Tests run: 26, Failures: 0, Errors: 0, Skipped: 0
-[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.970 s -- in com.melbournemarketplace.listing.ListingApplicationTests
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.971 s -- in com.melbournemarketplace.listing.ListingApplicationTests
 [INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0
-[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.908 s -- in com.melbournemarketplace.trade.TradeApplicationTests
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.897 s -- in com.melbournemarketplace.trade.TradeApplicationTests
 [INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0
-[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.895 s -- in com.melbournemarketplace.search.SearchApplicationTests
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.900 s -- in com.melbournemarketplace.search.SearchApplicationTests
 [INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0
 COMPAT PASS: Flyway migration + MyBatis-Plus insert/select/update/delete on PostgreSQL 17
-[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.946 s -- in com.melbournemarketplace.compat.DatabaseCompatibilityIT
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.945 s -- in com.melbournemarketplace.compat.DatabaseCompatibilityIT
 COMPAT PASS: Redisson lock excludes another client and transfers after release on Redis 7.4
-[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.239 s -- in com.melbournemarketplace.compat.RedissonCompatibilityIT
-COMPAT PASS: RocketMQ starter 2.3.6 / broker 5.3.2 normal + timer; due=1796118356983 received=1796118357100 lagMs=117
-[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 28.91 s -- in com.melbournemarketplace.compat.RocketMqCompatibilityIT
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.208 s -- in com.melbournemarketplace.compat.RedissonCompatibilityIT
+COMPAT PASS: RocketMQ starter 2.3.6 / broker 5.3.2 normal + timer; due=1796119001909 received=1796119002046 lagMs=137
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 28.94 s -- in com.melbournemarketplace.compat.RocketMqCompatibilityIT
 [INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0
 [INFO] marketplace-parent ................................. SUCCESS [  0.000 s]
 [INFO] marketplace-common ................................. SUCCESS [  0.706 s]
-[INFO] marketplace-gateway ................................ SUCCESS [  7.657 s]
-[INFO] marketplace-user ................................... SUCCESS [  1.824 s]
+[INFO] marketplace-gateway ................................ SUCCESS [  7.597 s]
+[INFO] marketplace-user ................................... SUCCESS [  1.802 s]
 [INFO] marketplace-listing ................................ SUCCESS [  1.169 s]
-[INFO] marketplace-trade .................................. SUCCESS [  1.097 s]
-[INFO] marketplace-search ................................. SUCCESS [  1.082 s]
-[INFO] marketplace-compat ................................. SUCCESS [ 33.151 s]
+[INFO] marketplace-trade .................................. SUCCESS [  1.091 s]
+[INFO] marketplace-search ................................. SUCCESS [  1.085 s]
+[INFO] marketplace-compat ................................. SUCCESS [ 33.129 s]
 [INFO] BUILD SUCCESS
-[INFO] Total time:  46.788 s
-Aggregate XML reports: tests=44 failures=0 errors=0 skipped=0
+[INFO] Total time:  46.686 s
+Aggregate current run: tests=44 failures=0 errors=0 skipped=0

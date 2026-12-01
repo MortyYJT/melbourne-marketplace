@@ -106,8 +106,8 @@ Java client and Debezium selections are still M4 work; neither is claimed tested
 Choose **remoting `rocketmq-spring-boot-starter:2.3.6`**. It worked with Boot 3.5.16 and broker
 5.3.2 for both normal delivery and absolute timestamp timers through
 `RocketMQTemplate.syncSendDeliverTimeMills`. The ordinary and delayed bodies were consumed by
-an actual `DefaultMQPushConsumer`. The final timer was scheduled at `1796118356983` ms UTC and
-received at `1796118357100` ms UTC: **117 ms after due time**. It did not arrive during the
+an actual `DefaultMQPushConsumer`. The final timer was scheduled at `1796119001909` ms UTC and
+received at `1796119002046` ms UTC: **137 ms after due time**. It did not arrive during the
 first two seconds of its five-second delay. The assertion allows the broker's one-second timer
 granularity; it does not claim hard real-time scheduling.
 
@@ -133,7 +133,7 @@ From the repository root, with JDK 21 selected:
 
 ```sh
 infrastructure/scripts/down.sh
-./mvnw -B verify
+./mvnw -B -Pcompat-mq verify
 infrastructure/scripts/up.sh core
 infrastructure/scripts/wait-healthy.sh
 python3 infrastructure/compatibility/discovery-smoke.py
@@ -141,21 +141,28 @@ infrastructure/scripts/down.sh
 python3 infrastructure/compatibility/server-lite-smoke.py
 ```
 
-The successful full build output was:
+The messaging evidence below is produced with the opt-in `compat-mq` profile. The default
+`./mvnw -B verify` excludes the fixed-port RocketMQ IT and keeps the random-port PostgreSQL
+and Redis ITs enabled, allowing the default gate to coexist with dev core and other worktrees.
+The default gate was separately run with all five dev-core services UP: **43 tests, 0 failures,
+0 errors, 0 skipped**, in **17.745 seconds**. Database and Redis ITs ran, the MQ IT was excluded,
+and dev core was still healthy afterward. The original conflict was first reproduced with a
+targeted MQ run against dev core: `Bind for 127.0.0.1:9876 failed: port is already allocated`.
+The successful full opt-in build output was:
 
 ```text
 COMPAT PASS: Flyway migration + MyBatis-Plus insert/select/update/delete on PostgreSQL 17
 COMPAT PASS: Redisson lock excludes another client and transfers after release on Redis 7.4
-COMPAT PASS: RocketMQ starter 2.3.6 / broker 5.3.2 normal + timer; due=1796118356983 received=1796118357100 lagMs=117
+COMPAT PASS: RocketMQ starter 2.3.6 / broker 5.3.2 normal + timer; due=1796119001909 received=1796119002046 lagMs=137
 Tests run: 3, Failures: 0, Errors: 0, Skipped: 0
 BUILD SUCCESS
-Total time: 46.788 s
+Total time: 46.686 s
 ```
 
 Aggregated Surefire/Failsafe XML reports: **44 tests, 0 failures, 0 errors, 0 skipped**.
 The three new component integration tests all ran against Docker. They use
-`@Testcontainers(disabledWithoutDocker = true)`, so a machine without Docker skips those
-integration tests rather than hanging on an unavailable component. The existing context tests
+`@Testcontainers(disabledWithoutDocker = true)`, whose expected behavior is to skip those
+integration tests if Docker is unavailable. No Docker-absent run was demonstrated here. The existing context tests
 also passed with discovery disabled and no Nacos server running.
 
 The discovery smoke launched the actual user, listing and gateway application entry points
@@ -174,7 +181,8 @@ volumes. There are no remaining spike service processes or containers.
 
 Reproduction details: [compatibility README](../../infrastructure/compatibility/README.md).
 Actual successful output excerpts and resolved dependency versions:
-[build](../../infrastructure/compatibility/evidence/verify.txt),
+[opt-in build](../../infrastructure/compatibility/evidence/verify.txt),
+[default build with core UP](../../infrastructure/compatibility/evidence/default-verify.txt),
 [discovery](../../infrastructure/compatibility/evidence/discovery.txt),
 [server-lite](../../infrastructure/compatibility/evidence/server-lite.txt),
 [dependencies](../../infrastructure/compatibility/evidence/dependencies.txt).
