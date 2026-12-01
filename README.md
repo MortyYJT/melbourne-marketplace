@@ -1,5 +1,7 @@
 # Melbourne Marketplace
 
+[![CI](https://github.com/MortyYJT/melbourne-marketplace/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/MortyYJT/melbourne-marketplace/actions/workflows/ci.yml)
+
 Melbourne Marketplace is a learning-oriented Java backend for a local C2C second-hand marketplace serving Melbourne residents and students. Five services separate gateway routing, users, listings, trades and search; the engineering roadmap focuses on explainable concurrency, reliable events, caching, search and service governance. This skeleton provides independent application startup and health checks; business features follow the [roadmap](docs/ROADMAP.md).
 
 ## Prerequisites
