@@ -90,6 +90,8 @@ os.execv(os.environ['REAL_RSYNC'],[os.environ['REAL_RSYNC'],*args])
 executable('docker', '''#!/usr/bin/env python3
 import json, os, subprocess, sys
 args=sys.argv[1:]
+if args and args[0]=='compose' and ('-p' not in args or args[args.index('-p')+1]!=os.environ['COMPOSE_PROJECT_NAME']):
+ sys.exit('Refusing Compose command outside this run-specific project')
 if args and args[0]=='compose' and 'up' in args and os.environ.get('FAIL_RESTORE_TAG')==os.environ.get('IMAGE_TAG'):
  sys.exit(1)
 if args and args[0]=='compose' and 'up' in args and os.environ.get('INJECT_PARTIAL_TAG')==os.environ.get('IMAGE_TAG'):
