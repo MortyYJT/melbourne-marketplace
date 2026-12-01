@@ -78,6 +78,7 @@ services:
       args:
         MODULE: marketplace-listing
     environment:
+      <<: *jvm-environment
       USER_URL: http://user:8081
 
   trade:
@@ -89,6 +90,7 @@ services:
       args:
         MODULE: marketplace-trade
     environment:
+      <<: *jvm-environment
       USER_URL: http://user:8081
 
   postgres:
