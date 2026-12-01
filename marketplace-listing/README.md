@@ -68,3 +68,8 @@ Flyway as a non-superuser role and checks database isolation. Gateway tests use
 signed JWTs and Redis 7.4 in their own module. No developer database or fixed host ports are used.
 Deployment provisions the listing role/database idempotently before activating
 applications; the persistent first-init script is not used for this step.
+
+The opt-in `read-baseline` Maven profile seeds 30,000 rows in disposable containers
+and records EXPLAIN plus cached/uncached detail measurements. See
+`docs/benchmarks/m2-04-read-baseline.md` for results, reproduction and consistency
+limits. No cache value is used to authorize a write or decide tradability.
