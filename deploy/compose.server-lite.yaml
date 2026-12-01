@@ -4,6 +4,9 @@ x-jvm: &jvm
   restart: unless-stopped
   mem_limit: 256m
   networks: [backend]
+  environment: &jvm-environment
+    MALLOC_ARENA_MAX: '2'
+    JAVA_TOOL_OPTIONS: -Xmx160m -XX:+UseSerialGC -XX:MaxMetaspaceSize=96m -XX:ReservedCodeCacheSize=48m -Xss512k
 
 services:
   web:
@@ -29,6 +32,8 @@ services:
       args:
         MODULE: marketplace-gateway
     environment:
+      <<: *jvm-environment
+      JAVA_TOOL_OPTIONS: -Xmx160m -XX:+UseSerialGC -XX:MaxMetaspaceSize=96m -XX:MaxDirectMemorySize=64m -XX:ReservedCodeCacheSize=48m -Xss512k
       USER_URL: http://user:8081
       LISTING_URL: http://listing:8082
       TRADE_URL: http://trade:8083
@@ -49,6 +54,10 @@ services:
 
     env_file: ${MARKETPLACE_SECRETS:?Set server-side secrets directory}/user.env
     environment:
+      <<: *jvm-environment
+      JAVA_TOOL_OPTIONS: -Xmx160m -XX:+UseSerialGC -XX:MaxMetaspaceSize=96m -XX:MaxDirectMemorySize=32m -XX:ReservedCodeCacheSize=48m -Xss512k
+      SERVER_TOMCAT_THREADS_MAX: '50'
+      SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: '5'
       USER_DB_URL: jdbc:postgresql://postgres:5432/user_db
       USER_DB_USERNAME: user_svc
       REDIS_ADDRESS: redis://redis:6379
@@ -90,9 +99,9 @@ services:
     command: [postgres, -c, shared_buffers=16MB, -c, max_connections=20, -c, work_mem=1MB, -c, maintenance_work_mem=8MB]
     volumes:
       - postgres-data:/var/lib/postgresql/data
-      - ./postgres-init.sh:/docker-entrypoint-initdb.d/10-user.sh:ro
+      - ${MARKETPLACE_SECRETS}/../postgres-init.sh:/docker-entrypoint-initdb.d/10-user.sh:ro
     healthcheck:
-      test: [CMD-SHELL, 'pg_isready -U postgres -d user_db']
+      test: [CMD-SHELL, 'pg_isready -h 127.0.0.1 -U postgres -d user_db']
       interval: 5s
       timeout: 3s
       retries: 20
