@@ -16,6 +16,15 @@ fi
 if [ ! -f "$secrets/listing.env" ]; then
     grep '^LISTING_DB_PASSWORD=' "$secrets/postgres.env" > "$secrets/listing.env"
 fi
+if ! grep -q '^TRADE_DB_PASSWORD=' "$secrets/postgres.env"; then
+    printf 'TRADE_DB_PASSWORD=%s\n' "$(openssl rand -hex 24)" >> "$secrets/postgres.env"
+fi
+if [ ! -f "$secrets/trade.env" ]; then
+    grep '^TRADE_DB_PASSWORD=' "$secrets/postgres.env" > "$secrets/trade.env"
+fi
+if [ ! -f "$secrets/internal.env" ]; then
+    printf 'MARKETPLACE_INTERNAL_TOKEN=%s\n' "$(openssl rand -hex 24)" > "$secrets/internal.env"
+fi
 if [ ! -f "$secrets/user-private.pem" ]; then
     openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out "$secrets/user-private.pem" 2>/dev/null
 fi

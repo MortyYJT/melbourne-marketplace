@@ -49,10 +49,10 @@ compose_release() {
         docker compose -p "$project" -f "$directory/deploy/compose.server-lite.yaml" "$@"
 }
 
-provision_listing_database() {
+provision_service_databases() {
     directory=$1
     # Registered releases from before M2-02 do not need a listing database.
-    if grep -q LISTING_DB_URL "$directory/deploy/compose.server-lite.yaml"; then
+    if grep -Eq 'LISTING_DB_URL|TRADE_DB_URL' "$directory/deploy/compose.server-lite.yaml"; then
         [ -f "$directory/deploy/provision-listing-db.sh" ] || {
             record 'Missing required listing database provisioning script: deploy/provision-listing-db.sh'
             return 1
@@ -224,7 +224,7 @@ if [ -n "$registered" ]; then
     verify_image_ids "$release"
     if [ "$previous" = "$registered" ]; then
         live_touched=true
-        provision_listing_database "$release"
+        provision_service_databases "$release"
         compose_release "$release" up -d --no-build --pull never --no-deps web gateway user listing trade
         healthy "$release"
         verify_running_images "$release" applications
@@ -243,7 +243,7 @@ else
     replace_pointer "revisions/$revision" "../releases/$id"
 fi
 live_touched=true
-provision_listing_database "$release"
+provision_service_databases "$release"
 running_scope=all
 if [ -n "$registered" ] && [ -n "$previous" ]; then
     running_scope=applications

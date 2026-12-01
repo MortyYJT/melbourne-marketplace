@@ -1,0 +1,62 @@
+package com.melbournemarketplace.trade;
+
+import java.nio.file.Path;
+import java.sql.DriverManager;
+import java.sql.SQLException;
+import org.flywaydb.core.Flyway;
+import org.junit.jupiter.api.Test;
+import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.utility.MountableFile;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+@Testcontainers
+class TradeDatabaseBootstrapTests {
+    static final String TRADE_PASSWORD = "trade'test-password";
+    @Container
+    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:17")
+            .withUsername("postgres").withDatabaseName("bootstrap").withPassword("admin-test-password")
+            .withEnv("LISTING_DB_PASSWORD", "listing-test-password").withEnv("USER_DB_PASSWORD", "user-test-password").withEnv("TRADE_DB_PASSWORD", TRADE_PASSWORD)
+            .withCopyFileToContainer(MountableFile.forHostPath(Path.of("../deploy/postgres-init.sh")),
+                    "/docker-entrypoint-initdb.d/10-services.sh")
+            .withCopyFileToContainer(MountableFile.forHostPath(Path.of("../deploy/provision-listing-db.sh")),
+                    "/provision-listing-db.sh");
+
+    @Test
+    void deploymentProvisioningIsRepeatableAndRoleCanRunMigrationOnItsOwnDatabaseOnly() throws Exception {
+        // The stable first-init script creates only user data, as on an existing deployment.
+        try (var connection = DriverManager.getConnection(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
+             var statement = connection.createStatement();
+             var database = statement.executeQuery("SELECT count(*) FROM pg_database WHERE datname='trade_db'")) {
+            database.next();
+            assertThat(database.getInt(1)).isZero();
+        }
+        var missingPassword = POSTGRES.execInContainer("env", "-u", "TRADE_DB_PASSWORD", "sh", "/provision-listing-db.sh");
+        assertThat(missingPassword.getExitCode()).isNotZero();
+        assertThat(missingPassword.getStderr()).contains("TRADE_DB_PASSWORD");
+        var first = POSTGRES.execInContainer("sh", "/provision-listing-db.sh");
+        assertThat(first.getExitCode()).isZero();
+        assertThat(first.getStdout() + first.getStderr()).doesNotContain(TRADE_PASSWORD);
+        String url = "jdbc:postgresql://" + POSTGRES.getHost() + ":" + POSTGRES.getMappedPort(5432) + "/trade_db";
+        Flyway.configure().dataSource(url, "trade_svc", TRADE_PASSWORD).load().migrate();
+        // Retry must preserve both the schema and the original role password.
+        var retry = POSTGRES.execInContainer("env", "TRADE_DB_PASSWORD=different-test-password", "sh", "/provision-listing-db.sh");
+        assertThat(retry.getExitCode()).isZero();
+        try (var connection = DriverManager.getConnection(url, "trade_svc", TRADE_PASSWORD);
+             var statement = connection.createStatement();
+             var role = statement.executeQuery("SELECT rolsuper FROM pg_roles WHERE rolname=current_user")) {
+            assertThat(role.next()).isTrue();
+            assertThat(role.getBoolean(1)).isFalse();
+        }
+        assertThat(Flyway.configure().dataSource(url, "trade_svc", TRADE_PASSWORD).load().info().current().getVersion().toString())
+                .isEqualTo("1");
+        assertThatThrownBy(() -> DriverManager.getConnection(url, "user_svc", "user-test-password").close())
+                .isInstanceOf(SQLException.class).hasMessageContaining("permission denied");
+        String userUrl = url.replace("/trade_db", "/user_db");
+        assertThatThrownBy(() -> DriverManager.getConnection(userUrl, "trade_svc", TRADE_PASSWORD).close())
+                .isInstanceOf(SQLException.class).hasMessageContaining("permission denied");
+    }
+}

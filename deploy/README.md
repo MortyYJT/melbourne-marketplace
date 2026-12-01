@@ -271,6 +271,7 @@ Server-lite now provides PostgreSQL 17 (128 MiB) and Redis 7.4 (32 MiB), pinned 
 image digest and included in IMAGE_IDS verification. Both use named volumes and
 only the internal network; neither publishes host ports. PostgreSQL's first-init
 script creates `user_db` / `user_svc`; deployment provisions `listing_db` / `listing_svc`
+and `trade_db` / `trade_svc`
 before activating applications on both new and existing volumes. Each login owns only
 its database; PUBLIC cannot connect to either. Flyway runs as the service role.
 Redis reserves 12 MiB for keys with `noeviction`; a full keyspace rejects writes
@@ -294,18 +295,20 @@ cannot break PostgreSQL's next restart. Future schema changes belong in Flyway,
 not in this retained first-init script. PostgreSQL readiness probes TCP on
 127.0.0.1; its temporary init-only Unix socket does not mark it ready early.
 
-M2-02 adds `LISTING_DB_PASSWORD` to the existing `postgres.env` without rotating
-the user/admin passwords, and writes `listing.env` for the listing service.
+M2-02/M2-03 add `LISTING_DB_PASSWORD` / `TRADE_DB_PASSWORD` to the existing
+`postgres.env` without rotating existing passwords, and write the service-specific
+`listing.env` / `trade.env`. A generated `internal.env` supplies the shared
+`MARKETPLACE_INTERNAL_TOKEN` to Listing and Trade. Listing uses `TRADE_URL=http://trade:8083`.
 `deploy.sh` then runs `up -d --wait postgres` before app activation. Adding the
 new env-file entry recreates the PostgreSQL container while keeping its named
 data volume. `provision-listing-db.sh` runs psql as the administrator inside that
-container, checks that `LISTING_DB_PASSWORD` is present, and reads it into a psql
+container, checks that both service passwords are present, and reads them into psql
 variable with `\getenv`, keeping it out of command arguments and output.
-Releases with `LISTING_DB_URL` require this checksummed helper in their shipped
+Releases with `LISTING_DB_URL` or `TRADE_DB_URL` require this checksummed helper in their shipped
 bundle; a missing helper fails activation explicitly. Role/database creation is conditional, so
 retries preserve existing passwords and data; REVOKE/GRANT are reapplied.
 This path also covers new volumes and does not refresh or depend on the retained
-first-init script. Listing then runs its own Flyway migration on startup.
+first-init script. Listing and Trade then run their own Flyway migrations on startup.
 
 **Data persists across releases and rollback.** Deployment never uses `down -v`.
 Rollback stops/replaces application services only, preserving PG/Redis and their
@@ -315,7 +318,7 @@ It does not reverse schema changes: Flyway migrations are forward-only,
 so application rollback is safe only while the previous application supports the
 new schema. Back up data separately before incompatible migrations. Named-volume
 names depend on the Compose project; keep the production project name stable.
-The combined hard memory limit is now 1,600 MiB, so measure the real shared host
+The combined hard memory limit is now 1,728 MiB, so measure the real shared host
 before adding more infrastructure. Rollback does not downgrade PG/Redis images.
 
 Gateway routes are defined only in `marketplace-gateway/src/main/resources/application.yml`;
@@ -332,8 +335,8 @@ for releases that include it, then reconciles the five applications with `--no-d
 App rollback deliberately never reconciles data containers; repair Redis separately
 if needed. Releases from before M2-02 keep their original recovery behavior.
 
-User, gateway and listing have 384 MiB container limits. Listing copies the user
-JVM settings, including the 32 MiB direct-memory cap; its heap remains 160 MiB.
+All JVM services have 384 MiB container limits. Listing and Trade copy the user
+JVM settings, including the 32 MiB direct-memory cap; their heaps remain 160 MiB.
 The extra container space supports native buffers, code cache, threads and other
 non-heap memory. The replacement stack fits the owner's updated approximately
 2.0 GiB available budget; monitor the actual shared host after replacement.

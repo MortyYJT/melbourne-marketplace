@@ -78,13 +78,16 @@ services:
       dockerfile: Dockerfile.runtime
       args:
         MODULE: marketplace-listing
-    env_file: ${MARKETPLACE_SECRETS}/listing.env
+    env_file:
+      - ${MARKETPLACE_SECRETS}/listing.env
+      - ${MARKETPLACE_SECRETS}/internal.env
     environment:
       <<: *jvm-environment
       JAVA_TOOL_OPTIONS: -Xmx160m -XX:+UseSerialGC -XX:MaxMetaspaceSize=96m -XX:MaxDirectMemorySize=32m -XX:ReservedCodeCacheSize=48m -Xss512k
       USER_URL: http://user:8081
       LISTING_DB_URL: jdbc:postgresql://postgres:5432/listing_db
       LISTING_DB_USERNAME: listing_svc
+      TRADE_URL: http://trade:8083
       SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: '5'
       SERVER_TOMCAT_THREADS_MAX: '50'
     depends_on:
@@ -92,15 +95,26 @@ services:
 
   trade:
     <<: *jvm
+    mem_limit: 384m
     image: marketplace/${RELEASE_ID:-local}/trade:${IMAGE_TAG:-local}
     build:
       context: .
       dockerfile: Dockerfile.runtime
       args:
         MODULE: marketplace-trade
+    env_file:
+      - ${MARKETPLACE_SECRETS}/trade.env
+      - ${MARKETPLACE_SECRETS}/internal.env
     environment:
       <<: *jvm-environment
+      JAVA_TOOL_OPTIONS: -Xmx160m -XX:+UseSerialGC -XX:MaxMetaspaceSize=96m -XX:MaxDirectMemorySize=32m -XX:ReservedCodeCacheSize=48m -Xss512k
       USER_URL: http://user:8081
+      TRADE_DB_URL: jdbc:postgresql://postgres:5432/trade_db
+      TRADE_DB_USERNAME: trade_svc
+      SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: '5'
+      SERVER_TOMCAT_THREADS_MAX: '50'
+    depends_on:
+      postgres: {condition: service_healthy}
 
   postgres:
     image: postgres:17-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
