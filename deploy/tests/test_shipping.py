@@ -346,6 +346,10 @@ elif operation=='exec':
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual((self.root / 'active').read_text(), 'a')
         self.assertEqual(os.readlink(self.root / 'current'), 'releases/a')
+        calls=[json.loads(line)[1] for line in (self.root/'docker-log').read_text().splitlines()]
+        recovery_up=[call for call in calls if 'up' in call][-1]
+        self.assertIn('--no-deps', recovery_up)
+        self.assertEqual(recovery_up[-5:], ['web', 'gateway', 'user', 'listing', 'trade'])
 
     def test_incomplete_transfer_does_not_touch_live_release(self):
         self.assertEqual(self.activate(self.stage('first')).returncode, 0)

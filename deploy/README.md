@@ -1,7 +1,8 @@
 # Snapshot-based server-lite deployment
 
-The server runs nginx, gateway, user, listing and trade without Maven, Git or
-private-repository access. Search and business features remain planned. The root
+The server runs nginx, gateway, user, listing, trade, PostgreSQL and Redis without
+Maven, Git or private-repository access. User-service functionality is supplied by
+M1-02; search and the remaining business services are planned. The root
 multi-stage Dockerfile remains available for local/CI source builds; server-lite
 uses `deploy/Dockerfile.runtime` with prebuilt Java 21 JARs.
 
@@ -101,7 +102,7 @@ same checksums and network reuses that release and its recorded images; it never
 rebuilds or overwrites them. A different payload or network for the same revision
 is rejected as a conflict before changing live state. If the canonical release
 is already current, activation runs idempotent `compose up -d --no-build` first,
-checks health and all five running container image IDs, then returns success
+checks health and recorded running container image IDs, then returns success
 without changing `current` or `previous`. Healthy, matching containers stay in
 place; missing or partial containers are recreated for manual recovery. This also handles a lost success
 acknowledgement: retrying B does not replace rollback A with a duplicate B.
@@ -179,7 +180,8 @@ market.mortyyjt.site {
 Back up, validate and gracefully reload Caddy when changing its configuration;
 verify existing sites too. Set the domain's DNS A record separately.
 
-Container limits total 1,056 MiB: four JVMs at 256 MiB and nginx at 32 MiB. JVM
+Container limits total 1,472 MiB: gateway/user at 384 MiB, listing/trade at
+256 MiB, PostgreSQL at 128 MiB, and Redis/nginx at 32 MiB each. JVM
 defaults remain `-Xmx160m -XX:+UseSerialGC -XX:MaxMetaspaceSize=96m`. Native buffers,
 code cache and thread stacks also consume memory; the gateway has shown tight
 headroom locally. This is a single-node demo with simulated payments, not HA.
@@ -245,3 +247,47 @@ No real SSH client runs in that driver: a local shell transport replaces it.
 The 30-second sleep invocation is recorded but its delay is bypassed; health
 polling still uses real time. The driver retains snapshots/logs in its printed
 temporary evidence directory and removes its own containers and networks.
+
+## User-service data (D-02)
+
+Server-lite now provides PostgreSQL 17 (128 MiB) and Redis 7.4 (32 MiB), pinned by
+image digest and included in IMAGE_IDS verification. Both use named volumes and
+only the internal network; neither publishes host ports. PostgreSQL creates only
+`user_db` and its owning login `user_svc`. Flyway runs as that service role.
+Redis reserves 12 MiB for keys with `noeviction`; a full keyspace rejects writes
+rather than evicting denylist entries. AOF uses every-second fsync (a crash can
+lose the last second); automatic AOF rewrites are disabled for the small budget.
+
+On first activation `init-secrets.sh` generates database passwords and a matching
+2048-bit RS256 PKCS#8/private + X.509/public PEM pair under `<deploy-root>/secrets`.
+Files are 0600 and the directory 0700, outside all uploaded/immutable releases.
+The private/public key files belong to container UID 10001, so the non-root JVM
+can read their individual read-only mounts; Docker access is needed to back up
+these key files. Password env files remain owned by the deploying user. Compose
+loads those files locally; do not print rendered Compose configuration or inspect
+environments into public logs. Never rotate/delete the files after DB creation
+without an explicit database/key migration. OpenSSL and the Temurin runtime base
+image are required for first-time provisioning. Later releases reuse the files.
+
+**Data persists across releases and rollback.** Deployment never uses `down -v`.
+Rollback stops/replaces application services only, preserving PG/Redis and their
+volumes. It does not reverse schema changes: Flyway migrations are forward-only,
+so application rollback is safe only while the previous application supports the
+new schema. Back up data separately before incompatible migrations. Named-volume
+names depend on the Compose project; keep the production project name stable.
+The combined hard memory limit is now 1,472 MiB, so measure the real shared host
+before adding more infrastructure. Rollback does not downgrade PG/Redis images.
+
+The deploy-only gateway route file forwards `/api/v1/auth/**` and
+`/api/v1/users/**` to user. User validates JWTs itself; gateway denylist enforcement
+remains the separate M1-03 task. These routes do not expose internal/JWKS paths.
+
+Registered-release recovery also reconciles only the five application services
+with `--no-deps`. Start or repair stopped data services separately before app
+rollback; rollback deliberately never reconciles their containers.
+
+The user and gateway container limits were increased to 384 MiB after local
+samples reached their old 256 MiB caps. JVM flags are unchanged: the additional
+space is for native buffers, code cache, threads and other non-heap memory, not a
+larger Java heap. The replacement stack fits the owner's updated approximately
+2.0 GiB available budget; monitor the actual shared host after replacement.

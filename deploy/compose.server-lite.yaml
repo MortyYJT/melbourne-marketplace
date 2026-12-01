@@ -21,6 +21,7 @@ services:
 
   gateway:
     <<: *jvm
+    mem_limit: 384m
     image: marketplace/${RELEASE_ID:-local}/gateway:${IMAGE_TAG:-local}
     build:
       context: .
@@ -31,16 +32,34 @@ services:
       USER_URL: http://user:8081
       LISTING_URL: http://listing:8082
       TRADE_URL: http://trade:8083
+      SPRING_CONFIG_ADDITIONAL_LOCATION: file:/app/gateway-routes.yml
+    volumes:
+      - ./gateway-routes.yml:/app/gateway-routes.yml:ro
     depends_on: [user, listing, trade]
 
   user:
     <<: *jvm
+    mem_limit: 384m
     image: marketplace/${RELEASE_ID:-local}/user:${IMAGE_TAG:-local}
     build:
       context: .
       dockerfile: Dockerfile.runtime
       args:
         MODULE: marketplace-user
+
+    env_file: ${MARKETPLACE_SECRETS:?Set server-side secrets directory}/user.env
+    environment:
+      USER_DB_URL: jdbc:postgresql://postgres:5432/user_db
+      USER_DB_USERNAME: user_svc
+      REDIS_ADDRESS: redis://redis:6379
+      USER_JWT_PRIVATE_KEY: file:/run/keys/user-private.pem
+      USER_JWT_PUBLIC_KEY: file:/run/keys/user-public.pem
+    volumes:
+      - ${MARKETPLACE_SECRETS}/user-private.pem:/run/keys/user-private.pem:ro
+      - ${MARKETPLACE_SECRETS}/user-public.pem:/run/keys/user-public.pem:ro
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
 
   listing:
     <<: *jvm
@@ -60,8 +79,41 @@ services:
       args:
         MODULE: marketplace-trade
 
-  # PostgreSQL and Redis join this private network when M1 needs persistence.
-  # No database, Redis, Nacos, RocketMQ or search service is started by this skeleton.
+  postgres:
+    image: postgres:17-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
+    restart: unless-stopped
+    mem_limit: 128m
+    networks: [backend]
+    env_file: ${MARKETPLACE_SECRETS}/postgres.env
+    environment:
+      POSTGRES_USER: postgres
+    command: [postgres, -c, shared_buffers=16MB, -c, max_connections=20, -c, work_mem=1MB, -c, maintenance_work_mem=8MB]
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./postgres-init.sh:/docker-entrypoint-initdb.d/10-user.sh:ro
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U postgres -d user_db']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:7.4-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+    restart: unless-stopped
+    mem_limit: 32m
+    networks: [backend]
+    command: [redis-server, --maxmemory, 12mb, --maxmemory-policy, noeviction, --appendonly, 'yes', --appendfsync, everysec, --save, '', --auto-aof-rewrite-percentage, '0']
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: [CMD, redis-cli, ping]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  postgres-data:
+  redis-data:
 
 networks:
   backend:
