@@ -63,7 +63,7 @@ def activate(bundle, name, success=True):
     shutil.copytree(bundle, stage)
     result = command(['sh', str(stage / 'deploy/deploy.sh')],
                      {**env, 'IMAGE_TAG': (stage / 'REVISION').read_text().strip()[:12],
-                      'HEALTH_ATTEMPTS': '2' if not success else '40'}, check=False)
+                      'HEALTH_ATTEMPTS': '12' if not success else '40'}, check=False)
     (root / (name + '.log')).write_text(result.stdout + result.stderr)
     require((result.returncode == 0) == success, 'Unexpected activation result: ' + name)
     return (root / 'current').resolve()
@@ -129,7 +129,12 @@ try:
     if not args.baseline:
         mounts = json.loads(command([docker, 'inspect', '--format', '{{json .Mounts}}', data_ids(release)['postgres']]).stdout)
         init_mount = next(mount for mount in mounts if mount['Destination'] == '/docker-entrypoint-initdb.d/10-user.sh')
-        require(Path(init_mount['Source']).resolve() == root / 'postgres-init.sh' and not init_mount['RW'], 'Init mount is not stable/read-only')
+        (root / 'postgres-init-mount.json').write_text(json.dumps(init_mount, indent=2))
+        source_path = init_mount['Source']
+        # Docker Desktop may report the Linux VM's host-share prefix.
+        if os.uname().sysname == 'Darwin' and source_path.startswith('/host_mnt/'):
+            source_path = source_path[len('/host_mnt'):]
+        require(Path(source_path).resolve() == root / 'postgres-init.sh' and not init_mount['RW'], 'Init mount is not stable/read-only')
         original_ids, original_volumes = data_ids(release), volumes()
         compose(release, 'exec', '-T', 'redis', 'redis-cli', 'SET', 'auth:deny:local-test', '1', 'EX', '900')
         require(activate(args.bundle.resolve(), 'same-current') == release, 'Current changed on retry')
