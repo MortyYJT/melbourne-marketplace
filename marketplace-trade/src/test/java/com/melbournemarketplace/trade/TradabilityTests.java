@@ -22,6 +22,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -39,6 +40,70 @@ class TradabilityTests extends TradeInfrastructureTest {
                 .contentType(MediaType.APPLICATION_JSON).content("{\"sellerId\":\"" + owner + "\",\"eligible\":"
                         + eligible + ",\"expectedVersion\":" + version + "}"));
     }
+    @Test
+    void authorityChangesWriteFullOutboxSnapshotsButReplaysAndNoOpsDoNot() throws Exception {
+        UUID id = Ids.newId(), owner = Ids.newId(), key = UUID.randomUUID();
+        command(id, owner, key, true, 0).andExpect(status().isOk());
+        var event = jdbc.queryForMap("SELECT * FROM outbox WHERE aggregate_id=?", id);
+        assertThat(event.get("aggregate_type")).isEqualTo("TradableListing");
+        assertThat(event.get("event_type")).isEqualTo("ListingTradabilityChanged");
+        assertThat(event.get("aggregate_version")).isEqualTo(1L);
+        assertThat(event.get("status")).isEqualTo("PENDING");
+        assertThat(((UUID) event.get("event_id")).version()).isEqualTo(7);
+        var payload = new com.fasterxml.jackson.databind.ObjectMapper().readTree(event.get("payload").toString());
+        assertThat(payload.get("eventId").asText()).isEqualTo(event.get("event_id").toString());
+        assertThat(payload.get("listingId").asText()).isEqualTo(id.toString());
+        assertThat(payload.get("sellerId").asText()).isEqualTo(owner.toString());
+        assertThat(payload.get("status").asText()).isEqualTo("ELIGIBLE");
+        assertThat(payload.get("eventType").asText()).isEqualTo("ListingTradabilityChanged");
+        assertThat(payload.get("aggregateType").asText()).isEqualTo("TradableListing");
+        assertThat(payload.get("schemaVersion").asInt()).isEqualTo(1);
+        assertThat(payload.get("version").asLong()).isEqualTo(1);
+        assertThat(payload.get("activeTradeId").isNull()).isTrue();
+        assertThat(payload.get("correlationId").asText()).isEqualTo(event.get("correlation_id"));
+        assertThat(java.time.Instant.parse(payload.get("occurredAt").asText()))
+                .isEqualTo(service.get(id).updatedAt());
+        command(id, owner, key, true, 0).andExpect(status().isOk());
+        command(id, owner, UUID.randomUUID(), true, 1).andExpect(status().isOk());
+        command(id, owner, UUID.randomUUID(), false, 0).andExpect(status().isConflict());
+        assertThat(jdbc.queryForMap("SELECT * FROM outbox WHERE aggregate_id=?", id)).isEqualTo(event);
+        command(id, owner, UUID.randomUUID(), false, 1).andExpect(status().isOk());
+        assertThat(jdbc.queryForList("SELECT aggregate_version FROM outbox WHERE aggregate_id=? ORDER BY aggregate_version", Long.class, id))
+                .containsExactly(1L, 2L);
+        assertThat(jdbc.queryForObject("SELECT payload->>'status' FROM outbox WHERE aggregate_id=? AND aggregate_version=2", String.class, id))
+                .isEqualTo("INELIGIBLE");
+    }
+
+    @Test
+    void sellerIsCheckedBeforeVersionAndVersionBeforeTransition() throws Exception {
+        UUID id = Ids.newId(), owner = Ids.newId();
+        jdbc.update("INSERT INTO tradable_listings VALUES (?,?,'RESERVED',?,8,clock_timestamp())", id, owner, Ids.newId());
+        command(id, Ids.newId(), UUID.randomUUID(), false, 7).andExpect(status().isForbidden());
+        command(id, owner, UUID.randomUUID(), false, 7).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("VERSION_CONFLICT"));
+        command(id, owner, UUID.randomUUID(), false, 8).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("LISTING_LOCKED"));
+    }
+
+    @Test
+    void failedOutboxInsertRollsBackAuthorityAndCommandReceipt() throws Exception {
+        UUID id = Ids.newId(), owner = Ids.newId(), key = UUID.randomUUID();
+        command(id, owner, UUID.randomUUID(), true, 0).andExpect(status().isOk());
+        // Fail just this listing's next event inside PostgreSQL, after its authority update.
+        jdbc.execute("ALTER TABLE outbox ADD CONSTRAINT reject_test_event CHECK (aggregate_id <> '" + id
+                + "'::uuid) NOT VALID");
+        try {
+            assertThatThrownBy(() -> service.command(id, key, new EligibilityCommand(owner, false, 1L)))
+                    .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+            assertThat(service.get(id).version()).isEqualTo(1);
+            assertThat(service.get(id).status()).isEqualTo(TradabilityState.Status.ELIGIBLE);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM tradability_commands WHERE command_id=?", Integer.class, key)).isZero();
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM outbox WHERE aggregate_id=?", Integer.class, id)).isEqualTo(1);
+        } finally {
+            jdbc.execute("ALTER TABLE outbox DROP CONSTRAINT reject_test_event");
+        }
+    }
+
     @Test
     void internalAuthenticationAndInputValidationAreReal() throws Exception {
         String path = "/internal/v1/tradable-listings/" + Ids.newId();
@@ -86,6 +151,8 @@ class TradabilityTests extends TradeInfrastructureTest {
         boolean changed = expected == 200 && !state.equals(result);
         long version = changed ? 8 : 7;
         response.andExpect(jsonPath(expected == 200 ? "$.version" : "$.currentState.version").value(version));
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM outbox WHERE aggregate_id=?", Integer.class, id))
+                .isEqualTo(changed ? 1 : 0);
         mvc.perform(get("/internal/v1/tradable-listings/" + id).header("X-Internal-Token", "trade-test-only"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(version))
                 .andExpect(header().string("Cache-Control", "no-store"));
@@ -107,6 +174,7 @@ class TradabilityTests extends TradeInfrastructureTest {
         });
         assertThat(jdbc.queryForObject("SELECT count(*) FROM tradability_commands WHERE command_id=?", Integer.class, key)).isZero();
         assertThat(jdbc.queryForObject("SELECT count(*) FROM tradable_listings WHERE listing_id=?", Integer.class, id)).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM outbox WHERE aggregate_id=?", Integer.class, id)).isZero();
     }
 
     @Test
@@ -127,6 +195,7 @@ class TradabilityTests extends TradeInfrastructureTest {
                         .containsExactlyInAnyOrder(200, sameKey ? 200 : 409);
             }
             assertThat(jdbc.queryForObject("SELECT version FROM tradable_listings WHERE listing_id=?", Long.class, id)).isEqualTo(1);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM outbox WHERE aggregate_id=?", Integer.class, id)).isEqualTo(1);
         }
     }
 }
