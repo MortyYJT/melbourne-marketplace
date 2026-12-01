@@ -71,6 +71,7 @@ class GatewayAuthTests {
 
     @DynamicPropertySource
     static void dependencies(DynamicPropertyRegistry properties) {
+        properties.add("marketplace.services.listing-url", () -> "http://localhost:" + USER.port());
         properties.add("marketplace.services.user-url", () -> "http://localhost:" + USER.port());
         properties.add("marketplace.auth.jwk-set-uri", () -> "http://localhost:" + USER.port() + "/.well-known/jwks.json");
         properties.add("marketplace.redis.address", () -> "redis://" + REDIS.getHost() + ":" + REDIS.getMappedPort(6379));
@@ -83,6 +84,30 @@ class GatewayAuthTests {
 
     @AfterAll
     static void stopUser() { USER.disposeNow(); }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/api/v1/listings", "/api/v1/listings/01950000-0000-7000-8000-000000000002"})
+    void listingReadsAllowAnonymousButAuthenticateSuppliedBearer(String path) throws Exception {
+        client.get().uri(path).exchange().expectStatus().isOk()
+                .expectBody().jsonPath("$.forwarded").isEqualTo(true);
+        client.get().uri(path).headers(headers -> headers.setBearerAuth(token(claims(), KEYS)))
+                .exchange().expectStatus().isOk();
+        int before = API_REQUESTS.get();
+        client.get().uri(path).headers(headers -> headers.setBearerAuth("stale-token"))
+                .exchange().expectStatus().isUnauthorized();
+        var denied = claims();
+        redis.opsForValue().set("auth:deny:" + denied.get("jti"), "1", Duration.ofMinutes(15)).block();
+        client.get().uri(path).headers(headers -> headers.setBearerAuth(token(denied, KEYS)))
+                .exchange().expectStatus().isUnauthorized().expectBody()
+                .jsonPath("$.code").isEqualTo("UNAUTHENTICATED");
+        assertThat(API_REQUESTS.get()).isEqualTo(before);
+    }
+
+    @Test
+    void myListingsAndListingMutationsRemainPrivate() {
+        client.get().uri("/api/v1/listings/mine").exchange().expectStatus().isUnauthorized();
+        client.post().uri("/api/v1/listings").exchange().expectStatus().isUnauthorized();
+    }
 
     @Test
     void validTokenIsVerifiedUsingPrivateJwksAndForwardedWithOneCorrelationId() throws Exception {

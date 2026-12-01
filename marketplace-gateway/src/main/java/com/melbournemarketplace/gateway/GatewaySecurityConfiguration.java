@@ -102,13 +102,19 @@ class GatewaySecurityConfiguration {
                         "/api/v1/auth/login", "/api/v1/auth/refresh"),
                 ServerWebExchangeMatchers.pathMatchers(HttpMethod.GET, "/api/v1/health",
                         "/actuator/health", "/actuator/health/**"));
+        // Permit anonymous listing reads without bypassing bearer authentication when supplied.
+        var listingReads = new OrServerWebExchangeMatcher(
+                ServerWebExchangeMatchers.pathMatchers(HttpMethod.GET, "/api/v1/listings"),
+                new AndServerWebExchangeMatcher(
+                        ServerWebExchangeMatchers.pathMatchers(HttpMethod.GET, "/api/v1/listings/{id}"),
+                        new NegatedServerWebExchangeMatcher(ServerWebExchangeMatchers.pathMatchers("/api/v1/listings/mine"))));
         var bearerTokens = new ServerBearerTokenAuthenticationConverter();
         return http.csrf(ServerHttpSecurity.CsrfSpec::disable)
                 .httpBasic(ServerHttpSecurity.HttpBasicSpec::disable)
                 .formLogin(ServerHttpSecurity.FormLoginSpec::disable)
                 .securityContextRepository(NoOpServerSecurityContextRepository.getInstance())
                 .requestCache(cache -> cache.requestCache(NoOpServerRequestCache.getInstance()))
-                .authorizeExchange(routes -> routes.matchers(publicRequests).permitAll().anyExchange().authenticated())
+                .authorizeExchange(routes -> routes.matchers(publicRequests, listingReads).permitAll().anyExchange().authenticated())
                 .exceptionHandling(errors -> errors
                         .authenticationEntryPoint((exchange, exception) -> failure(problems, exchange, exception))
                         .accessDeniedHandler((exchange, exception) ->

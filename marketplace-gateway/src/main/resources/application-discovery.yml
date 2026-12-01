@@ -16,3 +16,7 @@ spring:
               uri: lb://marketplace-user
               predicates:
                 - Path=/api/v1/users/**
+            - id: listings
+              uri: lb://marketplace-listing
+              predicates:
+                - Path=/api/v1/listings/**

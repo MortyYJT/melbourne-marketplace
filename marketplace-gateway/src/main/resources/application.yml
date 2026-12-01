@@ -17,6 +17,10 @@ spring:
               uri: ${marketplace.services.user-url}
               predicates:
                 - Path=/api/v1/users/**
+            - id: listings
+              uri: ${marketplace.services.listing-url}
+              predicates:
+                - Path=/api/v1/listings/**
 server:
   port: 8080
 marketplace:
@@ -25,6 +29,7 @@ marketplace:
     password: ${REDIS_PASSWORD:}
   services:
     user-url: ${USER_URL:http://localhost:8081}
+    listing-url: ${LISTING_URL:http://localhost:8082}
   auth:
     jwk-set-uri: ${USER_JWKS_URI:${marketplace.services.user-url}/.well-known/jwks.json}
   health:
