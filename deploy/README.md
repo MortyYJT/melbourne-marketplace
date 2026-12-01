@@ -63,8 +63,11 @@ After rsync succeeds, the client waits 30 seconds, then makes one explicit SSH
 call to the staged `deploy/deploy.sh`, exporting `IMAGE_TAG` and `EDGE_NETWORK`.
 There is no preflight SSH connection. Avoid opening another connection during
 that interval because the server rejects connections spaced less than 30 seconds
-apart. The server needs Docker/Compose, rsync, `sha256sum`, `free` and a POSIX
-shell. Shipping never edits DNS or the shared Caddy configuration.
+apart. The real host needs access to Docker/Compose, the existing Caddy Docker network,
+rsync, `sha256sum`, `free` and a POSIX shell. Its runtime build needs the amd64
+`eclipse-temurin:21-jre` base image (cached or pullable from Docker Hub). nginx is
+pinned to a multi-platform digest in Compose; activation pulls it if absent and
+verifies/records its ID before touching live services. Shipping never edits DNS or the shared Caddy configuration.
 
 ## Release transaction and automatic rollback
 
@@ -84,10 +87,10 @@ marketplace/
 
 Activation verifies the SHA and checksums before touching the live stack. An
 exclusive directory lock prevents concurrent activations. For a new revision it
-builds only runtime images in private staging, records all four Docker image IDs,
+builds only runtime images in private staging, records the four JVM image IDs and pinned nginx image ID,
 then promotes the complete bundle with a same-root rename and removes write
 permissions. Existing releases are never overwritten. Each canonical release
-uses images named `marketplace/<release-id>/<service>:<git-short-sha>`, so another
+uses JVM images named `marketplace/<release-id>/<service>:<git-short-sha>`, so another
 revision cannot retag the images needed for rollback. `IMAGE_IDS` and
 `EDGE_NETWORK` are recorded runtime metadata alongside the checksummed payload.
 
@@ -97,8 +100,10 @@ retried with different bytes under the same revision. A retry with the
 same checksums and network reuses that release and its recorded images; it never
 rebuilds or overwrites them. A different payload or network for the same revision
 is rejected as a conflict before changing live state. If the canonical release
-is already current and healthy, activation returns success without changing
-`current`, `previous`, live mounts or images. This also handles a lost success
+is already current, activation runs idempotent `compose up -d --no-build` first,
+checks health and all five running container image IDs, then returns success
+without changing `current` or `previous`. Healthy, matching containers stay in
+place; missing or partial containers are recreated for manual recovery. This also handles a lost success
 acknowledgement: retrying B does not replace rollback A with a duplicate B.
 A retry after a failed activation can activate the original complete candidate.
 
@@ -118,8 +123,8 @@ or `rollback=failed` in the attempt log. Pointers return to their initial values
 On a first deployment failure there is no previous release: it removes the
 candidate project and leaves `current` absent, recording
 `rollback=first-deploy-cleaned` (or a cleanup failure). A build failure leaves the
-live deployment untouched. A legacy marketplace project without `current` is
-refused: migrate it explicitly rather than pretending a rollback identity exists.
+live deployment untouched. Any unmanaged containers (including stopped ones) or networks for the chosen
+project are refused whenever `current` is absent, even for a registered retry: migrate it explicitly rather than pretending a rollback identity exists.
 
 The edge network is external and is never removed by deployment/rollback. Other
 Compose projects are untouched. SIGKILL, host failure or loss of Docker itself
@@ -197,24 +202,27 @@ Use the printed bundle as a staged release under a disposable local root:
 root=$(mktemp -d)
 mkdir "$root/.staging"
 # Copy the printed bundle into "$root/.staging/first-attempt".
-docker network create marketplace-edge-test
-EDGE_NETWORK=marketplace-edge-test \
+export COMPOSE_PROJECT_NAME=marketplace-local-$$
+export EDGE_NETWORK=marketplace-edge-test-$$
+docker network create "$EDGE_NETWORK"
+EDGE_NETWORK="$EDGE_NETWORK" \
 IMAGE_TAG=$(cut -c1-12 "$root/.staging/first-attempt/REVISION") \
   sh "$root/.staging/first-attempt/deploy/deploy.sh"
 # Inspect "$root/current", its health and attempts/first-attempt.log.
-release="$root/releases/first-attempt"
-EDGE_NETWORK=marketplace-edge-test RELEASE_ID=first-attempt \
-IMAGE_TAG=$(cut -c1-12 "$release/REVISION") \
-  docker compose -p marketplace -f "$release/deploy/compose.server-lite.yaml" down
-docker network rm marketplace-edge-test
+if [ -L "$root/current" ]; then
+    release="$root/$(readlink "$root/current")"
+    RELEASE_ID=$(basename "$release") IMAGE_TAG=$(cut -c1-12 "$release/REVISION") \
+      docker compose -p "$COMPOSE_PROJECT_NAME" -f "$release/deploy/compose.server-lite.yaml" down
+fi
+docker network rm "$EDGE_NETWORK"
 ```
 
 Activation prints Linux `free -h`; local macOS exercises can substitute a local
 `free` reporting shim. Shipping regression tests use real temporary Git repos and
 local command stubs. Protocol tests run real rsync with a local shell transport,
 including interrupted transfers, and never open SSH connections. Activation tests
-exercise partial `up`, unhealthy candidates, first deployment cleanup and failed
-rollback recording. Docker integration exercises should additionally verify a
+exercise partial `up`, unhealthy candidates, first deployment cleanup, failed
+rollback recording and recovery of the already-current release. Docker integration exercises should additionally verify a
 same-SHA retry and a failed candidate restoring a real previous stack.
 
 For source-in-Docker builds instead of shipping, the unchanged root Dockerfile
@@ -222,8 +230,9 @@ remains available: `docker build --build-arg MODULE=marketplace-gateway -t
 marketplace/gateway:source .` (optional `MAVEN_MIRROR_URL` build argument).
 
 The opt-in integration driver `python3 deploy/tests/local_acceptance.py` exercises
-real Docker/Compose and rsync in disposable local source/target roots. It refuses
-to run if the marketplace project is already in use. It creates A/B fixture
+real Docker/Compose and rsync in disposable local source/target roots. It accepts only local Unix Docker endpoints and uses a run-specific Compose
+project; its safety checks remain active under `python -O`. It refuses collisions
+and cleans only resources created by that run. It creates A/B fixture
 commits, injects dirty/ignored files, interrupts a transfer after a completed
 REVISION file, tests successful/lost-ack retries and payload conflicts, follows
 the documented rollback, and forces real build/health failures and a partial

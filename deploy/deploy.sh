@@ -38,6 +38,7 @@ done
 release="$root/releases/$id"
 live_touched=false
 committed=false
+project=${COMPOSE_PROJECT_NAME:-marketplace}
 export COMPOSE_PARALLEL_LIMIT=1
 
 compose_release() {
@@ -45,16 +46,20 @@ compose_release() {
     shift
     IMAGE_TAG=$(cut -c1-12 "$directory/REVISION") \
     RELEASE_ID=$(basename "$directory") EDGE_NETWORK=$(cat "$directory/EDGE_NETWORK") \
-        docker compose -p marketplace -f "$directory/deploy/compose.server-lite.yaml" "$@"
+        docker compose -p "$project" -f "$directory/deploy/compose.server-lite.yaml" "$@"
 }
 
 image_name() {
-    printf 'marketplace/%s/%s:%s' "$(basename "$1")" "$2" "$(cut -c1-12 "$1/REVISION")"
+    if [ "$2" = web ]; then
+        sed -n 's/^    image: \(nginx:.*\)$/\1/p' "$1/deploy/compose.server-lite.yaml"
+    else
+        printf 'marketplace/%s/%s:%s' "$(basename "$1")" "$2" "$(cut -c1-12 "$1/REVISION")"
+    fi
 }
 
 save_image_ids() {
     directory=$1
-    for service in gateway user listing trade; do
+    for service in gateway user listing trade web; do
         image=$(docker image inspect "$(image_name "$directory" "$service")" --format '{{.Id}}') || return 1
         [ -n "$image" ] || return 1
         printf '%s %s\n' "$service" "$image"
@@ -65,6 +70,22 @@ verify_image_ids() {
     directory=$1
     while read -r service expected; do
         actual=$(docker image inspect "$(image_name "$directory" "$service")" --format '{{.Id}}') || return 1
+        [ "$actual" = "$expected" ] || return 1
+    done < "$directory/IMAGE_IDS"
+}
+
+ensure_web_image() {
+    if ! docker image inspect "$(image_name "$1" web)" >/dev/null 2>&1; then
+        compose_release "$1" pull web
+    fi
+}
+
+verify_running_images() {
+    directory=$1
+    while read -r service expected; do
+        container=$(compose_release "$directory" ps -q "$service") || return 1
+        [ -n "$container" ] || return 1
+        actual=$(docker inspect --format '{{.Image}}' "$container") || return 1
         [ "$actual" = "$expected" ] || return 1
     done < "$directory/IMAGE_IDS"
 }
@@ -112,7 +133,7 @@ finish() {
         compose_release "$release" down
         cleaned=$?
         if [ -n "$previous" ]; then
-            if verify_image_ids "$root/$previous" && compose_release "$root/$previous" up -d --force-recreate --no-build --pull never && healthy "$root/$previous"; then
+            if verify_image_ids "$root/$previous" && compose_release "$root/$previous" up -d --force-recreate --no-build --pull never && healthy "$root/$previous" && verify_running_images "$root/$previous"; then
                 rollback_result=restored
             else
                 rollback_result=failed
@@ -149,30 +170,36 @@ else
     printf '%s\n' "$fingerprint" > "$identity"
     chmod a-w "$identity"
 fi
+printf '%s\n' "$EDGE_NETWORK" > "$stage/EDGE_NETWORK"
+if [ -z "$previous" ]; then
+    existing=$(compose_release "$stage" ps -aq)
+    networks=$(docker network ls -q --filter "label=com.docker.compose.project=$project")
+    if [ -n "$existing$networks" ]; then
+        record 'activation=refused; unmanaged project containers or networks exist'
+        exit 1
+    fi
+fi
 if [ -n "$registered" ]; then
     release="$root/$registered"
     if ! cmp -s "$stage/SHA256SUMS" "$release/SHA256SUMS" || [ "$EDGE_NETWORK" != "$(cat "$release/EDGE_NETWORK")" ]; then
         record 'revision-conflict=payload-or-network; live deployment untouched'
         exit 1
     fi
+    ensure_web_image "$release"
     verify_image_ids "$release"
     if [ "$previous" = "$registered" ]; then
+        live_touched=true
+        compose_release "$release" up -d --no-build --pull never
         healthy "$release"
+        verify_running_images "$release"
         record 'activation=reused-current; current and previous unchanged'
+        committed=true
         exit 0
     fi
     record "activation=reusing-complete-release $registered"
 else
     [ ! -e "$release" ] || { record 'activation=refused; release already exists'; exit 1; }
-    printf '%s\n' "$EDGE_NETWORK" > "$stage/EDGE_NETWORK"
-    # Refuse an unmanaged legacy deployment before replacing any existing containers.
-    if [ -z "$previous" ]; then
-        existing=$(compose_release "$stage" ps -q)
-        if [ -n "$existing" ]; then
-            record 'activation=refused; migrate the existing marketplace project first'
-            exit 1
-        fi
-    fi
+    ensure_web_image "$stage"
     compose_release "$stage" build
     save_image_ids "$stage" > "$stage/IMAGE_IDS"
     mv "$stage" "$release"
@@ -182,7 +209,7 @@ fi
 live_touched=true
 compose_release "$release" up -d --force-recreate --no-build --pull never
 healthy "$release"
-verify_image_ids "$release"
+verify_running_images "$release"
 containers=$(compose_release "$release" ps -q)
 docker stats --no-stream $containers || record 'memory-stats=unavailable'
 replace_pointer previous "$previous"

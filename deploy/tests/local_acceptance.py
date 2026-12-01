@@ -1,4 +1,4 @@
-"""Explicit local-only release exercise. Requires an unused marketplace Compose project."""
+"""Explicit local-only release exercise, isolated by a run-specific Compose project."""
 import hashlib
 import json
 import os
@@ -14,6 +14,9 @@ DOCKER = shutil.which('docker')
 RSYNC = shutil.which('rsync')
 SERVICES = ['gateway', 'user', 'listing', 'trade']
 NONCE = uuid.uuid4().hex[:8]
+PROJECT = "d01b-test-" + NONCE
+NGINX = next(line.split("image:",1)[1].strip() for line in (REPO/"deploy/compose.server-lite.yaml").read_text().splitlines() if line.strip().startswith("image: nginx:"))
+CREATED_NETWORKS = []
 ROOT = Path(tempfile.mkdtemp(prefix='d01b-ab-'))
 SERVER = ROOT / 'server'
 SOURCE = ROOT / 'source'
@@ -44,9 +47,16 @@ def executable(name, text):
     p.chmod(0o755)
 
 
-# Refuse before creating or deleting any Docker resource if the fixed project is in use.
-assert not docker('ps', '-aq', '--filter', 'label=com.docker.compose.project=marketplace'), 'marketplace project is already running'
-assert not docker('network', 'ls', '-q', '--filter', 'label=com.docker.compose.project=marketplace'), 'marketplace network already exists'
+# Only a local Unix socket is accepted, even when Python assertions are disabled.
+selected_context = os.environ.get('DOCKER_CONTEXT')
+ENDPOINT = (docker('context','inspect',selected_context,'--format','{{.Endpoints.docker.Host}}')
+            if selected_context else os.environ.get('DOCKER_HOST') or docker('context','inspect','--format','{{.Endpoints.docker.Host}}'))
+if not ENDPOINT.startswith('unix://'):
+    raise SystemExit('Local acceptance requires a local Unix Docker socket; refusing '+ENDPOINT)
+if docker('ps','-aq','--filter','label=com.docker.compose.project='+PROJECT):
+    raise SystemExit('Run-specific project already has containers; refusing to continue')
+if docker('network','ls','-q','--filter','label=com.docker.compose.project='+PROJECT):
+    raise SystemExit('Run-specific project already has networks; refusing to continue')
 executable('free', '#!/bin/sh\nprintf "local macOS memory reporting shim\\n"\n')
 executable('sleep', '''#!/bin/sh
 if [ "$1" = 30 ]; then printf '{"kind":"sleep","seconds":30}\\n' >> "$EVENTS"; exit 0; fi
@@ -80,9 +90,11 @@ os.execv(os.environ['REAL_RSYNC'],[os.environ['REAL_RSYNC'],*args])
 executable('docker', '''#!/usr/bin/env python3
 import json, os, subprocess, sys
 args=sys.argv[1:]
+if args and args[0]=='compose' and 'up' in args and os.environ.get('FAIL_RESTORE_TAG')==os.environ.get('IMAGE_TAG'):
+ sys.exit(1)
 if args and args[0]=='compose' and 'up' in args and os.environ.get('INJECT_PARTIAL_TAG')==os.environ.get('IMAGE_TAG'):
  r=subprocess.run([os.environ['REAL_DOCKER'],*args,'user'])
- ids=subprocess.check_output([os.environ['REAL_DOCKER'],'ps','-aq','--filter','label=com.docker.compose.project=marketplace'],text=True).split()
+ ids=subprocess.check_output([os.environ['REAL_DOCKER'],'ps','-aq','--filter','label=com.docker.compose.project='+os.environ['COMPOSE_PROJECT_NAME']],text=True).split()
  data=json.loads(subprocess.check_output([os.environ['REAL_DOCKER'],'inspect',*ids]))
  with open(os.environ['EVENTS'],'a') as f:f.write(json.dumps({'kind':'partial-up','images':{x['Config']['Labels']['com.docker.compose.service']:x['Image'] for x in data}})+'\\n')
  sys.exit(1)
@@ -91,7 +103,7 @@ os.execv(os.environ['REAL_DOCKER'],[os.environ['REAL_DOCKER'],*args])
 ENV = {**os.environ, 'PATH': str(BIN) + ':' + os.environ['PATH'],
        'REAL_DOCKER': DOCKER, 'REAL_RSYNC': RSYNC, 'SERVER_HOME': str(SERVER),
        'DOCKER_CONFIG': str(Path.home()/'.docker'),
-       'DOCKER_HOST': docker('context','inspect','--format','{{.Endpoints.docker.Host}}'),
+       'DOCKER_HOST': ENDPOINT, 'COMPOSE_PROJECT_NAME': PROJECT,
        'EVENTS': str(EVENTS), 'DEPLOY_HOST': 'local-fixture.invalid', 'EDGE_NETWORK': EDGE,
        'JAVA_HOME': str(Path.home() / '.local/jdks/temurin-21/Contents/Home'), 'HEALTH_ATTEMPTS': '12'}
 ENV.pop('DEPLOY_DIR', None)
@@ -143,15 +155,15 @@ def live_snapshot():
     current = os.readlink(root / 'current')
     release = root / current
     env = {**ENV, 'IMAGE_TAG': (release / 'REVISION').read_text().strip()[:12], 'RELEASE_ID': release.name}
-    compose = [DOCKER, 'compose', '-p', 'marketplace', '-f', str(release / 'deploy/compose.server-lite.yaml')]
+    compose = [DOCKER, 'compose', '-p', PROJECT, '-f', str(release / 'deploy/compose.server-lite.yaml')]
     ids = command(compose + ['ps', '-q'], env=env).stdout.split()
     data = json.loads(docker('inspect', *ids))
     services = {x['Config']['Labels']['com.docker.compose.service']: x for x in data}
     assert set(services) == set(SERVICES + ['web'])
     expected = dict(line.split() for line in (release / 'IMAGE_IDS').read_text().splitlines())
-    for service in SERVICES:
+    for service in SERVICES + ['web']:
         assert services[service]['Image'] == expected[service]
-        tag = f'marketplace/{release.name}/{service}:{env["IMAGE_TAG"]}'
+        tag = NGINX if service=='web' else f'marketplace/{release.name}/{service}:{env["IMAGE_TAG"]}'
         assert docker('image', 'inspect', tag, '--format', '{{.Id}}') == expected[service]
     mounts = {x['Destination']: x['Source'] for x in services['web']['Mounts']}
     assert Path(mounts['/usr/share/nginx/html']).resolve() == (release / 'web').resolve()
@@ -217,11 +229,14 @@ try:
     d = make_revision(base, 'D-health-failure', 'health')
     e = make_revision(base, 'E-partial-up')
     docker('network', 'create', EDGE)
+    CREATED_NETWORKS.append(EDGE)
     EDGE_ID = docker('network', 'inspect', EDGE, '--format', '{{.Id}}')
     docker('network', 'create', OTHER_NET)
+    CREATED_NETWORKS.append(OTHER_NET)
+    docker('pull', NGINX)
     for name, network in [(PROXY, EDGE), (SIBLING, OTHER_NET)]:
         identity = docker('run', '-d', '--name', name, '--network', network,
-                          '--label', 'com.docker.compose.project=' + name, 'nginx:alpine')
+                          '--label', 'com.docker.compose.project=' + name, NGINX)
         OUTSIDE[name] = identity
         for _ in range(20):
             try:
@@ -297,15 +312,27 @@ try:
             assert rejected.returncode and 'revision-conflict' in rejected.stdout
             assert live_snapshot()['current']==A['current']
             print('Failed-build same-SHA conflicting retry rejected before rebuilding',flush=True)
+    # Leave A missing/partial after a forced failed rollback, then use the documented recovery.
+    ship(e,expected=1,INJECT_PARTIAL_TAG=e[:12],FAIL_RESTORE_TAG=a[:12])
+    if not any('rollback=failed' in path.read_text() for path in (release_root()/'attempts').iterdir()):
+        raise RuntimeError('Failed rollback was not recorded')
+    manual_activate(a_release,'recovery-after-failed-rollback')
+    recovered=live_snapshot()
+    assert recovered['current']==A_restored['current'] and recovered['previous']==A_restored['previous']
+    assert recovered['body']==A['body'] and recovered['mounts']==A['mounts']
+    assert {s:x[1] for s,x in recovered['containers'].items()}=={s:x[1] for s,x in A['containers'].items()}
+    stable_outside()
+    print('Failed automatic rollback -> documented same-current A recovery: five running image IDs, mounts and health restored; previous intact',flush=True)
     # Real first-deployment health failure, after taking down only our marketplace fixture.
     final_release=release_root()/os.readlink(release_root()/'current')
     final_env={**ENV,'IMAGE_TAG':a[:12],'RELEASE_ID':final_release.name}
-    command([DOCKER,'compose','-p','marketplace','-f',str(final_release/'deploy/compose.server-lite.yaml'),'down'],env=final_env)
+    command([DOCKER,'compose','-p',PROJECT,'-f',str(final_release/'deploy/compose.server-lite.yaml'),'down'],env=final_env)
     ship(d,expected=1,DEPLOY_DIR='marketplace-first')
     first=SERVER/'marketplace-first'
     assert not (first/'current').exists()
     assert any('rollback=first-deploy-cleaned' in f.read_text() for f in (first/'attempts').iterdir())
-    assert not docker('ps','-aq','--filter','label=com.docker.compose.project=marketplace')
+    if docker('ps','-aq','--filter','label=com.docker.compose.project='+PROJECT):
+        raise RuntimeError('First-deployment failure left this run’s containers behind')
     stable_outside()
     print('Real first deployment health failure: no current pointer or owned containers; outside fixtures preserved',flush=True)
     print('LOCAL A/B ACCEPTANCE PASS. Evidence directory:',ROOT,flush=True)
@@ -315,9 +342,13 @@ finally:
     if current.is_symlink():
         release=release_root()/os.readlink(current)
         env={**ENV,'IMAGE_TAG':(release/'REVISION').read_text().strip()[:12],'RELEASE_ID':release.name}
-        command([DOCKER,'compose','-p','marketplace','-f',str(release/'deploy/compose.server-lite.yaml'),'down'],env=env,check=False)
+        command([DOCKER,'compose','-p',PROJECT,'-f',str(release/'deploy/compose.server-lite.yaml'),'down'],env=env,check=False)
     for name in OUTSIDE:
         command([DOCKER,'rm','-f',name],check=False)
-    for network in [EDGE,OTHER_NET]:
+    remaining=docker('ps','-aq','--filter','label=com.docker.compose.project='+PROJECT).split()
+    if remaining:command([DOCKER,'rm','-f',*remaining],check=False)
+    for network in docker('network','ls','-q','--filter','label=com.docker.compose.project='+PROJECT).split():
+        command([DOCKER,'network','rm',network],check=False)
+    for network in CREATED_NETWORKS:
         command([DOCKER,'network','rm',network],check=False)
     print('Owned containers and networks torn down; evidence retained at',ROOT,flush=True)

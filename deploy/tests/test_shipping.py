@@ -180,14 +180,26 @@ release=os.environ.get('RELEASE_ID',''); state=root/'active'
 with (root/'docker-log').open('a') as f:f.write(json.dumps([release,args])+'\\n')
 if args[:2]==['image','inspect']:
  import hashlib
+ if args[2].startswith('nginx:') and os.environ.get('COLD_NGINX') and not (root/'nginx-ready').exists():sys.exit(1)
  print('sha256:'+hashlib.sha256(args[2].encode()).hexdigest());sys.exit(0)
+if args[0]=='inspect':
+ import hashlib
+ active=state.read_text(); service=args[-1].split(':')[-1]
+ tag=(root/'releases'/active/'REVISION').read_text().strip()[:12]
+ image='nginx:test-pin' if service=='web' else 'marketplace/'+active+'/'+service+':'+tag
+ print('sha256:'+hashlib.sha256(image.encode()).hexdigest());sys.exit(0)
+if args[:2]==['network','ls']:
+ if os.environ.get('UNMANAGED')=='network':print('unmanaged-network')
+ sys.exit(0)
 if args[0]!='compose':sys.exit(0)
 assert args[args.index('-p')+1]=='marketplace'
 operation=args[args.index('-f')+2]
 fail=release==os.environ.get('FAIL_RELEASE')
 if operation in ['build','ps'] and fail and os.environ.get('FAIL_PHASE')==operation:sys.exit(1)
 if operation=='ps':
- if state.exists():print('owned-container')
+ if os.environ.get('UNMANAGED')=='stopped' and '-aq' in args:print('stopped-container')
+ elif state.exists():print(state.read_text()+':'+args[-1] if args[-1] in ['gateway','user','listing','trade','web'] else 'owned-container')
+elif operation=='pull':(root/'nginx-ready').touch()
 elif operation=='up':
  state.write_text(release)
  if fail and os.environ.get('FAIL_PHASE')=='up':sys.exit(1)
@@ -207,7 +219,7 @@ elif operation=='exec':
         stage = self.root / '.staging' / name
         (stage / 'deploy').mkdir(parents=True)
         shutil.copy(SOURCE / 'deploy.sh', stage / 'deploy/deploy.sh')
-        (stage / 'deploy/compose.server-lite.yaml').write_text('fixture')
+        (stage / 'deploy/compose.server-lite.yaml').write_text('    image: nginx:test-pin\n')
         (stage / 'web').mkdir()
         (stage / 'web/index.html').write_text('fixture web')
         (stage / 'REVISION').write_text((revision or 'a' * 40) + '\n')
@@ -226,6 +238,7 @@ elif operation=='exec':
                               capture_output=True, text=True)
 
     def test_success_promotes_immutable_release_after_health(self):
+        self.env['COLD_NGINX']='1'
         for name in ['first', 'second']:
             result = self.activate(self.stage(name, ('a' if name == 'first' else 'b') * 40))
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
@@ -292,6 +305,15 @@ elif operation=='exec':
         calls=[json.loads(line)[1] for line in (self.root/'docker-log').read_text().splitlines()]
         self.assertFalse(any('up' in call or 'build' in call for call in calls))
 
+    def test_registered_first_candidate_refuses_unmanaged_containers_and_networks(self):
+        self.env.update(FAIL_RELEASE='first', FAIL_PHASE='health')
+        self.assertNotEqual(self.activate(self.stage('first')).returncode, 0)
+        for kind in ['stopped', 'network']:
+            self.env['UNMANAGED'] = kind
+            result = self.activate(self.stage('retry-' + kind))
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn('unmanaged', result.stdout)
+
     def test_revision_registry_is_a_resolvable_link(self):
         self.assertEqual(self.activate(self.stage('a')).returncode, 0)
         self.assertEqual((self.root / 'revisions' / ('a'*40)).resolve(), (self.root / 'releases/a').resolve())
@@ -313,6 +335,17 @@ elif operation=='exec':
         self.env.update(FAIL_RELEASE='bad', FAIL_PHASE='up', ROLLBACK_FAIL='1')
         self.assertNotEqual(self.activate(self.stage('bad', 'b' * 40)).returncode, 0)
         self.assertIn('rollback=failed', (self.root / 'attempts/bad.log').read_text())
+
+    def test_failed_rollback_then_documented_recovery_recreates_current(self):
+        self.assertEqual(self.activate(self.stage('a')).returncode, 0)
+        self.env.update(FAIL_RELEASE='b', FAIL_PHASE='up', ROLLBACK_FAIL='1')
+        self.assertNotEqual(self.activate(self.stage('b', 'b'*40)).returncode, 0)
+        self.env.pop('ROLLBACK_FAIL')
+        (self.root / 'active').unlink()
+        result = self.activate(self.stage('recover-a'))
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual((self.root / 'active').read_text(), 'a')
+        self.assertEqual(os.readlink(self.root / 'current'), 'releases/a')
 
     def test_incomplete_transfer_does_not_touch_live_release(self):
         self.assertEqual(self.activate(self.stage('first')).returncode, 0)
