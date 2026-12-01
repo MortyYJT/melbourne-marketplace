@@ -299,9 +299,14 @@ M2-02/M2-03 add `LISTING_DB_PASSWORD` / `TRADE_DB_PASSWORD` to the existing
 `postgres.env` without rotating existing passwords, and write the service-specific
 `listing.env` / `trade.env`. A generated `internal.env` supplies the shared
 `MARKETPLACE_INTERNAL_TOKEN` to Listing and Trade. Listing uses `TRADE_URL=http://trade:8083`.
-Listing also receives `REDIS_ADDRESS=redis://redis:6379` and optional `REDIS_PASSWORD`
-for its five-second public-detail cache. It has no Redis startup dependency:
-cache failures fall through to PostgreSQL. Memory caps and database pools are unchanged.
+Listing receives `REDIS_ADDRESS=redis://cache-redis:6379` for its five-second
+public-detail cache. This separate Redis uses 8 MiB `allkeys-lru`, a 16 MiB
+container cap, no persistence, and only the internal backend network. `/data`
+is tmpfs, replacing the image's implicit anonymous volume. Like the existing
+private Redis, it has no password or host ports. Listing has no Redis startup
+dependency: failed reads go straight to PostgreSQL without attempting a cache put.
+The auth Redis remains 12 MiB `noeviction` with AOF; cache pressure cannot consume
+its key budget or evict logout/revocation entries. JVM caps and DB pools are unchanged.
 `deploy.sh` then runs `up -d --wait postgres` before app activation. Adding the
 new env-file entry recreates the PostgreSQL container while keeping its named
 data volume. `provision-listing-db.sh` runs psql as the administrator inside that
@@ -321,7 +326,7 @@ It does not reverse schema changes: Flyway migrations are forward-only,
 so application rollback is safe only while the previous application supports the
 new schema. Back up data separately before incompatible migrations. Named-volume
 names depend on the Compose project; keep the production project name stable.
-The combined hard memory limit is now 1,728 MiB, so measure the real shared host
+The combined hard memory limit is now 1,744 MiB, so measure the real shared host
 before adding more infrastructure. Rollback does not downgrade PG/Redis images.
 
 Gateway routes are defined only in `marketplace-gateway/src/main/resources/application.yml`;
@@ -337,6 +342,11 @@ Registered-release recovery runs the same PostgreSQL readiness/provisioning step
 for releases that include it, then reconciles the five applications with `--no-deps`.
 App rollback deliberately never reconciles data containers; repair Redis separately
 if needed. Releases from before M2-02 keep their original recovery behavior.
+`cache-redis` is pulled, recorded in `IMAGE_IDS`, and checked on full activation
+with the same pinned image as Redis. Full startup starts it; app-only rollback
+and recovery leave it running and exclude it from running-image checks, as for
+Redis/PostgreSQL. Start or repair it separately when needed; restarting loses
+only cached snapshots and Listing continues through PostgreSQL while it is down.
 
 All JVM services have 384 MiB container limits. Listing and Trade copy the user
 JVM settings, including the 32 MiB direct-memory cap; their heaps remain 160 MiB.

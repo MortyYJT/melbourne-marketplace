@@ -16,8 +16,11 @@ supplied bearer and check Redis revocation. `/mine` and all mutations are privat
 Listing verifies JWTs again, and all listing controller responses use `no-store`.
 Anonymous/nonowner AVAILABLE detail uses a five-second Redis cache-aside entry.
 Owner reads always load PostgreSQL; hidden and RESERVED/SOLD views never populate
-this cache. `REDIS_ADDRESS` defaults to `redis://localhost:6379`; `REDIS_PASSWORD`
-is optional. Redisson initializes lazily and cache failures fall through to DB.
+this cache. `REDIS_ADDRESS` defaults to `redis://localhost:6380` for a dedicated
+local cache; `REDIS_PASSWORD` is optional for a separately configured Redis.
+Server-lite uses its private `cache-redis`, separate from auth's `noeviction`
+Redis. Redisson initializes lazily; a failed cache get goes straight to DB and
+skips the put, without a circuit breaker.
 Committed edits/archive and newer projections evict; Listing metadata `updatedAt`
 changes only on create/edit/archive, not on Trade projection changes.
 `TRADE_URL` defaults to `http://localhost:8083`; configure the same

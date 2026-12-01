@@ -197,9 +197,9 @@ if args[0]=='inspect':
  active=state.read_text(); service=args[-1].split(':')[-1]
  tag=(root/'releases'/active/'REVISION').read_text().strip()[:12]
  image='nginx:test-pin' if service=='web' else 'marketplace/'+active+'/'+service+':'+tag
- if service in ['postgres','redis']:
+ if service in ['postgres','redis','cache-redis']:
   version=(root/'data-version').read_text() if (root/'data-version').exists() else 'old'
-  image=service+':test-'+version
+  image=('redis' if service=='cache-redis' else service)+':test-'+version
  print('sha256:'+hashlib.sha256(image.encode()).hexdigest());sys.exit(0)
 if args[:2]==['network','ls']:
  if os.environ.get('UNMANAGED')=='network':print('unmanaged-network')
@@ -211,7 +211,7 @@ fail=release==os.environ.get('FAIL_RELEASE')
 if operation in ['build','ps'] and fail and os.environ.get('FAIL_PHASE')==operation:sys.exit(1)
 if operation=='ps':
  if os.environ.get('UNMANAGED')=='stopped' and '-aq' in args:print('stopped-container')
- elif state.exists():print(state.read_text()+':'+args[-1] if args[-1] in ['gateway','user','listing','trade','web','postgres','redis'] else 'owned-container')
+ elif state.exists():print(state.read_text()+':'+args[-1] if args[-1] in ['gateway','user','listing','trade','web','postgres','redis','cache-redis'] else 'owned-container')
 elif operation=='pull':(root/'nginx-ready').touch()
 elif operation=='up':
  if args[-1]=='postgres':sys.exit(0)
@@ -254,7 +254,7 @@ elif operation=='exec':
     def data_stage(self, name, revision=None, version='old', listing_db=True):
         stage = self.stage(name, revision)
         config = stage / 'deploy/compose.server-lite.yaml'
-        config.write_text(config.read_text() + f'  postgres:\n    image: postgres:test-{version}\n  redis:\n    image: redis:test-{version}\n')
+        config.write_text(config.read_text() + f'  postgres:\n    image: postgres:test-{version}\n  redis:\n    image: redis:test-{version}\n  cache-redis:\n    image: redis:test-{version}\n')
         (stage / 'deploy/init-secrets.sh').write_text('#!/bin/sh\nexit 0\n')
         (stage / 'deploy/postgres-init.sh').write_text('original init script\n')
         if listing_db:
@@ -262,6 +262,13 @@ elif operation=='exec':
             (stage / 'deploy/provision-listing-db.sh').write_text('# fixture listing provisioning\n')
         self.manifest(stage)
         return stage
+
+    def test_cache_redis_uses_the_pinned_redis_image_in_release_inventory(self):
+        result = self.activate(self.data_stage('a'))
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        images = dict(line.split() for line in (self.root / 'releases/a/IMAGE_IDS').read_text().splitlines())
+        self.assertIn('cache-redis', images)
+        self.assertEqual(images['cache-redis'], images['redis'])
 
     def test_release_needing_listing_database_rejects_missing_provisioner(self):
         stage = self.data_stage('missing-helper')

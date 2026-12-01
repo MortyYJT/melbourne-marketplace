@@ -23,7 +23,7 @@ class ListingDetailCache {
         try {
             String value = bucket(id).get();
             return value == null ? null : json.readValue(value, Listing.class);
-        } catch (RedisException | JsonProcessingException exception) { return null; }
+        } catch (JsonProcessingException exception) { return null; }
     }
     void put(Listing listing) {
         try { bucket(listing.id()).set(json.writeValueAsString(listing), TTL); }

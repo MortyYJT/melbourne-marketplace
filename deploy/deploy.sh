@@ -65,7 +65,7 @@ provision_service_databases() {
 image_name() {
     if [ "$2" = web ]; then
         sed -n 's/^    image: \(nginx:.*\)$/\1/p' "$1/deploy/compose.server-lite.yaml"
-    elif [ "$2" = postgres ] || [ "$2" = redis ]; then
+    elif [ "$2" = postgres ] || [ "$2" = redis ] || [ "$2" = cache-redis ]; then
         sed -n "/^  $2:/,/^  [a-z]/s/^    image: \(.*\)$/\1/p" "$1/deploy/compose.server-lite.yaml"
     else
         printf 'marketplace/%s/%s:%s' "$(basename "$1")" "$2" "$(cut -c1-12 "$1/REVISION")"
@@ -74,7 +74,7 @@ image_name() {
 
 save_image_ids() {
     directory=$1
-    for service in gateway user listing trade web postgres redis; do
+    for service in gateway user listing trade web postgres redis cache-redis; do
         reference=$(image_name "$directory" "$service")
         [ -n "$reference" ] || continue
         image=$(docker image inspect "$reference" --format '{{.Id}}') || return 1
@@ -92,7 +92,7 @@ verify_image_ids() {
 }
 
 ensure_web_image() {
-    for service in web postgres redis; do
+    for service in web postgres redis cache-redis; do
         image=$(image_name "$1" "$service")
         if [ -n "$image" ] && ! docker image inspect "$image" >/dev/null 2>&1; then
             compose_release "$1" pull "$service"
@@ -104,7 +104,7 @@ verify_running_images() {
     directory=$1
     while read -r service expected; do
         if [ "${2:-all}" = applications ]; then
-            case "$service" in postgres|redis) continue ;; esac
+            case "$service" in postgres|redis|cache-redis) continue ;; esac
         fi
         container=$(compose_release "$directory" ps -q "$service") || return 1
         [ -n "$container" ] || return 1

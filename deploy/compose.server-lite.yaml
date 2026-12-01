@@ -87,8 +87,7 @@ services:
       USER_URL: http://user:8081
       LISTING_DB_URL: jdbc:postgresql://postgres:5432/listing_db
       LISTING_DB_USERNAME: listing_svc
-      REDIS_ADDRESS: redis://redis:6379
-      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+      REDIS_ADDRESS: redis://cache-redis:6379
       TRADE_URL: http://trade:8083
       SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: '5'
       SERVER_TOMCAT_THREADS_MAX: '50'
@@ -144,6 +143,20 @@ services:
     command: [redis-server, --maxmemory, 12mb, --maxmemory-policy, noeviction, --appendonly, 'yes', --appendfsync, everysec, --save, '', --auto-aof-rewrite-percentage, '0']
     volumes:
       - redis-data:/data
+    healthcheck:
+      test: [CMD, redis-cli, ping]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  cache-redis:
+    image: redis:7.4-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+    restart: unless-stopped
+    mem_limit: 16m
+    networks: [backend]
+    command: [redis-server, --maxmemory, 8mb, --maxmemory-policy, allkeys-lru, --save, '', --appendonly, 'no']
+    # Replace the image's implicit /data volume with disposable memory-backed scratch.
+    tmpfs: [/data]
     healthcheck:
       test: [CMD, redis-cli, ping]
       interval: 5s

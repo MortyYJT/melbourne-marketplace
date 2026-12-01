@@ -9,6 +9,7 @@ import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.UUID;
+import org.redisson.client.RedisException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -43,7 +44,9 @@ class ListingService {
     }
 
     Listing get(UUID id, UUID caller) {
-        var cached = cache.get(id);
+        Listing cached;
+        try { cached = cache.get(id); }
+        catch (RedisException exception) { return loadVisible(id, caller); }
         if (cached != null && publicDetail(cached, caller)) return cached;
         var listing = loadVisible(id, caller);
         if (publicDetail(listing, caller)) cache.put(listing);

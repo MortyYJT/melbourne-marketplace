@@ -20,7 +20,7 @@ server:
   port: 8082
 marketplace:
   redis:
-    address: ${REDIS_ADDRESS:redis://localhost:6379}
+    address: ${REDIS_ADDRESS:redis://localhost:6380}
     password: ${REDIS_PASSWORD:}
   services:
     trade-url: ${TRADE_URL:http://localhost:8083}

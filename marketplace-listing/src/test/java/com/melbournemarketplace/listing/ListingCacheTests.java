@@ -32,6 +32,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class ListingCacheTests extends ListingInfrastructureTest {
     @Autowired ListingService service;
     @MockitoSpyBean ListingMapper listings;
+    @MockitoSpyBean ListingDetailCache cache;
     @Autowired PublicationClaims claims;
     @Autowired JdbcTemplate jdbc;
     @Autowired ObjectMapper json;
@@ -139,12 +140,15 @@ class ListingCacheTests extends ListingInfrastructureTest {
     void redisReadWriteAndEvictionFailuresDoNotFailDatabaseRequests() throws Exception {
         UUID owner = Ids.newId(), id = fixture(owner, "AVAILABLE");
         service.get(id, null);
+        clearInvocations(cache);
         var docker = DockerClientFactory.instance().client();
         docker.pauseContainerCmd(REDIS.getContainerId()).exec();
         try {
             clearInvocations(listings);
             mvc.perform(get("/api/v1/listings/" + id)).andExpect(status().isOk());
             verify(listings, times(1)).find(id);
+            verify(cache, times(1)).get(id);
+            verify(cache, never()).put(any(Listing.class));
             jdbc.update("UPDATE listings SET status='OFFLINE',tradability_version=2 WHERE id=?", id);
             mvc.perform(patch("/api/v1/listings/" + id).with(jwt().jwt(token -> token.subject(owner.toString())))
                     .contentType(MediaType.APPLICATION_JSON).content("{\"expectedContentVersion\":1,\"title\":\"Still writable\"}"))
