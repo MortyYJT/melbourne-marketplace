@@ -3,3 +3,11 @@ spring:
     name: marketplace-trade
 server:
   port: 8083
+marketplace:
+  auth:
+    jwk-set-uri: ${USER_JWKS_URI:${USER_URL:http://localhost:8081}/.well-known/jwks.json}
+  internal-token: ${MARKETPLACE_INTERNAL_TOKEN:}
+logging:
+  structured:
+    format:
+      console: ecs

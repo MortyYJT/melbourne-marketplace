@@ -1,1 +1,2 @@
 com.melbournemarketplace.common.CommonAutoConfiguration
+com.melbournemarketplace.common.ServletResourceServerAutoConfiguration
