@@ -1,0 +1,351 @@
+openapi: 3.1.0
+info:
+  title: Trade Tradable Listings Internal API
+  version: 1.0.0
+  description: 'M2-01 draft for lead review. Served by Trade; Listing is the trusted caller. Never gateway-routed.
+    Internal token authenticates the service boundary; Listing verifies the owner JWT and sends its stored immutable
+    sellerId. Trade verifies existing seller ownership. RestClient + @HttpExchange, connect timeout 1s/read timeout
+    2s (ADR-005); only retry the exact idempotent command.
+
+    Command keys are globally unique in Trade. Hash includes concrete listingId, sellerId, eligible and expectedVersion.
+    Insert IN_PROGRESS durably; commit authority change, command result and outbox in one Trade transaction. Completed
+    same-key/same-hash requests replay the frozen status/body without writes, even after newer changes; pending
+    returns 409 REQUEST_IN_PROGRESS; mismatched hash returns 422 IDEMPOTENCY_KEY_REUSED. Authentication precedes
+    replay. Completed records retained at least 24h; unresolved records are not expired blindly. Refresh correlation
+    metadata on replay. Missing/expired command result never proves absence of effect.
+
+    For a new command check stored sellerId, then expectedVersion, then transition. Version mismatch is 409 VERSION_CONFLICT
+    with currentState. Initial publish with expectedVersion=0 inserts ELIGIBLE version=1. Existing INELIGIBLE publish
+    becomes ELIGIBLE. Publishing ELIGIBLE or RESERVED is a 200 no-op returning the unchanged current snapshot (the
+    latter is not AVAILABLE). Publishing SOLD returns 409 LISTING_SOLD. Unpublish only changes ELIGIBLE to INELIGIBLE;
+    RESERVED returns LISTING_LOCKED, SOLD returns LISTING_SOLD, INELIGIBLE returns LISTING_LOCKED per ARCHITECTURE
+    section 3, missing row returns 404. Actual transitions increment version once and emit one outbox event; no-ops/replays
+    emit none. Reserve/cancel/complete remain local Trade transactions, not endpoints in this contract. SOLD can
+    never become eligible again.'
+servers:
+- url: /
+  description: Direct Trade service address on the private service network
+security:
+- internalToken: []
+tags:
+- name: Tradability
+  description: Trade-owned eligibility commands and authoritative recovery queries
+paths:
+  /internal/v1/tradable-listings/{id}:
+    put:
+      tags: [Tradability]
+      operationId: setListingEligibility
+      summary: Publish or unpublish through the authority
+      parameters:
+      - {$ref: user-api.yaml#/components/parameters/CorrelationId}
+      - {$ref: '#/components/parameters/idPath'}
+      - {$ref: '#/components/parameters/IdempotencyKeyHeader'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/EligibilityCommand'}
+      responses:
+        '200':
+          description: Authoritative snapshot; apply only if version is newer.
+          headers:
+            X-Correlation-Id: {$ref: user-api.yaml#/components/headers/CorrelationId}
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+              description: Do not cache authority or command journal queries.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TradabilityState'}
+        '400': {$ref: '#/components/responses/ValidationFailed'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/KeyReused'}
+        default: {$ref: '#/components/responses/UnexpectedError'}
+      x-internal: true
+    get:
+      tags: [Tradability]
+      operationId: getListingTradability
+      summary: Read authoritative current state
+      description: Missing row returns 404, not a fabricated INELIGIBLE row. Query is not a lock or permission to
+        mutate; subsequent commands still use expectedVersion.
+      parameters:
+      - {$ref: user-api.yaml#/components/parameters/CorrelationId}
+      - {$ref: '#/components/parameters/idPath'}
+      responses:
+        '200':
+          description: 'Current authority state; Cache-Control: no-store.'
+          headers:
+            X-Correlation-Id: {$ref: user-api.yaml#/components/headers/CorrelationId}
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+              description: Do not cache authority or command journal queries.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TradabilityState'}
+        '400': {$ref: '#/components/responses/ValidationFailed'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        default: {$ref: '#/components/responses/UnexpectedError'}
+      x-internal: true
+  /internal/v1/tradable-listings/{id}/commands/{commandId}:
+    get:
+      tags: [Tradability]
+      operationId: getEligibilityCommand
+      summary: Resolve an uncertain publish/unpublish command
+      description: A key stored for a different listing returns 404 here; attempting PUT reuse still returns 422.
+        While IN_PROGRESS poll this record. If not found during recovery, retry the exact original key and payload;
+        do not generate a new intent or infer success from a currently matching state. expectedVersion prevents
+        an expired old intent from overriding later authority changes. Retry only while final results are guaranteed
+        retained; if evidence could have expired, retain the uncertain public operation and escalate rather than
+        guessing from a new rejection.
+      parameters:
+      - {$ref: user-api.yaml#/components/parameters/CorrelationId}
+      - {$ref: '#/components/parameters/idPath'}
+      - {$ref: '#/components/parameters/commandIdPath'}
+      responses:
+        '200':
+          description: Command journal entry, including frozen final response when complete.
+          headers:
+            X-Correlation-Id: {$ref: user-api.yaml#/components/headers/CorrelationId}
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+              description: Do not cache authority or command journal queries.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CommandRecord'}
+        '400': {$ref: '#/components/responses/ValidationFailed'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        default: {$ref: '#/components/responses/UnexpectedError'}
+      x-internal: true
+components:
+  securitySchemes:
+    internalToken:
+      type: apiKey
+      in: header
+      name: X-Internal-Token
+      description: Per-environment secret (ADR-005). Missing/invalid/unconfigured token returns 401 UNAUTHENTICATED.
+        Never log or expose it.
+  responses:
+    ValidationFailed:
+      description: 'VALIDATION_FAILED (400): invalid fields, malformed IDs/body, missing key or invalid filter range.'
+      headers:
+        X-Correlation-Id: {$ref: user-api.yaml#/components/headers/CorrelationId}
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+    Unauthenticated:
+      description: 'UNAUTHENTICATED (401): missing or invalid credentials.'
+      headers:
+        X-Correlation-Id: {$ref: user-api.yaml#/components/headers/CorrelationId}
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+    Forbidden:
+      description: 'FORBIDDEN (403): authenticated caller is not the immutable listing owner.'
+      headers:
+        X-Correlation-Id: {$ref: user-api.yaml#/components/headers/CorrelationId}
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+    NotFound:
+      description: 'NOT_FOUND (404): no authority row or no retained command for this listing. Absence of a command
+        record is not proof of no historical effect.'
+      headers:
+        X-Correlation-Id: {$ref: user-api.yaml#/components/headers/CorrelationId}
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+    Conflict:
+      description: '409: VERSION_CONFLICT (includes currentState), LISTING_LOCKED, LISTING_SOLD, STATE_CONFLICT
+        or REQUEST_IN_PROGRESS. currentState is present when an authority row exists.'
+      headers:
+        X-Correlation-Id: {$ref: user-api.yaml#/components/headers/CorrelationId}
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+    KeyReused:
+      description: 'IDEMPOTENCY_KEY_REUSED (422): same key with different effective request, including target listing
+        ID.'
+      headers:
+        X-Correlation-Id: {$ref: user-api.yaml#/components/headers/CorrelationId}
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+    UnexpectedError:
+      description: Shared errors.md mapping, including INTERNAL_ERROR (500) with safe generic detail.
+      headers:
+        X-Correlation-Id: {$ref: user-api.yaml#/components/headers/CorrelationId}
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+  schemas:
+    Problem:
+      allOf:
+      - {$ref: user-api.yaml#/components/schemas/Problem}
+      - type: object
+        properties:
+          currentState: {$ref: '#/components/schemas/TradabilityState'}
+      description: currentState is an internal snapshot for version-guarded reconciliation; it must not be copied
+        wholesale into public error responses.
+    TradabilityState:
+      type: object
+      additionalProperties: false
+      required: [listingId, sellerId, status, activeTradeId, version, updatedAt]
+      properties:
+        listingId: {$ref: '#/components/schemas/Id'}
+        sellerId: {$ref: '#/components/schemas/Id'}
+        status:
+          type: string
+          enum: [ELIGIBLE, INELIGIBLE, RESERVED, SOLD]
+        activeTradeId:
+          anyOf:
+          - type: string
+            format: uuid
+            description: Application-generated UUIDv7 (ADR-007).
+          - type: 'null'
+        version:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
+        updatedAt: {$ref: '#/components/schemas/UtcTimestamp'}
+      description: Trade-owned full snapshot. activeTradeId is non-null exactly when RESERVED. SOLD is terminal;
+        versions increase only on real changes.
+      allOf:
+      - if:
+          properties:
+            status:
+              const: RESERVED
+        then:
+          properties:
+            activeTradeId: {$ref: '#/components/schemas/Id'}
+        else:
+          properties:
+            activeTradeId:
+              type: 'null'
+    EligibilityCommand:
+      type: object
+      additionalProperties: false
+      required: [sellerId, eligible, expectedVersion]
+      properties:
+        sellerId: {$ref: '#/components/schemas/Id'}
+        eligible:
+          type: boolean
+        expectedVersion:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 9007199254740991
+      description: Seller is taken from owned Listing metadata after JWT authorization, not forwarded from a public
+        body. expectedVersion=0 only when the caller expects no authority row. Freeze this payload for every retry
+        of its command ID.
+    CommandRecord:
+      type: object
+      additionalProperties: false
+      required: [commandId, listingId, status, responseStatus, state, error, createdAt, completedAt]
+      properties:
+        commandId: {$ref: '#/components/schemas/Id'}
+        listingId: {$ref: '#/components/schemas/Id'}
+        status:
+          type: string
+          enum: [IN_PROGRESS, COMPLETED]
+        responseStatus:
+          type: [integer, 'null']
+          enum: [null, 200, 403, 404, 409, 422]
+        state:
+          anyOf:
+          - {$ref: '#/components/schemas/TradabilityState'}
+          - type: 'null'
+        error:
+          anyOf:
+          - {$ref: '#/components/schemas/Problem'}
+          - type: 'null'
+        createdAt: {$ref: '#/components/schemas/UtcTimestamp'}
+        completedAt:
+          anyOf:
+          - type: string
+            format: date-time
+            description: UTC RFC 3339 timestamp with Z suffix.
+            pattern: Z$
+          - type: 'null'
+      description: 'IN_PROGRESS: responseStatus/state/error/completedAt null. COMPLETED: 200 plus state and null
+        error, or rejected HTTP status plus error and null state; completedAt non-null. Frozen historical result,
+        not the latest state.'
+      allOf:
+      - if:
+          properties:
+            status:
+              const: IN_PROGRESS
+        then:
+          properties:
+            responseStatus:
+              type: 'null'
+            state:
+              type: 'null'
+            error:
+              type: 'null'
+            completedAt:
+              type: 'null'
+        else:
+          properties:
+            completedAt: {$ref: '#/components/schemas/UtcTimestamp'}
+          oneOf:
+          - properties:
+              responseStatus:
+                const: 200
+              state: {$ref: '#/components/schemas/TradabilityState'}
+              error:
+                type: 'null'
+            required: [responseStatus]
+          - properties:
+              responseStatus:
+                enum: [403, 404, 409, 422]
+              state:
+                type: 'null'
+              error: {$ref: '#/components/schemas/Problem'}
+            required: [responseStatus]
+    Id:
+      type: string
+      format: uuid
+      description: Application-generated UUIDv7 (ADR-007).
+    UtcTimestamp:
+      type: string
+      format: date-time
+      description: UTC RFC 3339 timestamp with Z suffix.
+      pattern: Z$
+  parameters:
+    idPath:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+        description: Application-generated UUIDv7 (ADR-007).
+    IdempotencyKeyHeader:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema:
+        type: string
+        format: uuid
+        description: Application-generated UUIDv7 (ADR-007).
+      description: Listing-generated durable operation/command UUIDv7. Globally unique in Trade; differs from the
+        external client key.
+    commandIdPath:
+      name: commandId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+        description: Application-generated UUIDv7 (ADR-007).

@@ -1,0 +1,771 @@
+openapi: 3.1.0
+info:
+  title: Melbourne Marketplace Listing API
+  version: 1.0.0
+  description: 'M2-01 draft for lead review. Owner mutations verify JWT sub in Listing, not only at the gateway.
+    Trade owns tradability (ADR-002); public status is a versioned, eventually consistent projection. All money
+    is integer AUD cents and times are UTC. No exact address/coordinates/contact fields are accepted or exposed.
+    Keyed commands follow ADR-006: scope (userId, method + route template, key), SHA-256 of effective request including
+    concrete target ID, 24-hour final response replay; differing input returns 422. Correlation transport fields
+    are refreshed on replay. See README.md for protocol/review decisions and errors.md for shared RFC 9457 errors.
+    Authenticate and authorize before keyed replay; completed replay precedes current resource version/state checks.
+    Restrictions on archived state and expectedContentVersion apply to new intents, not completed same-request replay.'
+servers:
+- url: /
+  description: Public gateway origin
+security:
+- bearerAuth: []
+tags:
+- name: Listings
+  description: Owned metadata and public projections
+paths:
+  /api/v1/listings:
+    post:
+      tags: [Listings]
+      operationId: createListing
+      summary: Create an owned draft
+      description: No Trade call on creation. Create is keyed-idempotent; immutable sellerId is JWT sub. Listing
+        ID is UUIDv7. New listings are private DRAFT, not immediately tradable.
+      parameters:
+      - {$ref: user-api.yaml#/components/parameters/CorrelationId}
+      - {$ref: '#/components/parameters/IdempotencyKeyHeader'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CreateListing'}
+      responses:
+        '201':
+          description: Draft created; contentVersion=1, tradabilityVersion=0. Location points to /api/v1/listings/{id}.
+          headers:
+            X-Correlation-Id: {$ref: user-api.yaml#/components/headers/CorrelationId}
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+              description: Do not store caller-dependent listing or operation responses.
+            Location:
+              schema:
+                type: string
+                format: uri-reference
+              description: Created listing URI.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ListingView'}
+        '400': {$ref: '#/components/responses/ValidationFailed'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/KeyReused'}
+        default: {$ref: '#/components/responses/UnexpectedError'}
+    get:
+      tags: [Listings]
+      operationId: listPublicListings
+      summary: Browse public listings
+      description: All filters combine with AND. Suburb matches case-insensitively by full name; category matches
+        its exact key. minPriceCents must not exceed maxPriceCents. NEWEST sorts createdAt DESC, id DESC; price
+        sorts price first then createdAt DESC, id DESC. Offset pages are stable under ties, not snapshots across
+        concurrent writes. No geo/full-text search in P0.
+      security:
+      - {}
+      - bearerAuth: []
+      parameters:
+      - {$ref: user-api.yaml#/components/parameters/CorrelationId}
+      - {$ref: '#/components/parameters/pageQuery'}
+      - {$ref: '#/components/parameters/sizeQuery'}
+      - {$ref: '#/components/parameters/sortQuery'}
+      - {$ref: '#/components/parameters/categoryQuery'}
+      - {$ref: '#/components/parameters/conditionQuery'}
+      - {$ref: '#/components/parameters/suburbQuery'}
+      - {$ref: '#/components/parameters/minPriceCentsQuery'}
+      - {$ref: '#/components/parameters/maxPriceCentsQuery'}
+      - {$ref: '#/components/parameters/statusQuery'}
+      responses:
+        '200':
+          description: Public page; no drafts/offline/archived records.
+          headers:
+            X-Correlation-Id: {$ref: user-api.yaml#/components/headers/CorrelationId}
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+              description: Do not store caller-dependent listing or operation responses.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ListingPage'}
+        '400': {$ref: '#/components/responses/ValidationFailed'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        default: {$ref: '#/components/responses/UnexpectedError'}
+  /api/v1/listings/mine:
+    get:
+      tags: [Listings]
+      operationId: listMyListings
+      summary: Browse only the authenticated owner listings
+      description: Owner is JWT sub, never a request sellerId. Same sorting/filter rules as public browse. Omitted
+        status includes all five statuses. includeArchived=true includes both archived and unarchived records.
+      parameters:
+      - {$ref: user-api.yaml#/components/parameters/CorrelationId}
+      - {$ref: '#/components/parameters/pageQuery'}
+      - {$ref: '#/components/parameters/sizeQuery'}
+      - {$ref: '#/components/parameters/sortQuery'}
+      - {$ref: '#/components/parameters/categoryQuery'}
+      - {$ref: '#/components/parameters/conditionQuery'}
+      - {$ref: '#/components/parameters/suburbQuery'}
+      - {$ref: '#/components/parameters/minPriceCentsQuery'}
+      - {$ref: '#/components/parameters/maxPriceCentsQuery'}
+      - name: status
+        in: query
+        required: false
+        schema:
+          type: string
+          enum: [DRAFT, AVAILABLE, RESERVED, SOLD, OFFLINE]
+      - {$ref: '#/components/parameters/includeArchivedQuery'}
+      responses:
+        '200':
+          description: Owner page, including draft/offline; archived only when requested.
+          headers:
+            X-Correlation-Id: {$ref: user-api.yaml#/components/headers/CorrelationId}
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+              description: Do not store caller-dependent listing or operation responses.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ListingPage'}
+        '400': {$ref: '#/components/responses/ValidationFailed'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        default: {$ref: '#/components/responses/UnexpectedError'}
+  /api/v1/listings/{id}:
+    get:
+      tags: [Listings]
+      operationId: getListing
+      summary: Read a visible listing
+      description: 'Anonymous/nonowner access sees only unarchived AVAILABLE/RESERVED/SOLD. A verified owner can
+        also read their DRAFT/OFFLINE/archived listing. Others get 404 rather than its existence. If a bearer token
+        is supplied it must be valid. Return Cache-Control: no-store; never cache an owner-only response as a public
+        view.'
+      security:
+      - {}
+      - bearerAuth: []
+      parameters:
+      - {$ref: user-api.yaml#/components/parameters/CorrelationId}
+      - {$ref: '#/components/parameters/idPath'}
+      responses:
+        '200':
+          description: 'Listing view; Cache-Control: no-store because visibility depends on caller.'
+          headers:
+            X-Correlation-Id: {$ref: user-api.yaml#/components/headers/CorrelationId}
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+              description: Do not store caller-dependent listing or operation responses.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ListingView'}
+        '400': {$ref: '#/components/responses/ValidationFailed'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        default: {$ref: '#/components/responses/UnexpectedError'}
+    patch:
+      tags: [Listings]
+      operationId: updateListing
+      summary: Edit draft or confirmed-offline metadata
+      description: 'Owner only. Version mismatch is VERSION_CONFLICT. Listing serializes edit/archive/publish/unpublish
+        intents locally; a pending authority command blocks writes with REQUEST_IN_PROGRESS. OFFLINE must follow
+        confirmed Trade INELIGIBLE, not just an unverified projection/query. Unpublish before editing an available
+        listing. No keyed replay on PATCH: repeating an old version returns 409. Never modify existing offer/trade
+        amount snapshots.'
+      parameters:
+      - {$ref: user-api.yaml#/components/parameters/CorrelationId}
+      - {$ref: '#/components/parameters/idPath'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/UpdateListing'}
+      responses:
+        '200':
+          description: Updated owner view; contentVersion increases once.
+          headers:
+            X-Correlation-Id: {$ref: user-api.yaml#/components/headers/CorrelationId}
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+              description: Do not store caller-dependent listing or operation responses.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ListingView'}
+        '400': {$ref: '#/components/responses/ValidationFailed'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        default: {$ref: '#/components/responses/UnexpectedError'}
+    delete:
+      tags: [Listings]
+      operationId: archiveListing
+      summary: Archive without deleting transaction history
+      description: Owner-only soft archive, allowed for DRAFT, confirmed OFFLINE or SOLD with no pending command.
+        AVAILABLE must first unpublish; RESERVED returns LISTING_LOCKED. SOLD remains terminal in Trade. Hide from
+        public reads and default mine results, retain row and version projection for late events/history. No restore
+        or hard delete in v1. Already archived returns 204 after ownership validation, regardless of old expectedContentVersion;
+        otherwise mismatch is VERSION_CONFLICT. No Idempotency-Key needed. First archive increments contentVersion
+        once.
+      parameters:
+      - {$ref: user-api.yaml#/components/parameters/CorrelationId}
+      - {$ref: '#/components/parameters/idPath'}
+      - {$ref: '#/components/parameters/expectedContentVersionQuery'}
+      responses:
+        '204':
+          description: Archived, or already archived by this owner.
+          headers:
+            X-Correlation-Id: {$ref: user-api.yaml#/components/headers/CorrelationId}
+        '400': {$ref: '#/components/responses/ValidationFailed'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        default: {$ref: '#/components/responses/UnexpectedError'}
+  /api/v1/listings/{id}/operations/{operationId}:
+    get:
+      tags: [Listings]
+      operationId: getListingOperation
+      summary: Resolve an owner publish/unpublish outcome
+      description: Operation must belong to this listing and verified owner. Available while pending and for at
+        least 24 hours after completion. A missing/expired record is not proof that a Trade command had no effect.
+        No new eligibility change occurs on this query.
+      parameters:
+      - {$ref: user-api.yaml#/components/parameters/CorrelationId}
+      - {$ref: '#/components/parameters/idPath'}
+      - {$ref: '#/components/parameters/operationIdPath'}
+      responses:
+        '200':
+          description: Durable owner operation; poll while PENDING.
+          headers:
+            X-Correlation-Id: {$ref: user-api.yaml#/components/headers/CorrelationId}
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+              description: Do not store caller-dependent listing or operation responses.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Operation'}
+        '400': {$ref: '#/components/responses/ValidationFailed'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        default: {$ref: '#/components/responses/UnexpectedError'}
+  /api/v1/listings/{id}/publish:
+    post:
+      tags: [Listings]
+      operationId: publishListing
+      summary: Request publication through Trade
+      description: 'Owner only, never archived. Require current contentVersion. Listing durably records a PENDING
+        operation before calling Trade and serializes all mutating intents per listing. Its UUIDv7 operationId becomes
+        the internal command key; freeze sellerId, eligible and last known Trade version (0 before initialization).
+        Trade atomically checks this version and state; Listing never decides tradability from its projection. On
+        version rejection, apply any newer authority snapshot before returning the error. On timeout/unavailability
+        return 503 with operationId, preserve PENDING and reconcile/retry exactly that command via the internal
+        command-result query. Block competing writes until resolved; never send a new command ID to guess the outcome.
+        Same public key while pending returns REQUEST_IN_PROGRESS with operationId. Completed retries replay the
+        final stored result. Publish may return unchanged RESERVED per the authority protocol: do not claim AVAILABLE
+        from a 200 alone. SOLD cannot publish; unpublish only changes ELIGIBLE. Retain/recover unresolved operations
+        rather than expiring them blindly. If a command result may have expired, keep the outcome PENDING and alert
+        for controlled reconciliation; do not infer failure from a rejected late retry.'
+      parameters:
+      - {$ref: user-api.yaml#/components/parameters/CorrelationId}
+      - {$ref: '#/components/parameters/idPath'}
+      - {$ref: '#/components/parameters/IdempotencyKeyHeader'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/VersionRequest'}
+      responses:
+        '200':
+          description: Confirmed Trade result, applied to Listing only when newer; SUCCEEDED operation.
+          headers:
+            X-Correlation-Id: {$ref: user-api.yaml#/components/headers/CorrelationId}
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+              description: Do not store caller-dependent listing or operation responses.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Operation'}
+        '400': {$ref: '#/components/responses/ValidationFailed'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        default: {$ref: '#/components/responses/UnexpectedError'}
+        '422': {$ref: '#/components/responses/KeyReused'}
+        '503': {$ref: '#/components/responses/UpstreamUnavailable'}
+  /api/v1/listings/{id}/unpublish:
+    post:
+      tags: [Listings]
+      operationId: unpublishListing
+      summary: Request withdrawal through Trade
+      description: 'Owner only, never archived. Require current contentVersion. Listing durably records a PENDING
+        operation before calling Trade and serializes all mutating intents per listing. Its UUIDv7 operationId becomes
+        the internal command key; freeze sellerId, eligible and last known Trade version (0 before initialization).
+        Trade atomically checks this version and state; Listing never decides tradability from its projection. On
+        version rejection, apply any newer authority snapshot before returning the error. On timeout/unavailability
+        return 503 with operationId, preserve PENDING and reconcile/retry exactly that command via the internal
+        command-result query. Block competing writes until resolved; never send a new command ID to guess the outcome.
+        Same public key while pending returns REQUEST_IN_PROGRESS with operationId. Completed retries replay the
+        final stored result. Publish may return unchanged RESERVED per the authority protocol: do not claim AVAILABLE
+        from a 200 alone. SOLD cannot publish; unpublish only changes ELIGIBLE. Retain/recover unresolved operations
+        rather than expiring them blindly. If a command result may have expired, keep the outcome PENDING and alert
+        for controlled reconciliation; do not infer failure from a rejected late retry.'
+      parameters:
+      - {$ref: user-api.yaml#/components/parameters/CorrelationId}
+      - {$ref: '#/components/parameters/idPath'}
+      - {$ref: '#/components/parameters/IdempotencyKeyHeader'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/VersionRequest'}
+      responses:
+        '200':
+          description: Confirmed Trade result, applied to Listing only when newer; SUCCEEDED operation.
+          headers:
+            X-Correlation-Id: {$ref: user-api.yaml#/components/headers/CorrelationId}
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+              description: Do not store caller-dependent listing or operation responses.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Operation'}
+        '400': {$ref: '#/components/responses/ValidationFailed'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        default: {$ref: '#/components/responses/UnexpectedError'}
+        '422': {$ref: '#/components/responses/KeyReused'}
+        '503': {$ref: '#/components/responses/UpstreamUnavailable'}
+components:
+  securitySchemes:
+    bearerAuth: {$ref: user-api.yaml#/components/securitySchemes/bearerAuth}
+  responses:
+    ValidationFailed:
+      description: 'VALIDATION_FAILED (400): invalid fields, malformed IDs/body, missing key or invalid filter range.'
+      headers:
+        X-Correlation-Id: {$ref: user-api.yaml#/components/headers/CorrelationId}
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+    Unauthenticated:
+      description: 'UNAUTHENTICATED (401): missing or invalid credentials.'
+      headers:
+        X-Correlation-Id: {$ref: user-api.yaml#/components/headers/CorrelationId}
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+    Forbidden:
+      description: 'FORBIDDEN (403): authenticated caller is not the immutable listing owner.'
+      headers:
+        X-Correlation-Id: {$ref: user-api.yaml#/components/headers/CorrelationId}
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+    NotFound:
+      description: 'NOT_FOUND (404): missing, archived or nonpublic listing for this caller, or unknown operation/command.'
+      headers:
+        X-Correlation-Id: {$ref: user-api.yaml#/components/headers/CorrelationId}
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+    Conflict:
+      description: '409: VERSION_CONFLICT, LISTING_LOCKED, LISTING_SOLD, STATE_CONFLICT or REQUEST_IN_PROGRESS;
+        see errors.md.'
+      headers:
+        X-Correlation-Id: {$ref: user-api.yaml#/components/headers/CorrelationId}
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+    KeyReused:
+      description: 'IDEMPOTENCY_KEY_REUSED (422): same key with different effective request, including target listing
+        ID.'
+      headers:
+        X-Correlation-Id: {$ref: user-api.yaml#/components/headers/CorrelationId}
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+    UpstreamUnavailable:
+      description: 'UPSTREAM_UNAVAILABLE (503): Trade unavailable or outcome unknown; not proof of rejection. Includes
+        operationId; poll the owner operation resource. No success is claimed.'
+      headers:
+        X-Correlation-Id: {$ref: user-api.yaml#/components/headers/CorrelationId}
+      content:
+        application/problem+json:
+          schema:
+            allOf:
+            - {$ref: '#/components/schemas/Problem'}
+            - type: object
+              required: [operationId]
+    UnexpectedError:
+      description: Shared errors.md mapping, including INTERNAL_ERROR (500) with safe generic detail.
+      headers:
+        X-Correlation-Id: {$ref: user-api.yaml#/components/headers/CorrelationId}
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+  schemas:
+    Problem:
+      allOf:
+      - {$ref: user-api.yaml#/components/schemas/Problem}
+      - type: object
+        properties:
+          operationId:
+            type: string
+            format: uuid
+            description: Application-generated UUIDv7 (ADR-007).
+      description: Shared RFC 9457 fields; operationId additionally identifies a recoverable owner publish/unpublish
+        attempt when present.
+    CreateListing:
+      type: object
+      additionalProperties: false
+      required: [title, description, category, condition, priceCents, imageRefs, suburb]
+      properties:
+        title: {$ref: '#/components/schemas/ListingTitle'}
+        description: {$ref: '#/components/schemas/ListingDescription'}
+        category: {$ref: '#/components/schemas/ListingCategory'}
+        condition: {$ref: '#/components/schemas/ListingCondition'}
+        priceCents: {$ref: '#/components/schemas/ListingPriceCents'}
+        imageRefs: {$ref: '#/components/schemas/ListingImageRefs'}
+        suburb: {$ref: '#/components/schemas/ListingSuburb'}
+      description: Complete metadata. Seller comes only from verified JWT sub. Unknown/address/coordinate properties
+        are rejected.
+    UpdateListing:
+      type: object
+      additionalProperties: false
+      required: [expectedContentVersion]
+      properties:
+        expectedContentVersion:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
+        title: {$ref: '#/components/schemas/ListingTitle'}
+        description: {$ref: '#/components/schemas/ListingDescription'}
+        category: {$ref: '#/components/schemas/ListingCategory'}
+        condition: {$ref: '#/components/schemas/ListingCondition'}
+        priceCents: {$ref: '#/components/schemas/ListingPriceCents'}
+        imageRefs: {$ref: '#/components/schemas/ListingImageRefs'}
+        suburb: {$ref: '#/components/schemas/ListingSuburb'}
+      description: 'PATCH assignments: at least one metadata field is required; fields cannot be null. Omitted values
+        are unchanged. Editing only DRAFT or confirmed OFFLINE, never AVAILABLE/RESERVED/SOLD or archived.'
+      anyOf:
+      - required: [title]
+      - required: [description]
+      - required: [category]
+      - required: [condition]
+      - required: [priceCents]
+      - required: [imageRefs]
+      - required: [suburb]
+    ListingView:
+      type: object
+      additionalProperties: false
+      required: [id, sellerId, title, description, category, condition, priceCents, imageRefs, suburb, status, contentVersion,
+        tradabilityVersion, archived, createdAt, updatedAt]
+      properties:
+        id: {$ref: '#/components/schemas/Id'}
+        sellerId: {$ref: '#/components/schemas/Id'}
+        title: {$ref: '#/components/schemas/ListingTitle'}
+        description: {$ref: '#/components/schemas/ListingDescription'}
+        category: {$ref: '#/components/schemas/ListingCategory'}
+        condition: {$ref: '#/components/schemas/ListingCondition'}
+        priceCents: {$ref: '#/components/schemas/ListingPriceCents'}
+        imageRefs: {$ref: '#/components/schemas/ListingImageRefs'}
+        suburb: {$ref: '#/components/schemas/ListingSuburb'}
+        status:
+          type: string
+          enum: [DRAFT, AVAILABLE, RESERVED, SOLD, OFFLINE]
+        contentVersion:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
+        tradabilityVersion:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 9007199254740991
+        archived:
+          type: boolean
+        createdAt: {$ref: '#/components/schemas/UtcTimestamp'}
+        updatedAt:
+          type: string
+          format: date-time
+          description: Metadata creation/edit/archive time in UTC; projection advances do not change contentVersion.
+          pattern: Z$
+      description: No exact address, private contact data or precise coordinates. status is a potentially stale
+        projection, never trading authority. tradabilityVersion=0 before first authority state. Nonowners only see
+        unarchived AVAILABLE/RESERVED/SOLD.
+    VersionRequest:
+      type: object
+      additionalProperties: false
+      required: [expectedContentVersion]
+      properties:
+        expectedContentVersion:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
+    ListingPage:
+      type: object
+      additionalProperties: false
+      required: [items, page, size, totalElements]
+      properties:
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/ListingView'}
+        page:
+          type: integer
+          minimum: 0
+        size:
+          type: integer
+          minimum: 1
+          maximum: 100
+        totalElements:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 9007199254740991
+    Operation:
+      type: object
+      additionalProperties: false
+      required: [id, listingId, action, status, state, error, createdAt, updatedAt]
+      properties:
+        id: {$ref: '#/components/schemas/Id'}
+        listingId: {$ref: '#/components/schemas/Id'}
+        action:
+          type: string
+          enum: [PUBLISH, UNPUBLISH]
+        status:
+          type: string
+          enum: [PENDING, SUCCEEDED, FAILED]
+        state:
+          anyOf:
+          - {$ref: tradable-listings-api.yaml#/components/schemas/TradabilityState}
+          - type: 'null'
+        error:
+          anyOf:
+          - {$ref: '#/components/schemas/Problem'}
+          - type: 'null'
+        createdAt: {$ref: '#/components/schemas/UtcTimestamp'}
+        updatedAt: {$ref: '#/components/schemas/UtcTimestamp'}
+      description: 'Owner-only durable operation. PENDING: state/error null; SUCCEEDED: state is the historical
+        authoritative command result, error null; FAILED: state null, error is final business rejection. It is not
+        a live tradability query. Transient transport failures remain PENDING, not FAILED.'
+      allOf:
+      - if:
+          properties:
+            status:
+              const: PENDING
+        then:
+          properties:
+            state:
+              type: 'null'
+            error:
+              type: 'null'
+      - if:
+          properties:
+            status:
+              const: SUCCEEDED
+        then:
+          properties:
+            state: {$ref: tradable-listings-api.yaml#/components/schemas/TradabilityState}
+            error:
+              type: 'null'
+      - if:
+          properties:
+            status:
+              const: FAILED
+        then:
+          properties:
+            state:
+              type: 'null'
+            error: {$ref: '#/components/schemas/Problem'}
+    ListingTitle:
+      type: string
+      minLength: 1
+      maxLength: 120
+      pattern: \S
+    ListingDescription:
+      type: string
+      minLength: 1
+      maxLength: 5000
+      pattern: \S
+    ListingCategory:
+      type: string
+      minLength: 1
+      maxLength: 40
+      pattern: ^[a-z][a-z0-9-]*$
+      description: Category key; no category-specific attributes or catalog validation in P0.
+    ListingCondition:
+      type: string
+      enum: [NEW, LIKE_NEW, GOOD, FAIR, POOR]
+    ListingPriceCents:
+      type: integer
+      format: int64
+      minimum: 0
+      maximum: 9007199254740991
+      description: Nonnegative AUD cents; integer only. Maximum is the interoperable JSON exact-integer bound, not
+        a valuation recommendation.
+    ListingImageRefs:
+      type: array
+      minItems: 1
+      maxItems: 10
+      uniqueItems: true
+      items:
+        type: string
+        minLength: 1
+        maxLength: 256
+        pattern: ^[A-Za-z0-9][A-Za-z0-9/_-]*(\.[A-Za-z0-9_-]+)?$
+      description: Opaque public image object references, not upload bytes, signed credentials, local paths or external
+        URLs.
+    ListingSuburb:
+      type: string
+      minLength: 1
+      maxLength: 100
+      pattern: \S
+      description: Public suburb/area name only. No street/unit address or precise coordinates are accepted.
+    Id:
+      type: string
+      format: uuid
+      description: Application-generated UUIDv7 (ADR-007).
+    UtcTimestamp:
+      type: string
+      format: date-time
+      description: UTC RFC 3339 timestamp with Z suffix.
+      pattern: Z$
+  parameters:
+    IdempotencyKeyHeader:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema:
+        type: string
+        format: uuid
+      description: Required UUID; 24-hour keyed response replay per ADR-006.
+    pageQuery:
+      name: page
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 0
+        maximum: 10000
+        default: 0
+    sizeQuery:
+      name: size
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+    sortQuery:
+      name: sort
+      in: query
+      required: false
+      schema:
+        type: string
+        enum: [NEWEST, PRICE_ASC, PRICE_DESC]
+        default: NEWEST
+    categoryQuery:
+      name: category
+      in: query
+      required: false
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 40
+        pattern: ^[a-z][a-z0-9-]*$
+        description: Category key; no category-specific attributes or catalog validation in P0.
+    conditionQuery:
+      name: condition
+      in: query
+      required: false
+      schema:
+        type: string
+        enum: [NEW, LIKE_NEW, GOOD, FAIR, POOR]
+    suburbQuery:
+      name: suburb
+      in: query
+      required: false
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 100
+        pattern: \S
+        description: Public suburb/area name only. No street/unit address or precise coordinates are accepted.
+    minPriceCentsQuery:
+      name: minPriceCents
+      in: query
+      required: false
+      schema:
+        type: integer
+        format: int64
+        minimum: 0
+        maximum: 9007199254740991
+    maxPriceCentsQuery:
+      name: maxPriceCents
+      in: query
+      required: false
+      schema:
+        type: integer
+        format: int64
+        minimum: 0
+        maximum: 9007199254740991
+    statusQuery:
+      name: status
+      in: query
+      required: false
+      schema:
+        type: string
+        enum: [AVAILABLE, RESERVED, SOLD]
+        default: AVAILABLE
+    includeArchivedQuery:
+      name: includeArchived
+      in: query
+      required: false
+      schema:
+        type: boolean
+        default: false
+    idPath:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+        description: Application-generated UUIDv7 (ADR-007).
+    expectedContentVersionQuery:
+      name: expectedContentVersion
+      in: query
+      required: true
+      schema:
+        type: integer
+        format: int64
+        minimum: 1
+        maximum: 9007199254740991
+    operationIdPath:
+      name: operationId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+        description: Application-generated UUIDv7 (ADR-007).

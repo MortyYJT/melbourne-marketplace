@@ -47,10 +47,13 @@ Example:
 | CONFLICT | 409 | Resource conflict |
 | STATE_CONFLICT | 409 | Operation incompatible with current state |
 | IDEMPOTENCY_KEY_REUSED | 422 | Same key used for a different request |
-| REQUEST_IN_PROGRESS | 409 | Equivalent request is still being processed |
+| REQUEST_IN_PROGRESS | 409 | Equivalent request or an unresolved listing authority operation is still being processed |
+| VERSION_CONFLICT | 409 | Expected listing contentVersion or Trade tradability version does not match; read the newer state before creating a new intent |
+| LISTING_LOCKED | 409 | Trade rejects unpublish outside ELIGIBLE (including already INELIGIBLE per the authority table), or a reservation prevents edit/archive |
+| LISTING_SOLD | 409 | Terminal SOLD prevents publication or metadata editing; soft archive does not reopen tradability |
 | RATE_LIMITED | 429 | Request rate exceeded |
 | INTERNAL_ERROR | 500 | Unexpected server failure |
-| UPSTREAM_UNAVAILABLE | 503 | Required upstream service unavailable |
+| UPSTREAM_UNAVAILABLE | 503 | Required upstream unavailable, including an uncertain publish/unpublish outcome; not proof that the command was rejected |
 
 Business exceptions expose the explicitly supplied safe detail. Unexpected failures always
 use `An unexpected error occurred.`; no exception class, stack trace, or internal message
@@ -68,3 +71,21 @@ the detail. The instance remains the request path, so path parameters are still 
 there. Framework status failures use the matching generic error code rather than an
 exception-supplied reason. Statuses without a defined generic mapping are treated as
 INTERNAL_ERROR (500); business-specific codes must be raised using BusinessException.
+
+## Listing and tradability details (M2-01 draft)
+
+- Content edits in AVAILABLE/archived states return STATE_CONFLICT; RESERVED edit/archive
+  returns LISTING_LOCKED; SOLD edits/publication return LISTING_SOLD. Archive of SOLD is a
+  local visibility change, not an authority transition. Missing/nonpublic listings use NOT_FOUND;
+  an authenticated nonowner mutation uses FORBIDDEN.
+- Listing publish/unpublish transport failures use UPSTREAM_UNAVAILABLE with an `operationId`
+  extension. REQUEST_IN_PROGRESS on those keyed commands also supplies that ID. Query the owner
+  operation resource; do not generate a new command to guess whether a timeout committed.
+  A transient response is not the final keyed result. Create's REQUEST_IN_PROGRESS does not
+  imply that an owner operation resource exists.
+- Internal 409 responses include `currentState` when the authority row exists. Listing can
+  apply that newer snapshot, but must not expose the internal snapshot in a public Problem.
+  This extension does not turn a failed conditional write into a success.
+- Replay the stored business status/body, with the current request's correlation transport
+  fields. Unknown/expired command records and a matching current state do not establish the
+  original command outcome. Keep uncertain operations observable/recoverable.
