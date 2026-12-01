@@ -50,6 +50,26 @@ Both remote commands start from the remote user's home, so a relative destinatio
 has the same meaning for rsync and activation. The destination sent to rsync is
 plain `host:marketplace/.staging/<attempt>/`, without shell expansion syntax.
 
+## Release versioning
+
+Record the release in [CHANGELOG.md](../CHANGELOG.md) before shipping. After
+`ship.sh` succeeds and reports `activation=healthy`, create an annotated `vX.Y.Z`
+tag on the deployed commit and push that tag:
+
+```sh
+# Use the full SHA from the shipped bundle's REVISION / activation log.
+deployed_commit=FULL_DEPLOYED_SHA
+git -c user.name=MortyYJT -c user.email=MortyYJT@users.noreply.github.com \
+  tag -a vX.Y.Z "$deployed_commit" -m "Release vX.Y.Z"
+git push origin refs/tags/vX.Y.Z
+```
+
+Use the deployed SHA even if the checkout has advanced. Tags identify healthy
+deployments; `0.1.0-SNAPSHOT` JAR names and shipping/rollback behavior are unchanged.
+For the initial backfill, tags `v0.1.0`, `v0.2.0` and `v0.3.0` identify `71c7b16`,
+`3e42efc` and `bdda126` respectively. These tags are created locally; the lead
+pushes them after review and merge.
+
 ## One transfer, then activation
 
 Every invocation creates a new attempt ID, even for the same Git SHA. One
