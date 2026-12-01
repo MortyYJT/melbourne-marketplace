@@ -1,6 +1,6 @@
 # ADR-001 Version matrix
 
-Status: proposed — finalised by task M0-03 with recorded evidence
+Status: accepted — M0-03 compatibility verified on 2026-12-01 (M4 client selections remain deferred)
 
 ## Candidate matrix
 | Component | Candidate | Why |
@@ -71,14 +71,133 @@ Its SHA-256 matched the checksum in the
 [Adoptium assets API](https://api.adoptium.net/v3/assets/latest/21/hotspot?architecture=aarch64&image_type=jdk&os=mac&vendor=eclipse):
 `48067f2b7c958ed104a9d8a5749be7d25220b0a356b4d2d1bcfaab3e16ad0b14`.
 
-This selection does not finalise the ADR: M0-03 must still prove Nacos, database,
-Redis and messaging compatibility with real components. Redisson remains on the
-candidate 3.x line rather than adopting a new major release in the skeleton.
+At M0-01 this selection was provisional pending the real-component checks below.
+Redisson remains on the chosen 3.x line rather than adopting a new major release.
 
 ## Rejected for now
 Boot 4.x (ecosystem lag), Kafka, Seata, Kubernetes, sharding (PRD §4.3).
 
-## Verification (M0-03)
-Minimal integration tests proving: Boot app starts with Nacos discovery; gateway routes to a
-registered service; MyBatis-Plus + Flyway against PostgreSQL (Testcontainers); RocketMQ
-send/consume incl. a delayed message; Redisson lock. Record exact versions + test output here.
+## Accepted compatibility matrix (M0-03)
+
+Verified locally on 2026-12-01 using Temurin 21.0.13.1+2, Maven 3.9.16 and Docker Desktop
+29.6.1 on Apple Silicon. No previously pinned version needed changing.
+
+| Component | Exact tested version | Evidence / role |
+|---|---|---|
+| Spring Boot | 3.5.16 | Entire reactor, real DB application context, service entry points |
+| Spring Cloud BOM | 2025.0.3 | Gateway and load-balancer dependencies below |
+| Spring Cloud Alibaba / discovery starter | 2025.0.0.0 | Real user and listing registrations |
+| Nacos server / client | 2.5.1 / 3.0.3 | Both registrations healthy, gateway resolves user |
+| Gateway WebFlux / LoadBalancer | 4.3.5 / 4.3.3 | `/api/v1/users/**` through `lb://marketplace-user` |
+| MyBatis-Plus Boot 3 starter | 3.5.19 | Insert/select/update/delete on migrated table |
+| Flyway core + PostgreSQL module | 11.7.2 | Boot migration at startup; successful history row |
+| PostgreSQL server / JDBC driver | 17.12 (`postgres:17`) / 42.7.11 | Real Testcontainers PostgreSQL |
+| Redis server / Redisson | 7.4.12 (`redis:7.4`) / 3.52.0 | Independent clients contend, then transfer lock |
+| RocketMQ broker | 5.3.2 | Real isolated NameServer + broker Compose fixture |
+| RocketMQ Spring starter | 2.3.6 | `RocketMQTemplate` normal and timestamp-timer sends |
+| RocketMQ remoting client/common/ACL family | 5.3.1 | Resolved by Alibaba BOM; actual tested dependency tree |
+| Testcontainers | 1.21.4 | Boot-managed JUnit/PostgreSQL/Redis/Compose fixtures |
+
+The accepted scope is this engineering matrix and these integration paths. The Elasticsearch
+Java client and Debezium selections are still M4 work; neither is claimed tested by this spike.
+
+### Messaging decision
+
+Choose **remoting `rocketmq-spring-boot-starter:2.3.6`**. It worked with Boot 3.5.16 and broker
+5.3.2 for both normal delivery and absolute timestamp timers through
+`RocketMQTemplate.syncSendDeliverTimeMills`. The ordinary and delayed bodies were consumed by
+an actual `DefaultMQPushConsumer`. The final timer was scheduled at `1796118356983` ms UTC and
+received at `1796118357100` ms UTC: **117 ms after due time**. It did not arrive during the
+first two seconds of its five-second delay. The assertion allows the broker's one-second timer
+granularity; it does not claim hard real-time scheduling.
+
+The starter's upstream parent selects client 5.3.2, but our existing Alibaba BOM resolves the
+remoting family to **5.3.1**. The successful test used that actual resolution; it is recorded
+explicitly rather than silently claiming the client matched the broker. No override or BOM
+change was required. This proves the used APIs, not every possible mixed-patch feature.
+
+The existing NameServer/broker topology serves remoting directly; no proxy is required.
+`rocketmq-client-java` gRPC would require a proxy and a different topology. It was not selected
+or claimed incompatible: the simpler existing transport passed the requested checks. See
+[Apache's Spring integration](https://github.com/apache/rocketmq-spring) and
+[delay-message behavior](https://rocketmq.apache.org/docs/featureBehavior/02delaymessage/).
+
+The spike initially tried creating a topic through the default `TBW102` route, which was not
+published during startup. It now explicitly provisions the topic with the bundled broker
+admin tool and awaits its NameServer route. Broker readiness and topic-route publication are
+different events; this was a fixture readiness issue, not evidence of a version incompatibility.
+
+### Commands and real output
+
+From the repository root, with JDK 21 selected:
+
+```sh
+infrastructure/scripts/down.sh
+./mvnw -B verify
+infrastructure/scripts/up.sh core
+infrastructure/scripts/wait-healthy.sh
+python3 infrastructure/compatibility/discovery-smoke.py
+infrastructure/scripts/down.sh
+python3 infrastructure/compatibility/server-lite-smoke.py
+```
+
+The successful full build output was:
+
+```text
+COMPAT PASS: Flyway migration + MyBatis-Plus insert/select/update/delete on PostgreSQL 17
+COMPAT PASS: Redisson lock excludes another client and transfers after release on Redis 7.4
+COMPAT PASS: RocketMQ starter 2.3.6 / broker 5.3.2 normal + timer; due=1796118356983 received=1796118357100 lagMs=117
+Tests run: 3, Failures: 0, Errors: 0, Skipped: 0
+BUILD SUCCESS
+Total time: 46.788 s
+```
+
+Aggregated Surefire/Failsafe XML reports: **44 tests, 0 failures, 0 errors, 0 skipped**.
+The three new component integration tests all ran against Docker. They use
+`@Testcontainers(disabledWithoutDocker = true)`, so a machine without Docker skips those
+integration tests rather than hanging on an unavailable component. The existing context tests
+also passed with discovery disabled and no Nacos server running.
+
+The discovery smoke launched the actual user, listing and gateway application entry points
+with their test classpaths and `compat` profile. Nacos returned healthy user `127.0.0.1:19081`
+and listing `127.0.0.1:19082` registrations. The actual gateway response was:
+
+```text
+COMPAT PASS: gateway /api/v1/users/compat -> lb://marketplace-user: {"probe": "nacos-lb", "service": "marketplace-user"}
+COMPAT PASS: unchanged server-lite stack, no infra/profile, {"status": "UP", "services": {"user": {"status": "UP"}, "listing": {"status": "UP"}, "trade": {"status": "UP"}}}
+```
+
+The latter ran the current packaged JARs through the unmodified server-lite Dockerfile and
+Compose file in a unique local project with no infrastructure. Its containers and networks
+were removed. Dev core was also stopped; Testcontainers cleaned its generated projects and
+volumes. There are no remaining spike service processes or containers.
+
+Reproduction details: [compatibility README](../../infrastructure/compatibility/README.md).
+Actual successful output excerpts and resolved dependency versions:
+[build](../../infrastructure/compatibility/evidence/verify.txt),
+[discovery](../../infrastructure/compatibility/evidence/discovery.txt),
+[server-lite](../../infrastructure/compatibility/evidence/server-lite.txt),
+[dependencies](../../infrastructure/compatibility/evidence/dependencies.txt).
+The database test was first observed failing with `relation "compat_account" does not exist`;
+adding the Flyway migration made that same test pass. The Redis exclusion test passed against
+a real Redis instance, with two distinct clients rather than reentrant calls from one client.
+
+### What M1-02 must know
+
+- Spike dependencies and fixtures are **test-scoped**. Production user/listing/gateway JARs
+  have not acquired infrastructure dependencies. M1 must deliberately add its runtime DB
+  starter, driver and both Flyway modules, and configure the datasource in an opt-in profile
+  while server-lite still needs to start without a database. Do not copy the spike table into
+  business migrations: it is a disposable compatibility fixture.
+- Keep MyBatis-Plus at 3.5.19 and let Boot manage Flyway 11.7.2 and JDBC 42.7.11. The separate
+  `flyway-database-postgresql` module is required in addition to core. Use each service's own
+  database role and preserve the existing common web/error/internal-token behavior.
+- Discovery needs both Nacos HTTP 8848 and client gRPC 9848. The tested Nacos client is 3.0.3
+  against server 2.5.1. The test profile advertises loopback for host Java processes; container
+  deployment must advertise an address reachable by its gateway.
+- Load-balanced gateway routes require the LoadBalancer starter and the current
+  `spring.cloud.gateway.server.webflux.routes` configuration prefix. Keep server-lite's static
+  health URLs and no-infrastructure defaults intact.
+- Timer delivery is not an expiry correctness mechanism by itself. M3 still needs its database
+  state checks/fallback and idempotent consumption. This spike tests a fixed Redisson lease;
+  it does not validate watchdog renewal or business lock policy.
