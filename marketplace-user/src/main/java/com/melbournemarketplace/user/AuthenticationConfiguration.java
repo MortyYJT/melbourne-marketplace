@@ -3,6 +3,7 @@ package com.melbournemarketplace.user;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.melbournemarketplace.common.ErrorCode;
 import com.melbournemarketplace.common.Problems;
+import com.melbournemarketplace.common.JwtValidation;
 import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.jwk.*;
 import com.nimbusds.jose.jwk.source.ImmutableJWKSet;
@@ -15,10 +16,7 @@ import java.security.interfaces.RSAPublicKey;
 import java.security.spec.PKCS8EncodedKeySpec;
 import java.security.spec.X509EncodedKeySpec;
 import java.time.Clock;
-import java.time.Duration;
-import java.time.Instant;
 import java.util.Base64;
-import java.util.Objects;
 import org.redisson.Redisson;
 import org.redisson.api.RedissonClient;
 import org.redisson.config.Config;
@@ -33,7 +31,6 @@ import org.springframework.security.config.annotation.web.configurers.AbstractHt
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
 import org.springframework.security.oauth2.jwt.*;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
@@ -66,20 +63,8 @@ class AuthenticationConfiguration {
     @Bean
     JwtDecoder jwtDecoder(RSAKey key) throws Exception {
         var decoder = NimbusJwtDecoder.withPublicKey(key.toRSAPublicKey()).build();
-        var claimConverter = MappedJwtClaimSetConverter.withDefaults(java.util.Map.of());
-        decoder.setClaimSetConverter(raw -> {
-            var converted = claimConverter.convert(raw);
-            // Spring otherwise synthesizes a missing iat from exp, hiding a required-claim failure.
-            if (raw.get("iat") == null) converted.remove("iat");
-            return converted;
-        });
-        var subject = new JwtClaimValidator<String>("sub",
-                value -> value != null && value.matches("[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}"));
-        var id = new JwtClaimValidator<String>("jti", value -> value != null && !value.isBlank());
-        var issued = new JwtClaimValidator<Instant>("iat", Objects::nonNull);
-        var expires = new JwtClaimValidator<Instant>("exp", Objects::nonNull);
-        decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(
-                new JwtTimestampValidator(Duration.ZERO), subject, id, issued, expires));
+        decoder.setClaimSetConverter(JwtValidation::claims);
+        decoder.setJwtValidator(JwtValidation.validator());
         return decoder;
     }
 

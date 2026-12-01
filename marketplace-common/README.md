@@ -1,7 +1,8 @@
 # marketplace-common
 
-A technical library for blocking Spring MVC services. It has no domain model, database
-access, HTTP clients, or JWT authentication. Add a Maven dependency on
+A technical library for blocking Spring MVC services, with error/filter/ID helpers and
+optional JWT resource-server configuration. It has no domain model, database access or
+application service-client interfaces. Add a Maven dependency on
 `com.melbournemarketplace:marketplace-common` using the reactor version.
 
 ## Automatic MVC setup
@@ -59,3 +60,18 @@ Incoming correlation IDs are tracing labels, never proof of identity or authoriz
 The common module does not change gateway logging or security configuration.
 
 Async MVC dispatch needs explicit MDC propagation.
+
+## Servlet resource servers
+
+Listing and trade add the optional OAuth2 resource-server dependency and configure
+`marketplace.auth.jwk-set-uri`. `ServletResourceServerAutoConfiguration` then installs
+RS256 verification from the private user JWKS endpoint and a stateless filter chain.
+Health is public; internal routes still require the existing internal-token filter;
+all other routes require JWT authentication. Services can supply their own
+`SecurityFilterChain`/`JwtDecoder`; the defaults back off. User keeps its own policy.
+
+`JwtValidation` shares required raw-claim checks and zero-skew validation with user and
+the WebFlux gateway. Common's servlet security configuration does not activate in
+reactive apps. `Problems.create` also accepts an explicit correlation ID for reactive
+callers, where thread-local MDC is not the request context. JWT decoding uses lazy
+private JWKS fetches with 1s connect / 2s read timeouts; startup needs no live user.

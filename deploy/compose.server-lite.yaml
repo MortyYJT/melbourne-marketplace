@@ -37,9 +37,8 @@ services:
       USER_URL: http://user:8081
       LISTING_URL: http://listing:8082
       TRADE_URL: http://trade:8083
-      SPRING_CONFIG_ADDITIONAL_LOCATION: file:/app/gateway-routes.yml
-    volumes:
-      - ./gateway-routes.yml:/app/gateway-routes.yml:ro
+      REDIS_ADDRESS: redis://redis:6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
     depends_on: [user, listing, trade]
 
   user:
@@ -78,6 +77,8 @@ services:
       dockerfile: Dockerfile.runtime
       args:
         MODULE: marketplace-listing
+    environment:
+      USER_URL: http://user:8081
 
   trade:
     <<: *jvm
@@ -87,6 +88,8 @@ services:
       dockerfile: Dockerfile.runtime
       args:
         MODULE: marketplace-trade
+    environment:
+      USER_URL: http://user:8081
 
   postgres:
     image: postgres:17-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
