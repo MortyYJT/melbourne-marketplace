@@ -1,0 +1,65 @@
+package com.melbournemarketplace.trade;
+
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.melbournemarketplace.common.BusinessException;
+import com.melbournemarketplace.common.ErrorCode;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
+import java.util.UUID;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+class TradabilityService {
+    record Result(int status, ErrorCode code, TradabilityState state) {
+        static Result success(TradabilityState state) { return new Result(200, null, state); }
+        static Result error(ErrorCode code, TradabilityState state) { return new Result(code.status().value(), code, state); }
+    }
+    record EffectiveRequest(UUID listingId, EligibilityCommand command) {}
+    private final TradabilityMapper database;
+    private final ObjectMapper json;
+    TradabilityService(TradabilityMapper database, ObjectMapper json) { this.database = database; this.json = json; }
+
+    TradabilityState get(UUID id) {
+        var state = database.find(id);
+        if (state == null) throw new BusinessException(ErrorCode.NOT_FOUND, "Listing authority not found.");
+        return state;
+    }
+
+    @Transactional(rollbackFor = JsonProcessingException.class)
+    public Result command(UUID id, UUID key, EligibilityCommand input) throws JsonProcessingException {
+        String hash;
+        try {
+            hash = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                    .digest(json.writeValueAsBytes(new EffectiveRequest(id, input))));
+        } catch (NoSuchAlgorithmException exception) { throw new IllegalStateException("SHA-256 is required by the JDK", exception); }
+        database.expire(key);
+        // The unique command insert waits for a duplicate transaction; rollback removes the claim too.
+        if (database.claim(key, hash) == 0) {
+            var stored = database.stored(key);
+            if (!stored.requestHash().equals(hash)) throw new BusinessException(ErrorCode.IDEMPOTENCY_KEY_REUSED, "Command ID was used for a different request.");
+            return json.readValue(stored.responseBody(), Result.class);
+        }
+        var result = apply(id, input);
+        database.complete(key, result.status(), json.writeValueAsString(result));
+        return result;
+    }
+
+    private Result apply(UUID id, EligibilityCommand input) {
+        if (input.eligible() && input.expectedVersion() == 0 && database.initialize(id, input.sellerId()) == 1) {
+            return Result.success(database.find(id));
+        }
+        var state = database.lock(id);
+        if (state == null) return Result.error(input.eligible() ? ErrorCode.VERSION_CONFLICT : ErrorCode.NOT_FOUND, null);
+        if (!state.sellerId().equals(input.sellerId())) return Result.error(ErrorCode.FORBIDDEN, null);
+        if (state.version() != input.expectedVersion()) return Result.error(ErrorCode.VERSION_CONFLICT, state);
+        if (state.status() == TradabilityState.Status.SOLD) return Result.error(ErrorCode.LISTING_SOLD, state);
+        if (input.eligible()) {
+            if (state.status() != TradabilityState.Status.INELIGIBLE) return Result.success(state);
+        } else if (state.status() != TradabilityState.Status.ELIGIBLE) return Result.error(ErrorCode.LISTING_LOCKED, state);
+        database.transition(id, state.version(), input.eligible() ? TradabilityState.Status.ELIGIBLE : TradabilityState.Status.INELIGIBLE);
+        return Result.success(database.find(id));
+    }
+}
