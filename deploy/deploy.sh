@@ -137,7 +137,7 @@ finish() {
     set +e
     if [ "$live_touched" = true ] && [ "$committed" = false ]; then
         record 'activation=failed; restoring previous deployment'
-        if grep -q '^  postgres:' "$release/deploy/compose.server-lite.yaml"; then
+        if [ -n "$previous" ] && grep -q '^  postgres:' "$release/deploy/compose.server-lite.yaml"; then
             compose_release "$release" stop web gateway user listing trade
         else
             compose_release "$release" down
@@ -221,7 +221,11 @@ else
     replace_pointer "revisions/$revision" "../releases/$id"
 fi
 live_touched=true
-compose_release "$release" up -d --no-build --pull never
+if [ -n "$registered" ] && [ -n "$previous" ]; then
+    compose_release "$release" up -d --no-build --pull never --no-deps web gateway user listing trade
+else
+    compose_release "$release" up -d --no-build --pull never
+fi
 healthy "$release"
 verify_running_images "$release"
 containers=$(compose_release "$release" ps -q)
