@@ -14,6 +14,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.List;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
@@ -44,6 +45,7 @@ class GatewayAuthTests {
             .withCommand("redis-server", "--requirepass", REDIS_PASSWORD);
     static final AtomicInteger API_REQUESTS = new AtomicInteger();
     static final AtomicInteger JWKS_REQUESTS = new AtomicInteger();
+    static final AtomicBoolean JWKS_DOWN = new AtomicBoolean();
     static final JWKSet ORIGINAL_KEYS = new JWKSet(publicKey(KEYS, "gateway-test"));
     static final AtomicReference<JWKSet> PUBLISHED_KEYS = new AtomicReference<>(ORIGINAL_KEYS);
     static final DisposableServer USER = HttpServer.create().host("localhost").port(0)
@@ -51,6 +53,9 @@ class GatewayAuthTests {
                 response.header("Content-Type", "application/json");
                 if (request.uri().equals("/.well-known/jwks.json")) {
                     JWKS_REQUESTS.incrementAndGet();
+                    if (JWKS_DOWN.get()) {
+                        return response.status(503).sendString(Mono.just("{\"error\":\"unavailable\"}"));
+                    }
                     return response.sendString(Mono.just(PUBLISHED_KEYS.get().toString()));
                 }
                 API_REQUESTS.incrementAndGet();
@@ -93,6 +98,32 @@ class GatewayAuthTests {
         var claims = claims();
         claims.put("exp", Instant.now().minusSeconds(1).getEpochSecond());
         unauthorized(token(claims, KEYS));
+    }
+
+    @Test
+    void jwksOutageReturns503AndRecoversOnTheVeryNextRequest() throws Exception {
+        var recovered = keys();
+        String access = token(claims(), recovered, "recovered-key");
+        try {
+            PUBLISHED_KEYS.set(new JWKSet(List.of(publicKey(KEYS, "gateway-test"), publicKey(recovered, "recovered-key"))));
+            // Expire any successful response cached by a preceding test.
+            Thread.sleep(3100);
+            JWKS_DOWN.set(true);
+            client.get().uri("/api/v1/users/me").headers(headers -> headers.setBearerAuth(access))
+                    .header("X-Correlation-Id", "jwks-outage-42").exchange()
+                    .expectStatus().isEqualTo(503)
+                    .expectHeader().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                    .expectBody().jsonPath("$.code").isEqualTo("UPSTREAM_UNAVAILABLE")
+                    .jsonPath("$.correlationId").isEqualTo("jwks-outage-42");
+            int afterFailure = JWKS_REQUESTS.get();
+            JWKS_DOWN.set(false);
+            client.get().uri("/api/v1/users/me").headers(headers -> headers.setBearerAuth(access))
+                    .exchange().expectStatus().isOk();
+            assertThat(JWKS_REQUESTS.get() - afterFailure).isEqualTo(1);
+        } finally {
+            JWKS_DOWN.set(false);
+            PUBLISHED_KEYS.set(ORIGINAL_KEYS);
+        }
     }
 
     @Test

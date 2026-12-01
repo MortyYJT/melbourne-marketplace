@@ -58,7 +58,8 @@ class GatewaySecurityConfiguration {
                 .responseTimeout(Duration.ofSeconds(2));
         var client = WebClient.builder().clientConnector(new ReactorClientHttpConnector(transport)).build();
         // Cache one endpoint response, not attacker-controlled kid entries; concurrent misses share the fetch.
-        var jwks = client.get().uri(uri).retrieve().bodyToMono(String.class).cache(refreshInterval);
+        var jwks = client.get().uri(uri).retrieve().bodyToMono(String.class)
+                .cache(body -> refreshInterval, error -> Duration.ZERO, () -> Duration.ZERO);
         var cachedClient = WebClient.builder().exchangeFunction(request -> jwks.map(body ->
                 // Each decoder fetch needs its own consumable response body.
                 ClientResponse.create(HttpStatus.OK).header("Content-Type", MediaType.APPLICATION_JSON_VALUE)
@@ -67,7 +68,8 @@ class GatewaySecurityConfiguration {
                 .webClient(cachedClient).build();
         decoder.setClaimSetConverter(JwtValidation::claims);
         decoder.setJwtValidator(JwtValidation.validator());
-        return decoder;
+        return token -> decoder.decode(token).onErrorMap(IllegalStateException.class,
+                exception -> new JwtException("JWKS unavailable", exception));
     }
 
     @Bean
