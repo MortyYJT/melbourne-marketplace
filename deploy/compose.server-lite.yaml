@@ -21,6 +21,7 @@ services:
 
   gateway:
     <<: *jvm
+    mem_limit: 384m
     image: marketplace/${RELEASE_ID:-local}/gateway:${IMAGE_TAG:-local}
     build:
       context: .
@@ -38,6 +39,7 @@ services:
 
   user:
     <<: *jvm
+    mem_limit: 384m
     image: marketplace/${RELEASE_ID:-local}/user:${IMAGE_TAG:-local}
     build:
       context: .

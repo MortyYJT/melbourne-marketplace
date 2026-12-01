@@ -180,7 +180,8 @@ market.mortyyjt.site {
 Back up, validate and gracefully reload Caddy when changing its configuration;
 verify existing sites too. Set the domain's DNS A record separately.
 
-Container limits total 1,056 MiB: four JVMs at 256 MiB and nginx at 32 MiB. JVM
+Container limits total 1,472 MiB: gateway/user at 384 MiB, listing/trade at
+256 MiB, PostgreSQL at 128 MiB, and Redis/nginx at 32 MiB each. JVM
 defaults remain `-Xmx160m -XX:+UseSerialGC -XX:MaxMetaspaceSize=96m`. Native buffers,
 code cache and thread stacks also consume memory; the gateway has shown tight
 headroom locally. This is a single-node demo with simulated payments, not HA.
@@ -274,7 +275,7 @@ volumes. It does not reverse schema changes: Flyway migrations are forward-only,
 so application rollback is safe only while the previous application supports the
 new schema. Back up data separately before incompatible migrations. Named-volume
 names depend on the Compose project; keep the production project name stable.
-The combined hard memory limit is now 1,216 MiB, so measure the real shared host
+The combined hard memory limit is now 1,472 MiB, so measure the real shared host
 before adding more infrastructure. Rollback does not downgrade PG/Redis images.
 
 The deploy-only gateway route file forwards `/api/v1/auth/**` and
@@ -284,3 +285,9 @@ remains the separate M1-03 task. These routes do not expose internal/JWKS paths.
 Registered-release recovery also reconciles only the five application services
 with `--no-deps`. Start or repair stopped data services separately before app
 rollback; rollback deliberately never reconciles their containers.
+
+The user and gateway container limits were increased to 384 MiB after local
+samples reached their old 256 MiB caps. JVM flags are unchanged: the additional
+space is for native buffers, code cache, threads and other non-heap memory, not a
+larger Java heap. The replacement stack fits the owner's updated approximately
+2.0 GiB available budget; monitor the actual shared host after replacement.
