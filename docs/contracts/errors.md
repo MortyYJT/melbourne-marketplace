@@ -47,7 +47,7 @@ Example:
 | CONFLICT | 409 | Resource conflict |
 | STATE_CONFLICT | 409 | Operation incompatible with current state |
 | IDEMPOTENCY_KEY_REUSED | 422 | Same key used for a different request |
-| REQUEST_IN_PROGRESS | 409 | Equivalent request is actively being processed, or a competing write is blocked by an IN_PROGRESS/UNCERTAIN authority idempotency row |
+| REQUEST_IN_PROGRESS | 409 | Equivalent request has an active execution claim, or a competing write is blocked by an IN_PROGRESS/UNCERTAIN authority row (including a lapsed lease) |
 | VERSION_CONFLICT | 409 | Expected listing contentVersion or Trade tradability version does not match; read the newer state before creating a new intent |
 | LISTING_LOCKED | 409 | Trade rejects unpublish outside ELIGIBLE (including already INELIGIBLE per the authority table), or a reservation prevents edit/archive |
 | LISTING_SOLD | 409 | Terminal SOLD prevents publication or metadata editing; soft archive does not reopen tradability |
@@ -77,18 +77,42 @@ INTERNAL_ERROR (500); business-specific codes must be raised using BusinessExcep
 - Content edits in AVAILABLE/archived states return STATE_CONFLICT; RESERVED edit/archive
   returns LISTING_LOCKED; SOLD edits/publication return LISTING_SOLD. Archive of SOLD is a
   local visibility change, not an authority transition. Missing/nonpublic listings use NOT_FOUND;
-  an authenticated nonowner mutation uses FORBIDDEN.
-- Listing publish/unpublish transport failure/timeout returns UPSTREAM_UNAVAILABLE without
-  operationId. The existing idempotency row retains its frozen command and becomes UNCERTAIN;
-  release only execution ownership. Retry the same key and body, not a fresh intent. An identical
-  retry may reclaim UNCERTAIN, whereas an active duplicate or competing edit/archive/authority
-  command returns REQUEST_IN_PROGRESS. Different payload for the same key returns
-  IDEMPOTENCY_KEY_REUSED. A transient 409 REQUEST_IN_PROGRESS is not a final business result.
-- Internal 409 responses include `currentState` when the authority row exists. Listing can
+  nonowner mutations of hidden listings also return NOT_FOUND. FORBIDDEN applies only when
+  the listing is publicly visible to that nonowner.
+- Listing uses a 30-second execution lease. IN_PROGRESS with an expired lease is treated as
+  UNCERTAIN: same-key retry reclaims the frozen command, while competing writes stay blocked.
+  On Trade 5xx/timeout/transport failure, return UPSTREAM_UNAVAILABLE without operationId and
+  release only execution ownership. A changed payload for the same public key still returns
+  IDEMPOTENCY_KEY_REUSED before Trade I/O. Listing's own active-claim REQUEST_IN_PROGRESS is
+  transient; the Trade-response mapping below is separate from local validation/authentication.
+- The three documented internal business 409 responses include `currentState` when the authority row exists. Listing can
   apply that newer snapshot, but must not expose the internal snapshot in a public Problem.
   This extension does not turn a failed conditional write into a success.
-- Replay the stored business status/body, with the current request's correlation transport
-  fields. Only a confirmed Trade result completes the existing row; events/current state do not
-  clear uncertainty. Owner same-key retry is the recovery path. UNCERTAIN Listing rows are not
-  removed by the 24h cleanup; completed records keep ADR-006 retention. No operation resource,
-  separate journal or command-result query is introduced.
+- Replay the stored business status/body with the current request's correlation fields.
+  Final completion follows the mapping below; events/projections never resolve uncertainty.
+  UNCERTAIN and lease-lapsed IN_PROGRESS Listing rows are not removed by 24h cleanup; completed
+  rows keep ADR-006 retention. Only the current claim may complete/release the row. No separate
+  journal, operation resource or command-result query is introduced.
+
+### Trade eligibility response to public outcome
+
+| Trade result | Public result | Existing Listing row |
+| --- | --- | --- |
+| 200 | 200 confirmed result | COMPLETED |
+| 409 VERSION_CONFLICT / LISTING_LOCKED / LISTING_SOLD | 409 same code | COMPLETED |
+| 404 | 409 STATE_CONFLICT | COMPLETED |
+| 5xx, timeout or transport failure | 503 UPSTREAM_UNAVAILABLE | UNCERTAIN; release claim |
+| 401/403/422 or other unexpected 4xx | 500 INTERNAL_ERROR | COMPLETED |
+
+Trade 200 updates the projection under its version guard and completes the row with the public
+result. Documented business conflicts complete with that public code. Trade inserts its internal
+idempotency row in the business transaction, so rollback/crash leaves no orphan IN_PROGRESS;
+Trade REQUEST_IN_PROGRESS is not expected and maps as an unexpected 4xx if returned. Never
+pass a Trade 401 through to the caller; the public 500 uses generic safe INTERNAL_ERROR detail.
+Local missing/invalid bearer tokens still return 401 under the normal authentication contract.
+
+Unpublish of DRAFT is a local 409 STATE_CONFLICT check for a new intent before Trade is called,
+after same-key replay/reclaim and competing-row checks. A Trade 404 maps to that same code.
+After Trade's 24h result retention expires, a same-key retry can complete with VERSION_CONFLICT
+even if originally applied. It does not prove no prior effect: frozen expectedVersion prevents
+double apply and the event converges the projection. Retain the original key/body for retry.

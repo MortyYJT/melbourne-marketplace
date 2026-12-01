@@ -10,14 +10,18 @@ info:
     422. Correlation transport fields are refreshed on replay. See README.md for protocol/review decisions and errors.md
     for shared RFC 9457 errors. Authenticate and authorize before keyed replay; completed replay precedes current
     resource version/state checks. Restrictions on archived state and expectedContentVersion apply to new intents,
-    not completed same-request replay. Publish/unpublish use the existing ADR-006 row: IN_PROGRESS, UNCERTAIN or
-    COMPLETED. Retain its frozen internal command and request hash. On Trade transport failure/timeout return 503
-    and release only execution ownership, marking UNCERTAIN; do not delete the row. Same-intent/same-key retry claims
-    that row and re-sends the frozen command without recapturing expectedVersion. IN_PROGRESS/UNCERTAIN authority
-    rows block competing writes. Events converge projections but never resolve uncertainty. Only a final confirmed
-    Trade result completes the row with its stored public response; transient REQUEST_IN_PROGRESS leaves it UNCERTAIN
-    after releasing the execution claim. UNCERTAIN rows are exempt from the 24h cleanup; completed rows follow ADR-006
-    retention.'
+    not completed same-request replay. Publish/unpublish reuse the ADR-006 row with frozen command ID, expectedVersion
+    and payload. Listing uses a 30-second execution lease, longer than the 2s Trade timeout. IN_PROGRESS with lease_until
+    <= now is treated exactly as UNCERTAIN: only a same-key retry reclaims and re-sends the frozen command; competing
+    writes remain blocked. UNCERTAIN and lease-lapsed IN_PROGRESS rows are exempt from 24h cleanup. Only the current
+    execution claim may update/complete the row, so an old holder cannot overwrite a newer retry''s result. Completed
+    rows follow ADR-006 retention. Trade outcomes map to public responses and row transitions by the table in README.md/errors.md;
+    events converge projections but never resolve uncertainty.
+
+    For a nonowner mutation, return 404 when the listing is not publicly visible to that caller; return 403 only
+    for a publicly visible listing. Public GET/browse permits anonymous requests, but a supplied bearer token must
+    be authenticated, including the gateway denylist check; never downgrade an invalid/revoked bearer to anonymous.
+    /api/v1/listings/mine is always private and must not match the public /{id} matcher.'
 servers:
 - url: /
   description: Public gateway origin
@@ -109,7 +113,8 @@ paths:
       operationId: listMyListings
       summary: Browse only the authenticated owner listings
       description: Owner is JWT sub, never a request sellerId. Same sorting/filter rules as public browse. Omitted
-        status includes all five statuses. includeArchived=true includes both archived and unarchived records.
+        status includes all five statuses. includeArchived=true includes both archived and unarchived records. This
+        private route must not match the gateway public /{id} matcher.
       parameters:
       - {$ref: user-api.yaml#/components/parameters/CorrelationId}
       - {$ref: '#/components/parameters/pageQuery'}
@@ -183,7 +188,8 @@ paths:
         intents locally; an IN_PROGRESS or UNCERTAIN authority row blocks competing writes with REQUEST_IN_PROGRESS.
         OFFLINE must follow confirmed Trade INELIGIBLE, not just an unverified projection/query. Unpublish before
         editing an available listing. No keyed replay on PATCH: repeating an old version returns 409. Never modify
-        existing offer/trade amount snapshots.'
+        existing offer/trade amount snapshots. Nonowner receives 404 if the listing is hidden, 403 only if publicly
+        visible. Lease-lapsed IN_PROGRESS is treated as UNCERTAIN and still blocks competing writes.'
       parameters:
       - {$ref: user-api.yaml#/components/parameters/CorrelationId}
       - {$ref: '#/components/parameters/idPath'}
@@ -220,7 +226,8 @@ paths:
         in Trade. Hide from public reads and default mine results, retain row and version projection for late events/history.
         No restore or hard delete in v1. Already archived returns 204 after ownership validation, regardless of
         old expectedContentVersion; otherwise mismatch is VERSION_CONFLICT. No Idempotency-Key needed. First archive
-        increments contentVersion once.
+        increments contentVersion once. Nonowner receives 404 if the listing is hidden, 403 only if publicly visible.
+        Lease-lapsed IN_PROGRESS is treated as UNCERTAIN and still blocks competing writes.
       parameters:
       - {$ref: user-api.yaml#/components/parameters/CorrelationId}
       - {$ref: '#/components/parameters/idPath'}
@@ -241,16 +248,21 @@ paths:
       tags: [Listings]
       operationId: publishListing
       summary: Request publication through Trade
-      description: Owner only. For a new intent, reject archived listings and require current expectedContentVersion;
-        serialize mutations per listing. Capture sellerId, eligible and last known Trade expectedVersion (0 before
-        initialization) once in the existing idempotency row, together with the deterministic command ID. Same-key/different-body
-        returns 422. While execution is active return 409 REQUEST_IN_PROGRESS on duplicates. After 503, an identical
-        retry reclaims the UNCERTAIN row and sends exactly the frozen command, before any current state/version
-        checks. Do not recapture expectedVersion, resolve from an event/projection, allocate a new key, or create
-        a separate journal. Only a final confirmed Trade result completes the row; transient Trade REQUEST_IN_PROGRESS
-        releases the claim and leaves UNCERTAIN. Competing edits, archive and other publish/unpublish intents return
-        409 REQUEST_IN_PROGRESS while an authority row is IN_PROGRESS or UNCERTAIN. Apply confirmed/rejected newer
-        authority snapshots with the version guard; outbox events remain the guaranteed projection path.
+      description: 'Authenticate and authorize before keyed replay: nonowner gets 404 for a hidden listing, 403
+        only for a publicly visible one. Replay completed same-key requests before current state/version checks.
+        An active same-key execution returns 409 REQUEST_IN_PROGRESS; a matching UNCERTAIN or lease-lapsed IN_PROGRESS
+        row can be reclaimed for 30 seconds and re-sends its frozen command without recapturing expectedVersion.
+        Competing writes stay blocked even after lease expiry. For a new intent reject archived listings, check
+        expectedContentVersion, and freeze sellerId/eligible/last known Trade version (0 before initialization)
+        in the existing row. Same-key/different-body returns 422.
+
+        Trade 200 completes with the public result after version-guarded projection update; Trade 409 VERSION_CONFLICT/LISTING_LOCKED/LISTING_SOLD
+        completes with that public error. Trade 404 completes with 409 STATE_CONFLICT. Trade 5xx, timeout or transport
+        failure returns 503 UPSTREAM_UNAVAILABLE and leaves UNCERTAIN after releasing the claim. Trade 401/403/422
+        or any other unexpected 4xx completes with 500 INTERNAL_ERROR; never forward a Trade 401 as caller authentication
+        failure. Only the current claim may finalize the row. After Trade''s 24h result retention, a frozen retry
+        may end in final VERSION_CONFLICT even if originally applied: expectedVersion prevents double apply, and
+        the outbox event converges the projection. No separate journal, operation resource or recovery API.'
       parameters:
       - {$ref: user-api.yaml#/components/parameters/CorrelationId}
       - {$ref: '#/components/parameters/idPath'}
@@ -282,21 +294,29 @@ paths:
         default: {$ref: '#/components/responses/UnexpectedError'}
         '422': {$ref: '#/components/responses/KeyReused'}
         '503': {$ref: '#/components/responses/UpstreamUnavailable'}
+        '500': {$ref: '#/components/responses/UnexpectedError'}
   /api/v1/listings/{id}/unpublish:
     post:
       tags: [Listings]
       operationId: unpublishListing
       summary: Request withdrawal through Trade
-      description: Owner only. For a new intent, reject archived listings and require current expectedContentVersion;
-        serialize mutations per listing. Capture sellerId, eligible and last known Trade expectedVersion (0 before
-        initialization) once in the existing idempotency row, together with the deterministic command ID. Same-key/different-body
-        returns 422. While execution is active return 409 REQUEST_IN_PROGRESS on duplicates. After 503, an identical
-        retry reclaims the UNCERTAIN row and sends exactly the frozen command, before any current state/version
-        checks. Do not recapture expectedVersion, resolve from an event/projection, allocate a new key, or create
-        a separate journal. Only a final confirmed Trade result completes the row; transient Trade REQUEST_IN_PROGRESS
-        releases the claim and leaves UNCERTAIN. Competing edits, archive and other publish/unpublish intents return
-        409 REQUEST_IN_PROGRESS while an authority row is IN_PROGRESS or UNCERTAIN. Apply confirmed/rejected newer
-        authority snapshots with the version guard; outbox events remain the guaranteed projection path.
+      description: 'Authenticate and authorize before keyed replay: nonowner gets 404 for a hidden listing, 403
+        only for a publicly visible one. Replay completed same-key requests before current state/version checks.
+        An active same-key execution returns 409 REQUEST_IN_PROGRESS; a matching UNCERTAIN or lease-lapsed IN_PROGRESS
+        row can be reclaimed for 30 seconds and re-sends its frozen command without recapturing expectedVersion.
+        Competing writes stay blocked even after lease expiry. For a new intent reject archived listings, check
+        expectedContentVersion, and freeze sellerId/eligible/last known Trade version (0 before initialization)
+        in the existing row. Same-key/different-body returns 422.
+
+        Trade 200 completes with the public result after version-guarded projection update; Trade 409 VERSION_CONFLICT/LISTING_LOCKED/LISTING_SOLD
+        completes with that public error. Trade 404 completes with 409 STATE_CONFLICT. Trade 5xx, timeout or transport
+        failure returns 503 UPSTREAM_UNAVAILABLE and leaves UNCERTAIN after releasing the claim. Trade 401/403/422
+        or any other unexpected 4xx completes with 500 INTERNAL_ERROR; never forward a Trade 401 as caller authentication
+        failure. Only the current claim may finalize the row. After Trade''s 24h result retention, a frozen retry
+        may end in final VERSION_CONFLICT even if originally applied: expectedVersion prevents double apply, and
+        the outbox event converges the projection. No separate journal, operation resource or recovery API. For
+        a new unpublish intent, DRAFT is a local pre-check returning 409 STATE_CONFLICT before calling Trade; competing-row
+        checks and same-key retry/replay precede this new-intent check.'
       parameters:
       - {$ref: user-api.yaml#/components/parameters/CorrelationId}
       - {$ref: '#/components/parameters/idPath'}
@@ -328,6 +348,7 @@ paths:
         default: {$ref: '#/components/responses/UnexpectedError'}
         '422': {$ref: '#/components/responses/KeyReused'}
         '503': {$ref: '#/components/responses/UpstreamUnavailable'}
+        '500': {$ref: '#/components/responses/UnexpectedError'}
 components:
   securitySchemes:
     bearerAuth: {$ref: user-api.yaml#/components/securitySchemes/bearerAuth}
@@ -347,7 +368,8 @@ components:
         application/problem+json:
           schema: {$ref: '#/components/schemas/Problem'}
     Forbidden:
-      description: 'FORBIDDEN (403): authenticated caller is not the immutable listing owner.'
+      description: 'FORBIDDEN (403): authenticated nonowner mutation of a publicly visible listing; hidden listing
+        mutations use NOT_FOUND (404).'
       headers:
         X-Correlation-Id: {$ref: user-api.yaml#/components/headers/CorrelationId}
       content:
@@ -377,8 +399,9 @@ components:
         application/problem+json:
           schema: {$ref: '#/components/schemas/Problem'}
     UpstreamUnavailable:
-      description: 'UPSTREAM_UNAVAILABLE (503): Trade transport failure/timeout; outcome uncertain, not proof of
-        rejection. Keep the same Idempotency-Key and body and retry. No operation resource or operationId is returned.'
+      description: 'UPSTREAM_UNAVAILABLE (503): Trade 5xx, timeout or transport failure; outcome uncertain, not
+        proof of rejection. Keep the same key/body and retry the frozen command. Release only execution ownership
+        and retain the UNCERTAIN row; no operationId/resource.'
       headers:
         X-Correlation-Id: {$ref: user-api.yaml#/components/headers/CorrelationId}
       content:

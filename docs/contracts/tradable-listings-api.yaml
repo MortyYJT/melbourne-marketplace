@@ -9,17 +9,22 @@ info:
 
     Command IDs are deterministic UUIDv5 values derived by Listing from the owner request; see Idempotency-Key.
     The same command ID and same frozen payload replay the stored result; different payload returns 422 IDEMPOTENCY_KEY_REUSED.
-    Hash includes concrete listingId, sellerId, eligible and expectedVersion. Trade uses idempotency records: insert
-    IN_PROGRESS, then commit authority change, final result and outbox atomically. An active duplicate returns 409
-    REQUEST_IN_PROGRESS. Authentication and completed replay precede current version/state checks. Trade command
-    results follow ADR-006''s 24h retention. Refresh correlation transport fields on replay.
+    Hash includes concrete listingId, sellerId, eligible and expectedVersion. Insert the Trade internal idempotency
+    row inside the business transaction, together with the conditional authority write, final response and outbox.
+    Do not commit an intermediate IN_PROGRESS row: crash/rollback leaves no orphan IN_PROGRESS row. Concurrent duplicates
+    wait for that transaction to commit and replay its result, or proceed after rollback. Authentication and completed
+    replay precede current version/state checks. Trade command results follow ADR-006''s 24h retention. Refresh
+    correlation transport fields on replay.
 
-    Listing retains the original expectedVersion/payload/command ID in its existing idempotency row on timeout,
-    marks it UNCERTAIN, releases only the execution claim and returns 503. Same-key owner retry re-sends exactly
-    that command; there is no command-result/recovery API or separate operation journal. Listing blocks competing
-    writes while its authority row is IN_PROGRESS or UNCERTAIN. A confirmed response completes that row; a transient
-    REQUEST_IN_PROGRESS response does not. Events/current state never clear uncertainty. UNCERTAIN Listing rows
-    are not expired by the 24h cleanup; completed rows follow ADR-006.
+    Listing freezes command ID, expectedVersion and payload in its existing ADR-006 row before Trade I/O. Its execution
+    claim is a 30-second lease; lease-lapsed IN_PROGRESS is equivalent to UNCERTAIN, not permission for competing
+    writes. On Trade 5xx, timeout or transport failure Listing returns 503, marks UNCERTAIN and releases only the
+    execution claim. Same-key owner retry re-sends the frozen command. UNCERTAIN and lease-lapsed Listing rows are
+    exempt from 24h cleanup. Events/current state never clear uncertainty. README.md/errors.md define final error
+    mappings, including Trade 404 -> public 409 STATE_CONFLICT and unexpected Trade 4xx -> public 500 INTERNAL_ERROR
+    (never forwarded 401). After Trade result retention expires, a retry can end in final VERSION_CONFLICT even
+    if originally applied; frozen expectedVersion prevents double apply and events repair the projection. There
+    is no recovery API or separate journal.
 
 
     For a new command check stored sellerId, then expectedVersion, then transition. Version mismatch is 409 VERSION_CONFLICT
@@ -139,8 +144,8 @@ components:
         application/problem+json:
           schema: {$ref: '#/components/schemas/Problem'}
     Conflict:
-      description: '409: VERSION_CONFLICT (includes currentState), LISTING_LOCKED, LISTING_SOLD, STATE_CONFLICT
-        or REQUEST_IN_PROGRESS. currentState is present when an authority row exists.'
+      description: 409 VERSION_CONFLICT, LISTING_LOCKED or LISTING_SOLD. Includes currentState when an authority
+        row exists; Listing maps these codes to a final public 409.
       headers:
         X-Correlation-Id: {$ref: user-api.yaml#/components/headers/CorrelationId}
       content:

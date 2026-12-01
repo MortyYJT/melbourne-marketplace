@@ -74,6 +74,7 @@ summary. The following fill gaps in the PRD/ADRs with the approved P0 choices:
 4. **Safe edits/archive:** immutable sellerId comes from JWT sub; never accept it from public
    input. Edit only DRAFT or confirmed OFFLINE; unpublish before editing AVAILABLE. Serialize
    metadata edits, archive and authority intents in Listing with expectedContentVersion.
+   Nonowner mutations return 404 for listings hidden from that caller, 403 only when publicly visible.
    A query/projection alone is not an authorization to edit: confirmed INELIGIBLE plus no
    unresolved/in-flight publication is required. Open offer/trade amount snapshots never change.
    Archive is soft, allowed for DRAFT/OFFLINE/SOLD, forbidden while RESERVED or still AVAILABLE;
@@ -88,17 +89,19 @@ summary. The following fill gaps in the PRD/ADRs with the approved P0 choices:
    and UTF-8 name `listingId:operation:publicKey` (canonical lowercase UUIDs, operation
    `publish` or `unpublish`). This is a command-ID exception to entity/event UUIDv7 generation.
    Trade replays the same ID/payload, rejects a changed payload with 422 and retains results for
-   24h per ADR-006. On transport failure/timeout Listing returns 503 UPSTREAM_UNAVAILABLE and
-   releases **only the execution claim**, marking the row UNCERTAIN; never delete the row or
-   return operationId. Same-intent/same-key retry claims it and sends the exact frozen command,
-   without capturing a new expectedVersion. IN_PROGRESS/UNCERTAIN authority rows block edit,
-   archive and competing publish/unpublish intents with 409 REQUEST_IN_PROGRESS. A changed
-   body for the same key still returns 422. Only a final confirmed Trade response completes the
-   row with the stored public response; an active duplicate/REQUEST_IN_PROGRESS is not final.
-   The owner retains the key/body through 503 or transient 409 and retries; there is no separate
-   journal, public operation resource or recovery API. Events converge projections but never
-   resolve uncertainty. UNCERTAIN rows are not expired by 24h cleanup; completed rows retain
-   the ADR-006 24h rule.
+   24h per ADR-006. Insert Trade's idempotency row inside the same business transaction as the
+   authority change, final response and outbox, so rollback/crash leaves no orphan IN_PROGRESS.
+   Listing uses a **30-second execution lease**, longer than the 2s Trade read timeout. On
+   timeout, transport failure or a received Trade 5xx, return 503 and release only execution
+   ownership, marking UNCERTAIN. Same-key retry reclaims the row and re-sends the frozen command,
+   never a newly captured expectedVersion. Treat **lease-lapsed IN_PROGRESS exactly as UNCERTAIN**:
+   only the same intent/key can reclaim it; edit/archive/competing authority writes remain blocked
+   with 409 REQUEST_IN_PROGRESS. The current claim owns row completion/release; an old execution
+   cannot overwrite a newer retry's result. UNCERTAIN and lease-lapsed rows are exempt from
+   24h cleanup; completed rows keep ADR-006 retention. The mapping below decides final completion.
+   Keep the owner key/body through 503 or Listing's local active-claim REQUEST_IN_PROGRESS.
+   Events converge projections but never resolve uncertainty. No separate journal, operation
+   resource or recovery API is introduced.
 7. **Authority ordering:** internal command IDs are globally unique in Trade; expectedVersion
    is mandatory (0 expects no row). Reject stale commands with VERSION_CONFLICT/currentState;
    never allow an old delayed command to override newer authority facts. Current sellerId is
@@ -115,6 +118,41 @@ summary. The following fill gaps in the PRD/ADRs with the approved P0 choices:
    consumers do not reject unknown additive fields solely because this current producer schema
    lists a closed object. No price or address data is carried by this event.
 
+### Trade eligibility response to public outcome
+
+| Trade result | Public result | Existing Listing row |
+| --- | --- | --- |
+| 200 | 200 confirmed result | COMPLETED |
+| 409 VERSION_CONFLICT / LISTING_LOCKED / LISTING_SOLD | 409 same code | COMPLETED |
+| 404 | 409 STATE_CONFLICT | COMPLETED |
+| 5xx, timeout or transport failure | 503 UPSTREAM_UNAVAILABLE | UNCERTAIN; release claim |
+| 401/403/422 or other unexpected 4xx | 500 INTERNAL_ERROR | COMPLETED |
+
+On 200, apply only a newer authority snapshot and complete the row with the stored public
+result in one Listing transaction. On the three final business 409 codes, apply a supplied
+newer currentState and complete with that error. Never forward Trade 401 as owner authentication
+failure; unexpected Trade 4xx responses are server integration errors with safe generic detail.
+Trade REQUEST_IN_PROGRESS is not an expected command response under the atomic transaction rule;
+it falls under unexpected 4xx. Listing's own active-claim 409 remains transient.
+
+For a new intent, unpublish of DRAFT is a local STATE_CONFLICT pre-check before Trade I/O;
+same-key replay/reclaim and competing-row checks precede new-intent pre-checks. Trade 404 maps
+to that same 409 code. After Trade's 24h result retention, the same frozen retry may end as a
+final VERSION_CONFLICT even if originally applied. That conflict does not prove the original
+command had no effect: expectedVersion prevents a second apply and the event repairs projection.
+
+### Implementation notes for M2-02 and M2-03
+
+- **M2-02:** public listing GET and browse authenticate a supplied bearer token, including the
+  gateway denylist check; otherwise treat the request as anonymous. Invalid/revoked bearers
+  return 401, never anonymous fallback. `/listings/mine` must not match the public `/{id}`
+  matcher; authorize that private route before public matchers. Services still verify JWTs and
+  owner visibility themselves. A nonowner mutation of a hidden listing returns 404, not 403.
+- **M2-03:** the existing Listing ADR-006 row needs a `listing_id` column so IN_PROGRESS,
+  UNCERTAIN and lease-lapsed claims are found per listing. Store the 30-second execution lease
+  in the same row; no extra journal. A lapsed lease permits only same-key reclaim, not a competing
+  mutation or 24h cleanup. Trade inserts its internal idempotency row in its business transaction.
+
 ### State mapping and races
 
 | Trade authority | Listing public projection |
@@ -129,7 +167,8 @@ Apply both synchronous snapshots and events only when Trade version > projection
 never modify contentVersion just because a projection advances. Archive remains independently
 hidden even when a newer event arrives. A replayed command result is historical, not necessarily
 current state. An eligibility event never completes an UNCERTAIN idempotency row; only the
-owner's same-key retry and final confirmed Trade result do so.
+owner's same-key retry and the response mapping above do so. A crash/redeploy that leaves
+IN_PROGRESS with a lapsed 30-second lease follows that same retry path, not a permanent block.
 
 Trade arbitrates accept versus unpublish using the same authority row/conditional transition
 (INV-01/02/04); Listing must not independently decide based on cache or public status (INV-06).
@@ -141,8 +180,9 @@ inbox and projection commit together and ACK follows commit. Unknown listing/sch
 retry or enter an observable quarantine; do not commit a processed inbox marker without handling
 that case. Frozen same-key retries resolve transport uncertainty without a second business
 command (INV-07); no local write can bypass an IN_PROGRESS/UNCERTAIN authority row, including
-an initial DRAFT publish whose Trade commit preceded its event. Do not expire UNCERTAIN rows
-or clear them from matching projections. Metadata price edits never rewrite Trade's monetary
+an initial DRAFT publish whose Trade commit preceded its event. Do not expire UNCERTAIN or
+lease-lapsed IN_PROGRESS rows, clear them from projections, or allow another intent after lease
+expiry. Trade rolls back its idempotency row with the business transaction on crash. Metadata price edits never rewrite Trade's monetary
 snapshots (INV-08). No cross-service transaction or database access.
 
 ### Contract validation
