@@ -71,6 +71,7 @@ services:
 
   listing:
     <<: *jvm
+    mem_limit: 384m
     image: marketplace/${RELEASE_ID:-local}/listing:${IMAGE_TAG:-local}
     build:
       context: .
@@ -80,6 +81,7 @@ services:
     env_file: ${MARKETPLACE_SECRETS}/listing.env
     environment:
       <<: *jvm-environment
+      JAVA_TOOL_OPTIONS: -Xmx160m -XX:+UseSerialGC -XX:MaxMetaspaceSize=96m -XX:MaxDirectMemorySize=32m -XX:ReservedCodeCacheSize=48m -Xss512k
       USER_URL: http://user:8081
       LISTING_DB_URL: jdbc:postgresql://postgres:5432/listing_db
       LISTING_DB_USERNAME: listing_svc

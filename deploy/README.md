@@ -102,7 +102,8 @@ retried with different bytes under the same revision. A retry with the
 same checksums and network reuses that release and its recorded images; it never
 rebuilds or overwrites them. A different payload or network for the same revision
 is rejected as a conflict before changing live state. If the canonical release
-is already current, activation runs idempotent `compose up -d --no-build` first,
+is already current, activation performs its PostgreSQL readiness/provisioning
+step (when supported), then runs idempotent `compose up -d --no-build`,
 checks health and recorded running application container image IDs, then returns success
 without changing `current` or `previous`. Healthy, matching containers stay in
 place; missing or partial containers are recreated for manual recovery. This also handles a lost success
@@ -268,8 +269,9 @@ against a bundle prepared before tuning. Evidence remains under ignored
 
 Server-lite now provides PostgreSQL 17 (128 MiB) and Redis 7.4 (32 MiB), pinned by
 image digest and included in IMAGE_IDS verification. Both use named volumes and
-only the internal network; neither publishes host ports. On a new volume PostgreSQL
-creates `user_db` / `user_svc` and `listing_db` / `listing_svc`. Each login owns only
+only the internal network; neither publishes host ports. PostgreSQL's first-init
+script creates `user_db` / `user_svc`; deployment provisions `listing_db` / `listing_svc`
+before activating applications on both new and existing volumes. Each login owns only
 its database; PUBLIC cannot connect to either. Flyway runs as the service role.
 Redis reserves 12 MiB for keys with `noeviction`; a full keyspace rejects writes
 rather than evicting denylist entries. AOF uses every-second fsync (a crash can
@@ -294,13 +296,14 @@ not in this retained first-init script. PostgreSQL readiness probes TCP on
 
 M2-02 adds `LISTING_DB_PASSWORD` to the existing `postgres.env` without rotating
 the user/admin passwords, and writes `listing.env` for the listing service.
-**Before activating M2-02 against an existing PostgreSQL volume**, run the new
-release's `init-secrets.sh <deploy-root>/secrets`, then provision `listing_svc`
-and `listing_db` once as the PostgreSQL administrator. Use the four listing SQL
-statements in `postgres-init.sh`, passing `listing_password` to psql from the
-generated `LISTING_DB_PASSWORD` (do not print it or embed it in SQL).
-The retained init script and existing volume are deliberately not recreated or
-rerun. The listing service then runs its own Flyway migration on startup.
+`deploy.sh` then runs `up -d --wait postgres` before app activation. Adding the
+new env-file entry recreates the PostgreSQL container while keeping its named
+data volume. `provision-listing-db.sh` runs psql as the administrator inside that
+container, checks that `LISTING_DB_PASSWORD` is present, and passes it through a
+psql variable without printing it. Role/database creation is conditional, so
+retries preserve existing passwords and data; REVOKE/GRANT are reapplied.
+This path also covers new volumes and does not refresh or depend on the retained
+first-init script. Listing then runs its own Flyway migration on startup.
 
 **Data persists across releases and rollback.** Deployment never uses `down -v`.
 Rollback stops/replaces application services only, preserving PG/Redis and their
@@ -310,7 +313,7 @@ It does not reverse schema changes: Flyway migrations are forward-only,
 so application rollback is safe only while the previous application supports the
 new schema. Back up data separately before incompatible migrations. Named-volume
 names depend on the Compose project; keep the production project name stable.
-The combined hard memory limit is now 1,472 MiB, so measure the real shared host
+The combined hard memory limit is now 1,600 MiB, so measure the real shared host
 before adding more infrastructure. Rollback does not downgrade PG/Redis images.
 
 Gateway routes are defined only in `marketplace-gateway/src/main/resources/application.yml`;
@@ -322,12 +325,13 @@ Gateway validates JWTs and checks the logout denylist; internal/JWKS paths stay 
 Start data services, then user with signing keys, then gateway. No Nacos profile is
 enabled in this stack.
 
-Registered-release recovery also reconciles only the five application services
-with `--no-deps`. Start or repair stopped data services separately before app
-rollback; rollback deliberately never reconciles their containers.
+Registered-release recovery runs the same PostgreSQL readiness/provisioning step
+for releases that include it, then reconciles the five applications with `--no-deps`.
+App rollback deliberately never reconciles data containers; repair Redis separately
+if needed. Releases from before M2-02 keep their original recovery behavior.
 
-The user and gateway container limits were increased to 384 MiB after local
-samples reached their old 256 MiB caps. JVM flags are unchanged: the additional
-space is for native buffers, code cache, threads and other non-heap memory, not a
-larger Java heap. The replacement stack fits the owner's updated approximately
+User, gateway and listing have 384 MiB container limits. Listing copies the user
+JVM settings, including the 32 MiB direct-memory cap; its heap remains 160 MiB.
+The extra container space supports native buffers, code cache, threads and other
+non-heap memory. The replacement stack fits the owner's updated approximately
 2.0 GiB available budget; monitor the actual shared host after replacement.

@@ -34,6 +34,7 @@ M2-03 must lock the same listing row before inserting a publication claim.
 IN_PROGRESS and UNCERTAIN block edits/archive, including lease-lapsed rows.
 M2-03 adds its frozen command fields/result statuses in a later migration; it
 must preserve the create route's stored 201 response and claim-token fencing.
+M2-03/M2-04 handoff: add idempotency cleanup later, preserving unresolved authority rows.
 
 With JDK 21 and Docker available, run:
 
@@ -44,5 +45,5 @@ mvn -q -pl marketplace-listing,marketplace-gateway -am verify
 CRUD/lease/concurrency tests use PostgreSQL 17. The deployment bootstrap test runs
 Flyway as a non-superuser role and checks database isolation. Gateway tests use
 signed JWTs and Redis 7.4. No developer database or fixed host ports are used.
-Existing deployed volumes need the one-time listing role/database setup described
-in `deploy/README.md` before activation; first-init scripts do not rerun on them.
+Deployment provisions the listing role/database idempotently before activating
+applications; the persistent first-init script is not used for this step.

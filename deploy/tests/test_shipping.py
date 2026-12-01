@@ -204,12 +204,17 @@ if operation=='ps':
  elif state.exists():print(state.read_text()+':'+args[-1] if args[-1] in ['gateway','user','listing','trade','web','postgres','redis'] else 'owned-container')
 elif operation=='pull':(root/'nginx-ready').touch()
 elif operation=='up':
+ if args[-1]=='postgres':sys.exit(0)
  state.write_text(release)
  if fail and os.environ.get('FAIL_PHASE')=='up':sys.exit(1)
  if os.environ.get('ROLLBACK_FAIL') and not fail:sys.exit(1)
 elif operation=='down':
  if state.exists():state.unlink()
 elif operation=='exec':
+ if args[-3:]==['postgres','sh','-s']:
+  (root/'provision-input').write_text(sys.stdin.read())
+  if fail and os.environ.get('FAIL_PHASE')=='provision':sys.exit(1)
+  sys.exit(0)
  print(json.dumps({'status':'DOWN' if fail and os.environ.get('FAIL_PHASE')=='health' else 'UP'}))
 ''')
 
@@ -242,8 +247,32 @@ elif operation=='exec':
         config.write_text(config.read_text() + f'  postgres:\n    image: postgres:test-{version}\n  redis:\n    image: redis:test-{version}\n')
         (stage / 'deploy/init-secrets.sh').write_text('#!/bin/sh\nexit 0\n')
         (stage / 'deploy/postgres-init.sh').write_text('original init script\n')
+        (stage / 'deploy/provision-listing-db.sh').write_text('# fixture listing provisioning\n')
         self.manifest(stage)
         return stage
+
+    def test_listing_database_is_provisioned_before_apps_on_activation_and_retry(self):
+        for name in ['a', 'retry-a']:
+            start = len((self.root / 'docker-log').read_text().splitlines()) if (self.root / 'docker-log').exists() else 0
+            result = self.activate(self.data_stage(name))
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            calls = [json.loads(line)[1] for line in (self.root / 'docker-log').read_text().splitlines()[start:]]
+            wait = next(i for i, call in enumerate(calls) if call[-4:] == ['up', '-d', '--wait', 'postgres'])
+            provision = next(i for i, call in enumerate(calls) if call[-5:] == ['exec', '-T', 'postgres', 'sh', '-s'])
+            apps = next(i for i, call in enumerate(calls) if 'up' in call and call[-1] != 'postgres')
+            self.assertLess(wait, provision)
+            self.assertLess(provision, apps)
+            self.assertEqual((self.root / 'provision-input').read_text(), '# fixture listing provisioning\n')
+
+    def test_failed_listing_provisioning_never_activates_candidate_apps(self):
+        self.assertEqual(self.activate(self.data_stage('a')).returncode, 0)
+        self.env.update(FAIL_RELEASE='b', FAIL_PHASE='provision')
+        result = self.activate(self.data_stage('b', 'b' * 40))
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(os.readlink(self.root / 'current'), 'releases/a')
+        calls = [json.loads(line) for line in (self.root / 'docker-log').read_text().splitlines()]
+        self.assertFalse(any(release == 'b' and 'up' in call and call[-1] != 'postgres' for release, call in calls))
+        self.assertIn('rollback=restored', (self.root / 'attempts/b.log').read_text())
 
     def test_postgres_init_is_stable_and_written_once(self):
         self.assertEqual(self.activate(self.data_stage('a')).returncode, 0)

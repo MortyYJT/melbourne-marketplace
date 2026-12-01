@@ -49,8 +49,9 @@ class ListingService {
         if (!mine && query.status() != null && !query.status().publicStatus()) {
             throw new BusinessException(ErrorCode.VALIDATION_FAILED, "Public status filter is invalid.");
         }
-        return new Page(listings.page(query, mine, owner, query.page() * query.size()), query.page(), query.size(),
-                listings.count(query, mine, owner));
+        var status = query.status() == null && !mine ? ListingStatus.AVAILABLE : query.status();
+        return new Page(listings.page(query, mine, owner, status, query.page() * query.size()), query.page(), query.size(),
+                listings.count(query, mine, owner, status));
     }
 
     @Transactional
@@ -58,8 +59,8 @@ class ListingService {
         var listing = owned(listings.lock(id), owner);
         requireNoPendingCommand(listing);
         if (listing.archived() || listing.status() == ListingStatus.AVAILABLE) throw stateConflict();
-        if (listing.status() == ListingStatus.RESERVED) throw new ListingConflict(ListingConflict.Code.LISTING_LOCKED, "Listing is reserved.");
-        if (listing.status() == ListingStatus.SOLD) throw new ListingConflict(ListingConflict.Code.LISTING_SOLD, "Listing is sold.");
+        if (listing.status() == ListingStatus.RESERVED) throw new BusinessException(ErrorCode.LISTING_LOCKED, "Listing is reserved.");
+        if (listing.status() == ListingStatus.SOLD) throw new BusinessException(ErrorCode.LISTING_SOLD, "Listing is sold.");
         if (listings.update(id, patch) == 0) throw versionConflict();
         return listings.find(id);
     }
@@ -69,7 +70,7 @@ class ListingService {
         var listing = owned(listings.lock(id), owner);
         if (listing.archived()) return;
         requireNoPendingCommand(listing);
-        if (listing.status() == ListingStatus.RESERVED) throw new ListingConflict(ListingConflict.Code.LISTING_LOCKED, "Listing is reserved.");
+        if (listing.status() == ListingStatus.RESERVED) throw new BusinessException(ErrorCode.LISTING_LOCKED, "Listing is reserved.");
         if (listing.status() == ListingStatus.AVAILABLE) throw stateConflict();
         if (listings.archive(id, version) == 0) throw versionConflict();
     }
@@ -91,5 +92,5 @@ class ListingService {
     }
     private BusinessException notFound() { return new BusinessException(ErrorCode.NOT_FOUND, "Listing not found."); }
     private BusinessException stateConflict() { return new BusinessException(ErrorCode.STATE_CONFLICT, "Listing must be offline before this change."); }
-    private ListingConflict versionConflict() { return new ListingConflict(ListingConflict.Code.VERSION_CONFLICT, "Listing content version changed."); }
+    private BusinessException versionConflict() { return new BusinessException(ErrorCode.VERSION_CONFLICT, "Listing content version changed."); }
 }

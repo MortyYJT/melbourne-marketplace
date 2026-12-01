@@ -14,7 +14,7 @@ interface ListingMapper {
                 <if test="!q.includeArchived">AND NOT archived</if>
                 <if test="q.status != null">AND status = #{q.status}</if>
             </when><otherwise>
-                NOT archived AND status = COALESCE(#{q.status,jdbcType=VARCHAR}, 'AVAILABLE')
+                NOT archived AND status = #{status}
             </otherwise></choose>
             <if test="q.category != null">AND category = #{q.category}</if>
             <if test="q.condition != null">AND condition = #{q.condition}</if>
@@ -45,10 +45,11 @@ interface ListingMapper {
             </script>
             """)
     List<Listing> page(@Param("q") ListingQuery query, @Param("mine") boolean mine,
-                       @Param("owner") UUID owner, @Param("offset") int offset);
+                       @Param("owner") UUID owner, @Param("status") ListingStatus status, @Param("offset") int offset);
 
     @Select("<script>SELECT count(*) FROM listings " + FILTERS + "</script>")
-    long count(@Param("q") ListingQuery query, @Param("mine") boolean mine, @Param("owner") UUID owner);
+    long count(@Param("q") ListingQuery query, @Param("mine") boolean mine, @Param("owner") UUID owner,
+               @Param("status") ListingStatus status);
 
     @Update("""
             UPDATE listings SET title=COALESCE(#{patch.title}, title),

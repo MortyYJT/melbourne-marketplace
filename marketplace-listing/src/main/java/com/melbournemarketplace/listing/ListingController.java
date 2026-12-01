@@ -1,16 +1,12 @@
 package com.melbournemarketplace.listing;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
-import com.melbournemarketplace.common.ErrorCode;
-import com.melbournemarketplace.common.Problems;
-import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import java.net.URI;
 import java.util.UUID;
-import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -59,10 +55,4 @@ class ListingController {
         return ResponseEntity.noContent().build();
     }
 
-    @ExceptionHandler(ListingConflict.class)
-    ProblemDetail conflict(ListingConflict exception, HttpServletRequest request) {
-        var problem = Problems.create(ErrorCode.CONFLICT, exception.getMessage(), request.getRequestURI());
-        problem.setProperty("code", exception.code().name());
-        return problem;
-    }
 }

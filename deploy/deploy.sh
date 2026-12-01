@@ -49,6 +49,15 @@ compose_release() {
         docker compose -p "$project" -f "$directory/deploy/compose.server-lite.yaml" "$@"
 }
 
+provision_listing_database() {
+    directory=$1
+    # Registered releases from before M2-02 do not need a listing database.
+    if [ -f "$directory/deploy/provision-listing-db.sh" ]; then
+        compose_release "$directory" up -d --wait postgres
+        compose_release "$directory" exec -T postgres sh -s < "$directory/deploy/provision-listing-db.sh"
+    fi
+}
+
 image_name() {
     if [ "$2" = web ]; then
         sed -n 's/^    image: \(nginx:.*\)$/\1/p' "$1/deploy/compose.server-lite.yaml"
@@ -211,6 +220,7 @@ if [ -n "$registered" ]; then
     verify_image_ids "$release"
     if [ "$previous" = "$registered" ]; then
         live_touched=true
+        provision_listing_database "$release"
         compose_release "$release" up -d --no-build --pull never --no-deps web gateway user listing trade
         healthy "$release"
         verify_running_images "$release" applications
@@ -229,6 +239,7 @@ else
     replace_pointer "revisions/$revision" "../releases/$id"
 fi
 live_touched=true
+provision_listing_database "$release"
 running_scope=all
 if [ -n "$registered" ] && [ -n "$previous" ]; then
     running_scope=applications
