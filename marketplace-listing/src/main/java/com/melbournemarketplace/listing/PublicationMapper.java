@@ -44,7 +44,7 @@ interface PublicationMapper {
     @Update("""
             UPDATE listings SET status=CASE #{snapshot.status} WHEN 'ELIGIBLE' THEN 'AVAILABLE'
                 WHEN 'INELIGIBLE' THEN 'OFFLINE' ELSE #{snapshot.status} END,
-                tradability_version=#{snapshot.version},updated_at=#{snapshot.updatedAt}
+                tradability_version=#{snapshot.version}
             WHERE id=#{snapshot.listingId} AND tradability_version < #{snapshot.version}
             """)
     int project(@Param("snapshot") TradeApi.Snapshot snapshot);

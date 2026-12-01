@@ -21,7 +21,7 @@ class TradeClientConfiguration {
         var requests = new SimpleClientHttpRequestFactory();
         requests.setConnectTimeout(Duration.ofSeconds(1));
         requests.setReadTimeout(Duration.ofSeconds(2));
-        var client = builder.baseUrl(url).requestFactory(requests).defaultHeader("X-Internal-Token", token)
+        var client = builder.clone().baseUrl(url).requestFactory(requests).defaultHeader("X-Internal-Token", token)
                 // The contract maps status codes to durable outcomes, including non-2xx responses.
                 .defaultStatusHandler(status -> status.isError(), (request, response) -> {}).build();
         return HttpServiceProxyFactory.builderFor(RestClientAdapter.create(client)).build().createClient(TradeApi.class);

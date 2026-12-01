@@ -19,12 +19,15 @@ class ListingService {
     private final CreateIdempotency idempotency;
     private final ListingCreation creation;
     private final ObjectMapper json;
+    private final ListingDetailCache cache;
 
-    ListingService(ListingMapper listings, CreateIdempotency idempotency, ListingCreation creation, ObjectMapper json) {
+    ListingService(ListingMapper listings, CreateIdempotency idempotency, ListingCreation creation, ObjectMapper json,
+                   ListingDetailCache cache) {
         this.listings = listings;
         this.idempotency = idempotency;
         this.creation = creation;
         this.json = json;
+        this.cache = cache;
     }
 
     Listing create(UUID owner, UUID key, ListingInput input) throws JsonProcessingException {
@@ -40,9 +43,21 @@ class ListingService {
     }
 
     Listing get(UUID id, UUID caller) {
+        var cached = cache.get(id);
+        if (cached != null && publicDetail(cached, caller)) return cached;
+        var listing = loadVisible(id, caller);
+        if (publicDetail(listing, caller)) cache.put(listing);
+        return listing;
+    }
+
+    Listing loadVisible(UUID id, UUID caller) {
         var listing = listings.find(id);
         if (listing == null || (!listing.sellerId().equals(caller) && !listing.publiclyVisible())) throw notFound();
         return listing;
+    }
+
+    private boolean publicDetail(Listing listing, UUID caller) {
+        return !listing.sellerId().equals(caller) && !listing.archived() && listing.status() == ListingStatus.AVAILABLE;
     }
 
     Page browse(ListingQuery query, boolean mine, UUID owner) {
@@ -62,6 +77,7 @@ class ListingService {
         if (listing.status() == ListingStatus.RESERVED) throw new BusinessException(ErrorCode.LISTING_LOCKED, "Listing is reserved.");
         if (listing.status() == ListingStatus.SOLD) throw new BusinessException(ErrorCode.LISTING_SOLD, "Listing is sold.");
         if (listings.update(id, patch) == 0) throw versionConflict();
+        cache.evictAfterCommit(id);
         return listings.find(id);
     }
 
@@ -73,6 +89,7 @@ class ListingService {
         if (listing.status() == ListingStatus.RESERVED) throw new BusinessException(ErrorCode.LISTING_LOCKED, "Listing is reserved.");
         if (listing.status() == ListingStatus.AVAILABLE) throw stateConflict();
         if (listings.archive(id, version) == 0) throw versionConflict();
+        cache.evictAfterCommit(id);
     }
 
     Listing owned(Listing listing, UUID owner) {

@@ -18,8 +18,11 @@ class PublicationClaims {
     private final ListingService rules;
     private final PublicationMapper records;
     private final ObjectMapper json;
-    PublicationClaims(ListingMapper listings, ListingService rules, PublicationMapper records, ObjectMapper json) {
+    private final ListingDetailCache cache;
+    PublicationClaims(ListingMapper listings, ListingService rules, PublicationMapper records, ObjectMapper json,
+                      ListingDetailCache cache) {
         this.listings = listings; this.rules = rules; this.records = records; this.json = json;
+        this.cache = cache;
     }
     @Transactional(rollbackFor = JsonProcessingException.class)
     public PublicationClaim claim(UUID id, UUID owner, UUID key, boolean eligible, long contentVersion) throws JsonProcessingException {
@@ -63,7 +66,9 @@ class PublicationClaims {
             records.uncertain(claim);
             return new StoredResult(503, errorBody(reply.error()));
         }
-        if (reply.snapshot() != null) records.project(reply.snapshot());
+        if (reply.snapshot() != null && records.project(reply.snapshot()) == 1) {
+            cache.evictAfterCommit(claim.listingId());
+        }
         var outcome = reply.error() == null
                 ? new StoredResult(200, json.writeValueAsString(new PublicResult(claim.listingId(), reply.snapshot().status(), reply.snapshot().version())))
                 : new StoredResult(reply.error().status().value(), errorBody(reply.error()));
@@ -72,6 +77,10 @@ class PublicationClaims {
     }
     private String errorBody(ErrorCode code) throws JsonProcessingException {
         return json.writeValueAsString(Map.of("code", code.code(), "detail",
-                code == ErrorCode.INTERNAL_ERROR ? "An unexpected error occurred." : "Listing authority command rejected."));
+                switch (code) {
+                    case INTERNAL_ERROR -> "An unexpected error occurred.";
+                    case UPSTREAM_UNAVAILABLE -> "Listing authority outcome is uncertain; retry with the same Idempotency-Key.";
+                    default -> "Listing authority command rejected.";
+                }));
     }
 }

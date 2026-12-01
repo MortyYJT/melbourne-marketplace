@@ -113,6 +113,7 @@ class ListingPublicationTests extends ListingInfrastructureTest {
         UUID id = UUID.fromString("01950000-0000-7000-8000-000000000001");
         listings.insert(id, owner, new ListingInput("Desk", "Used desk", "furniture", ListingInput.Condition.GOOD,
                 100L, List.of("demo/a.jpg"), "Carlton"));
+        var metadataUpdatedAt = listings.find(id).updatedAt();
         UUID key = UUID.fromString("01950000-0000-7000-8000-000000000002");
         REPLIES.add(new Reply(200, snapshot(id, owner, "ELIGIBLE", 1), 0));
         command(id, owner, key, "publish", 1).andExpect(status().isOk())
@@ -128,6 +129,7 @@ class ListingPublicationTests extends ListingInfrastructureTest {
                 .andExpect(jsonPath("$.status").value("INELIGIBLE"));
         assertThat(listings.find(id).status()).isEqualTo(ListingStatus.OFFLINE);
         assertThat(listings.find(id).contentVersion()).isEqualTo(1);
+        assertThat(listings.find(id).updatedAt()).isEqualTo(metadataUpdatedAt);
         command(id, owner, key, "publish", 1).andExpect(status().isOk()).andExpect(jsonPath("$.version").value(1));
         assertThat(SENT).hasSize(2);
         command(id, owner, key, "publish", 2).andExpect(status().isUnprocessableEntity());
@@ -165,7 +167,8 @@ class ListingPublicationTests extends ListingInfrastructureTest {
     void timeoutFreezesCommandAndBlocksCompetingWritesUntilSameKeyRetry() throws Exception {
         UUID owner = Ids.newId(), id = draft(owner), key = UUID.randomUUID();
         REPLIES.add(new Reply(200, snapshot(id, owner, "ELIGIBLE", 1), 2500));
-        command(id, owner, key, "publish", 1).andExpect(status().isServiceUnavailable());
+        command(id, owner, key, "publish", 1).andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.containsString("uncertain")));
         assertThat(state(owner, key)).isEqualTo("UNCERTAIN");
         jdbc.update("UPDATE idempotency_keys SET created_at=clock_timestamp()-interval '25 hours' WHERE request_key=?", key);
         for (String operation : List.of("publish", "unpublish")) {

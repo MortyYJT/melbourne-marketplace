@@ -299,6 +299,9 @@ M2-02/M2-03 add `LISTING_DB_PASSWORD` / `TRADE_DB_PASSWORD` to the existing
 `postgres.env` without rotating existing passwords, and write the service-specific
 `listing.env` / `trade.env`. A generated `internal.env` supplies the shared
 `MARKETPLACE_INTERNAL_TOKEN` to Listing and Trade. Listing uses `TRADE_URL=http://trade:8083`.
+Listing also receives `REDIS_ADDRESS=redis://redis:6379` and optional `REDIS_PASSWORD`
+for its five-second public-detail cache. It has no Redis startup dependency:
+cache failures fall through to PostgreSQL. Memory caps and database pools are unchanged.
 `deploy.sh` then runs `up -d --wait postgres` before app activation. Adding the
 new env-file entry recreates the PostgreSQL container while keeping its named
 data volume. `provision-listing-db.sh` runs psql as the administrator inside that
