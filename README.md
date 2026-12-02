@@ -111,9 +111,11 @@ The curl + Python E2E creates unique demo seller/buyer accounts and two listings
 It completes register/login → create/publish → offer/accept → RESERVED → simulated
 payment → both handovers → SOLD, then cancels a paid trade and checks the full
 simulated refund and AVAILABLE projection. It polls only GETs, fails non-zero on
-an unexpected response, and does not print credentials/tokens. It leaves these
-demo records in the target environment; the public URL command is an explicit
-write to that environment, not a read-only health check.
+an unexpected response, and does not print credentials/tokens. At the end it
+unpublishes AVAILABLE listings and archives its DRAFT/OFFLINE/SOLD listings,
+preserving SOLD authority state and trade history. Cleanup also runs
+on failure; RESERVED listings are left intact and reported. Accounts and transaction
+history remain. The public URL command is an explicit write, not a read-only health check.
 
 If Playwright and Chromium are already installed, the optional
 `node scripts/tests/browser-smoke.mjs [base-url]` check exercises the visible UI
