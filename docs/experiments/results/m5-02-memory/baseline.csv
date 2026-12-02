@@ -1,0 +1,10 @@
+phase,module,repeat,heap_used_kib,metaspace_used_kib,startup_ms
+baseline,gateway,1,28942,59986,1924
+baseline,gateway,2,28959,59963,1961
+baseline,gateway,3,28955,59936,2146
+baseline,listing,1,36016,77314,3402
+baseline,listing,2,35818,76976,2760
+baseline,listing,3,35821,76954,2762
+baseline,trade,1,28493,64276,2308
+baseline,trade,2,28368,63963,2111
+baseline,trade,3,28404,63962,2000
