@@ -93,6 +93,12 @@ class TradeExecution {
         finishAuthority(trade,state,"ELIGIBLE",now);
         return "TradeCancelled";
     }
+    void timeout(TradeView trade,TradabilityState state,Instant now) throws JsonProcessingException {
+        requireOccupation(trade,state);
+        trades.cancel(trade.id(),trade.version(),"PAYMENT_TIMEOUT",now);
+        finishAuthority(trade,state,"ELIGIBLE",now);
+        enqueue(snapshot(trade.id()),"TradeCancelled");
+    }
     private void requireState(boolean legal) {
         if (!legal) throw new BusinessException(ErrorCode.STATE_CONFLICT,"Operation is not allowed in this trade state.");
     }

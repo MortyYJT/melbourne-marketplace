@@ -1,4 +1,4 @@
-# Trade authority, offers and simulated lifecycle (M3-03)
+# Trade authority, offers, simulated lifecycle and expiry
 
 The internal API follows `docs/contracts/tradable-listings-api.yaml`. Configure
 `TRADE_DB_PASSWORD`; URL/user default to local `trade_db` / `trade_svc`. Internal
@@ -27,7 +27,7 @@ one OPEN offer per buyer/listing and one RESERVED/PAID_SIMULATED trade per listi
 Simulation records are unique per trade; a refund references that trade's payment.
 Application transactions must derive amounts from the immutable trade snapshot.
 No extra generic audit table or inbox is needed: Trade consumes no events yet.
-M3-05 adds the expiry consumer/inbox. All trade mutations lock authority before
+M3-05 adds the MQ expiry consumer/inbox. All trade mutations lock authority before
 the trade row.
 
 Live migration: V2 is additive and does not update existing authority versions,
@@ -59,7 +59,7 @@ before AND filters and uses bounded offset pagination with createdAt/id DESC.
 Gateway routes POST `/listings/*/offers` to Trade before its Listing route; private
 `/offers/**` and `/trades/**` also route to Trade. The existing denylist check applies.
 Trade detail/history and the simulated lifecycle are implemented below.
-MQ publishing and expiry workers remain subsequent M3 tasks.
+MQ publishing is documented in OUTBOX.md. The DB expiry fallback is described below.
 
 ## Trade lifecycle
 
@@ -85,8 +85,8 @@ authority snapshot. Amounts always come from the immutable trade. These are audi
 records, with no provider call or real funds. Active occupation mismatch rolls back
 with INTERNAL_ERROR. Terminal/new-key no-ops happen before occupation checks, so
 repeating an old cancellation cannot release a later reservation. No-op/replay
-creates no timestamp, version, simulation or event changes. No expiry worker is
-included; an overdue reservation stays RESERVED until cancellation or M3-05 expiry.
+creates no timestamp, version, simulation or event changes. An overdue reservation
+stays RESERVED until explicit cancellation or the expiry transaction commits.
 
 Run `mvn -q -pl marketplace-trade,marketplace-gateway -am verify` with JDK 21 and
 Docker (or the repository's `./mvnw` equivalent). Tests cover V1-to-V2 preservation,
@@ -106,3 +106,39 @@ classes or migrations;
 Failsafe passes project.version as listing.version to locate the packaged JAR;
 the test fails clearly before launching Listing if that file is absent. It runs
 after packaging. Process output stays under target/listing-race.log.
+
+## Reservation expiry (M3-05a, independent of MQ)
+
+`ExpiryScan` runs every 60 seconds by default, with the first run after 60 seconds.
+Scheduling is enabled unconditionally on TradeApplication, including when MQ is
+off. Each pass reads at most 100 RESERVED candidates ordered by payment_due_at/id.
+The bound cutoff is sampled from the DB, so the query can use trades_payment_due's
+partial index. Candidate discovery holds no row locks or outer transaction.
+
+Each call to public `ExpiryService.expire(Trigger)` has its own transaction from
+the scan. It locks authority first, then trade, using FOR UPDATE SKIP LOCKED.
+Multiple instances can discover the same candidate safely: a busy lock is skipped,
+and a later caller rechecks the committed state. Expiry requires RESERVED, the
+exact trigger Trade version and dueAt, matching activeTradeId and DB time strictly
+after paymentDueAt, sampled after locking. It atomically cancels PAYMENT_TIMEOUT,
+releases to ELIGIBLE and writes full TradeCancelled and ListingTradabilityChanged
+snapshots. It creates no payment/refund and keeps other OPEN offers available.
+The next offer can reserve normally. No migration or deploy setting is required.
+
+MQ integration: Trigger contains tradeId/version/dueAt from the existing payload.
+EXPIRED means this call applied a timeout transition, durable when the enclosing
+transaction commits; UNCHANGED means stale or already resolved. NOT_DUE and BUSY require retry/redelivery. The consumer must roll
+back its inbox marker and RECONSUME_LATER for those two results, rather than ACK an
+early/busy check. The method uses REQUIRED propagation so the caller's inbox and
+transition can share a transaction; exceptions roll back and must be retried or
+observably quarantined, never marked processed silently. Unknown IDs give NOT_FOUND.
+No consumer or MQ code is added here. A failed scan candidate is logged and does
+not prevent the remaining candidates from committing; later scans retry it.
+
+Tests configure a two-minute reservation TTL and move deadlines with the DB clock,
+without waiting for real deadlines. Core tests disable automatic scans via
+marketplace.trade.expiry-scan.enabled=false and invoke the real transactional
+service/scan directly. A separate isolated PostgreSQL test leaves scans enabled
+with MQ off and overrides marketplace.trade.expiry-scan.interval to 100ms to prove
+automatic release. The production interval defaults to 60s. Verify with JDK 21 and
+Docker: `./mvnw -q -pl marketplace-trade -am verify`.
