@@ -147,8 +147,8 @@ insert is inside the business TX, so no intermediate claim commits (M2-01).
 Schedule `TradeExpirationCheckRequested{tradeId,version,dueAt}` through the outbox
 at reservation. Use a delayed message delivery target of paymentDueAt, retaining
 the same eventId/version/dueAt across publish retries. Delivery time is not authority.
-ADR-008 has no outbox deliver-at column: the M3-04 publisher computes the RocketMQ
-delay level from payload `dueAt` at send time; do not add a column.
+ADR-008 has no outbox deliver-at column: the M3-04 publisher sends with RocketMQ 5's exact
+deliver timestamp taken from payload `dueAt` (no delay levels); do not add a column.
 
 Both consumer and periodic bounded DB scan call the same conditional expiry:
 trade RESERVED, exact candidate ID/version/deadline, `payment_due_at <` DB clock
