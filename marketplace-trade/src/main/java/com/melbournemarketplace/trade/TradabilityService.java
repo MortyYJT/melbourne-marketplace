@@ -70,9 +70,9 @@ class TradabilityService {
         return changed(database.find(id));
     }
 
-    private Result changed(TradabilityState state) throws JsonProcessingException {
+    Result changed(TradabilityState state) throws JsonProcessingException {
         String correlationId = MDC.get(CorrelationIdFilter.MDC_KEY);
-        // Direct service calls have no HTTP correlation filter.
+        // Non-HTTP callers (the expiry consumer and scan) have no request correlation filter.
         if (correlationId == null) correlationId = UUID.randomUUID().toString();
         var event = new Event(Ids.newId(), "ListingTradabilityChanged", 1, "TradableListing",
                 state.listingId(), state.sellerId(), state.status(), state.activeTradeId(),
