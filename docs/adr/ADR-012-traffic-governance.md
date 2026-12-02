@@ -5,8 +5,9 @@ Status: accepted (2026-12-03, amended by lead), M5-02 / PRD T5
 ## Decisions
 
 Enable with `GOVERNANCE_ENABLED` (off by default locally, on in server-lite).
-Use Sentinel core + parameter-flow extension, without its Spring starter/dashboard,
-for local admission, hot parameters, bulkhead and breaker. Do not add Resilience4j,
+Use Alibaba-BOM Sentinel 1.8.9 core + parameter-flow extension, without its Spring starter/dashboard,
+for local admission, hot parameters, bulkhead and breaker.
+See [Sentinel circuit-breaking rules](https://sentinelguard.io/en-us/docs/circuit-breaking.html). Do not add Resilience4j,
 threads around blocking HTTP, a dashboard, or containers. Measure added startup
 heap/metaspace with the same JDK21/-Xmx160m settings before retaining the libraries.
 
@@ -26,11 +27,12 @@ request costs one token. A blocked bucket does not debit the others.
 | --- | --- | --- |
 | Client IP | 60 / 120 | Across public routed API calls |
 | Authenticated user | 30 / 60 | Across routes; anonymous fallback IP 15 / 30 |
-| Identity + auth route | register 0.1 / 3; login 0.2 / 5; refresh 1 / 5 | Auth routes override the ordinary identity bucket |
+| Identity + auth route | register 0.1 / 3; login 0.2 / 5; refresh 1 / 5 | Additional bucket on auth routes |
 
 Use authenticated JWT sub; otherwise socket IP. The server chain is Caddy ->
 nginx -> gateway. Nginx trusts only the external edge network CIDR through its
-real_ip module (`set_real_ip_from`, `real_ip_header X-Forwarded-For`) and forwards
+[real_ip module](https://nginx.org/en/docs/http/ngx_http_realip_module.html)
+(`set_real_ip_from`, `real_ip_header X-Forwarded-For`) and forwards
 `X-Forwarded-For $remote_addr` as one value. Deployment derives EDGE_CIDR from
 Docker's EDGE_NETWORK IPAM subnet; do not guess or trust every private network.
 `TRUST_PROXY=true` only on the private gateway consumes that single value;
@@ -56,11 +58,13 @@ rejection before an offer command. Retry-After is advisory, not a reservation.
 Sentinel parameter index 0 is listing UUID: Listing public detail=40 reads/s/ID;
 Trade offer submit=5 submissions/s/ID. Thresholds are **per service instance**, not
 a fleet/global quota. Cache hits count too. No global per-listing Redis lock/rate
-protocol is added; gateway Redis limits identities/categories, not listing IDs.
+protocol is added; gateway Redis limits IPs/identities/auth routes, not listing IDs.
 
 Listing->Trade uses one Sentinel resource around the actual authority HTTP call:
 8 concurrent calls, no queue. Open for 5 s after >=5 samples/10 s with either
 >=50% failures or >=50% calls slower than 1 s; allow the normal half-open probe.
+Sentinel uses a strict ratio comparison; `Math.nextDown(0.5)` implements the
+approved inclusive 50% boundary (covered for both failed and slow calls).
 Business 4xx responses are not breaker failures. 5xx/transport errors are failures.
 Blocked/open calls map to existing 503 UPSTREAM_UNAVAILABLE, retaining the frozen
 ADR-006 command and UNCERTAIN retry semantics. No success fallback or projection
@@ -70,6 +74,7 @@ inference. Reads/browse do not enter this resource.
 
 | Call | Connect | Read/response | Total budget / behaviour |
 | --- | ---: | ---: | --- |
+| nginx -> gateway | 2 s | 12 s | Allows the gateway's outer deadline to complete |
 | External gateway API request | — | — | 10 s including security/admission/proxy; 503 on budget exhaustion |
 | Gateway -> user/listing/trade | 500 ms | 3.5 s | <=4 s; transport/timeouts ->503 |
 | Gateway -> JWKS | existing 1 s | existing 2 s | <=3 s; auth failure behaviour unchanged |
@@ -79,6 +84,7 @@ inference. Reads/browse do not enter this resource.
 | Services -> JWKS | 1 s | 2 s | <=3 s; JWT rejection/unavailability stays explicit |
 | Gateway health probes | 250 ms | 750 ms | Existing 1 s total, parallel; failed probe DOWN |
 | Optional search | 250 ms | 750 ms | Existing 1 s total; enabled/down=503, undeployed=404 |
+| Local search -> ES | existing 1 s | existing 2 s | One configured ES node; read-only search, independent of trades; the gateway's 1 s search deadline can win first |
 
 Nested maxima fit the 10 s outer budget (cold JWKS <=3 s + denylist <=3 s +
 limiter <=0.2 s + proxy <=4 s can consume the boundary; the outer deadline wins).

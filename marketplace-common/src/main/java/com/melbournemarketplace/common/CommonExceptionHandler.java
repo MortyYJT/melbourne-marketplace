@@ -15,13 +15,16 @@ import org.springframework.web.context.request.ServletWebRequest;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 
 @RestControllerAdvice
 public class CommonExceptionHandler extends ResponseEntityExceptionHandler {
     private static final Logger log = LoggerFactory.getLogger(CommonExceptionHandler.class);
 
     @ExceptionHandler(BusinessException.class)
-    public ProblemDetail handleBusiness(BusinessException exception, HttpServletRequest request) {
+    public ProblemDetail handleBusiness(BusinessException exception, HttpServletRequest request,
+                                        HttpServletResponse response) {
+        if (exception.errorCode() == ErrorCode.RATE_LIMITED) response.setHeader("Retry-After", "1");
         return Problems.create(exception.errorCode(), exception.getMessage(), request.getRequestURI());
     }
 

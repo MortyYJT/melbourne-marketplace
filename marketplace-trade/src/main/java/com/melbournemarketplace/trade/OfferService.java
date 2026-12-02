@@ -20,12 +20,14 @@ class OfferService {
     private final Claims claims;
     private final OfferExecution execution;
     private final ObjectMapper json;
-    OfferService(OfferMapper offers,TradabilityService authority,Claims claims,OfferExecution execution,ObjectMapper json) {
-        this.offers=offers;this.authority=authority;this.claims=claims;this.execution=execution;this.json=json;
+    private final OfferHotKeys hotKeys;
+    OfferService(OfferMapper offers,TradabilityService authority,Claims claims,OfferExecution execution,ObjectMapper json,OfferHotKeys hotKeys) {
+        this.offers=offers;this.authority=authority;this.claims=claims;this.execution=execution;this.json=json;this.hotKeys=hotKeys;
     }
     CommandResult execute(UUID id,UUID user,UUID key,OfferExecution.Operation operation,Long amount) throws JsonProcessingException {
         // Immutable ownership is checked before keyed replay, current state only after replay.
         if (operation==OfferExecution.Operation.SUBMIT) {
+            hotKeys.check(id);
             if (authority.get(id).sellerId().equals(user)) throw new BusinessException(ErrorCode.FORBIDDEN,"Cannot offer on your own listing.");
         } else {
             var offer=offers.find(id);

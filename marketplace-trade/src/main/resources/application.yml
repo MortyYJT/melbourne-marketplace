@@ -23,6 +23,8 @@ spring:
 server:
   port: 8083
 marketplace:
+  governance:
+    enabled: ${GOVERNANCE_ENABLED:false}
   mq:
     enabled: ${MARKETPLACE_MQ_ENABLED:false}
     name-server: ${ROCKETMQ_NAMESRV:localhost:9876}
