@@ -95,5 +95,30 @@ M0-02 compose ─────┘                                              �
 - M3-07 Fault experiments T2 (first round) + learning docs T1/T2.
 - M3-08 Web demo (thin) + one-command start + E2E script.
 
-## M4 — Search & cache (T3, T4)   ·   M5 — Governance & benchmarks (T5, full reports)
-Feature-level only; detailed after M3 contracts stabilise (PRD §8).
+## M4 — Search & cache (T3, T4)
+Status: MVP (M0–M3) is complete and live. M4/M5 are v1.1. Heavy infrastructure
+(Elasticsearch, Debezium) runs locally for experiments; the shared server keeps the
+lightweight stack unless memory measurements allow more (PRD D10/D11).
+- M4-00 Design gate: ADR-010 L1/L2 cache invalidation protocol and acceptable staleness (PRD D06);
+  ADR-011 search read model, Debezium mode/offset storage, ES version, rebuild/alias flow (D07).
+  Short PoCs where a decision depends on behaviour.
+- M4-01 T3 implementation: Caffeine L1 + versioned Redis L2 for listing detail, version/generation
+  checks against stale backfill, invalidation reaching every Listing instance, hot-key rebuild.
+- M4-02 T3 experiments: two Listing instances, uniform and Zipf loads, groups A–E, fault injection
+  (backfill races, invalidation loss, avalanche, Redis down); report + learning doc.
+- M4-03 Search service: ES mapping, query API (SRC-01..04: full text, filters, geo by suburb
+  centroid, stable sort + PIT/search_after), PostgreSQL full-text baseline for comparison.
+- M4-04 CDC sync: Debezium → versioned search snapshots → ES Bulk with partial-failure retry,
+  tombstones, full rebuild with watermark + alias switch, reconciliation.
+- M4-05 T4 experiments: 10k/100k (1M if resources allow) PG vs ES, CDC faults; report + learning doc.
+
+## M5 — Governance & benchmarks (T5, full reports)
+- M5-01 Observability base: OpenTelemetry traces, Micrometer metrics, structured logs, JFR recipe.
+- M5-02 Traffic governance: gateway rate limiting (Redis token bucket), Sentinel hot-key limits,
+  timeouts/time budgets, bounded retries, bulkheads, circuit breakers, degradation paths.
+- M5-03 T5 experiments: mixed load baseline, hot key, slow downstream, service down, pool
+  saturation, Redis down; one Trace/JFR/EXPLAIN bottleneck case; platform vs virtual threads.
+- M5-04 T1 benchmark round (10k competing requests, ≥2 Trade instances) and T2 round 2 (larger
+  scale, real broker redelivery, FAILED/DLQ replay).
+- M5-05 Final reports and resume evidence: per-topic reports, architecture overview, 4–5
+  evidence-backed resume bullets drafted for the owner's review.
