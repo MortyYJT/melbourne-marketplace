@@ -133,8 +133,12 @@ infrastructure/search/setup-cdc.sh
 
 The script sets FULL replica identity, seeds `search_cdc_heartbeat`, creates the
 explicit two-table publication and grants `listing_search_cdc` LOGIN/REPLICATION,
-CONNECT, SELECT and UPDATE on the heartbeat only. It grants no Listing writes,
-control INSERT or other service DB access. Existing role passwords are preserved.
+CONNECT, SELECT on captured tables and UPDATE on the heartbeat only. These are
+SQL-level grants: no Listing writes, control INSERT or other service DB CONNECT.
+The REPLICATION attribute is broader: it permits creating a logical slot and
+decoding every row change in listing_db, and dropping or occupying any cluster
+slot (the local limit is two). Publication/table filters are not a security
+boundary. Existing role passwords are preserved.
 The connector never creates a publication and never drops its slot on stop.
 
 Build the Search JAR, then run a fresh generation (lowercase letter followed by
@@ -217,10 +221,12 @@ API continues reading the shared alias.
 The candidate runs Debezium's consistent initial snapshot, waits for its metadata
 completion, records W1, forces a captured heartbeat beyond W1 and waits for that
 checkpoint to be acknowledged and reflected in slot confirmed_flush_lsn. It then
-holds a short admin SHARE lock on Listing (pausing fixture writes), drains another
-heartbeat, refreshes, reconciles IDs/versions/searchable fields and performs one
-atomic alias update. Writes resume when the lock transaction commits. No guessed
-SQL-scan watermark is used. The old generation remains running and is not deleted.
+holds a short admin SHARE lock on Listing (pausing fixture writes), waits up to
+two seconds for another marker's sink ACK, refreshes, reconciles IDs/versions/
+searchable fields and performs one atomic alias update. This locked step does
+not wait for slot flush: sink ACK plus reconciliation proves cutover correctness,
+and any unflushed offset safely replays under external version fencing. Writes
+resume when the lock transaction commits. No guessed SQL-scan watermark is used. The old generation remains running and is not deleted.
 
 `CDC_ACTION=reconcile` runs an on-demand, read-only comparison and exits; mismatch
 is a nonzero failure, not a repair. It uses a repeatable-read PG view and an ES PIT,
@@ -242,8 +248,8 @@ an abandoned slot; it bounds disk usage, not data loss. No automatic failover,
 slot deletion, tombstone retention or shared-server CDC is included.
 
 The generation's `reconciliation.json` captures the observed initial snapshot
-source LSN, W1 and the acknowledged/flushed heartbeat checkpoint. On resume, an
-unobserved original snapshot LSN is null, never guessed; a streamed envelope
+source LSN, W1, the pre-lock flushed checkpoint and the locked sink-ACK checkpoint.
+On resume, an unobserved original snapshot LSN is null, never guessed; a streamed envelope
 establishes that the connector has already completed its initial snapshot.
 
 ### Verification entry points

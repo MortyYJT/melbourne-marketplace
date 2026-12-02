@@ -43,18 +43,7 @@ class CdcGeneration implements AutoCloseable {
         }
         var owned = new CdcGeneration(channel, lock);
         try {
-            var identity =
-                    Map.of(
-                            "index",
-                            s.index(),
-                            "slot",
-                            s.slot(),
-                            "host",
-                            s.host(),
-                            "port",
-                            Integer.toString(s.port()),
-                            "database",
-                            s.database());
+            var identity = identity(s);
             var manifest = s.directory().resolve("generation.json");
             if (fresh) {
                 Files.write(
@@ -84,18 +73,7 @@ class CdcGeneration implements AutoCloseable {
 
     static CdcGeneration existing(CdcSettings s, ObjectMapper json) throws IOException {
         var manifest = s.directory().resolve("generation.json");
-        var identity =
-                Map.of(
-                        "index",
-                        s.index(),
-                        "slot",
-                        s.slot(),
-                        "host",
-                        s.host(),
-                        "port",
-                        Integer.toString(s.port()),
-                        "database",
-                        s.database());
+        var identity = identity(s);
         if (!json.readTree(Files.readAllBytes(manifest)).equals(json.valueToTree(identity)))
             throw new IllegalStateException("CDC generation identity mismatch");
         var channel =
@@ -112,6 +90,20 @@ class CdcGeneration implements AutoCloseable {
             throw new IllegalStateException("Stop the old CDC process before retirement");
         }
         return new CdcGeneration(channel, lock);
+    }
+
+    private static Map<String, String> identity(CdcSettings s) {
+        return Map.of(
+                "index",
+                s.index(),
+                "slot",
+                s.slot(),
+                "host",
+                s.host(),
+                "port",
+                Integer.toString(s.port()),
+                "database",
+                s.database());
     }
 
     @Override

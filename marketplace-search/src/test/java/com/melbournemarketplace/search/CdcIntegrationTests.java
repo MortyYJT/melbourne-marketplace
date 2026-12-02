@@ -79,7 +79,7 @@ class CdcIntegrationTests {
                         "sh",
                         "-c",
                         "for f in /tmp/migrations/V*.sql; do psql -U \"$1\" -d listing_db -v"
-                            + " ON_ERROR_STOP=1 -f \"$f\" || exit $?; done",
+                                + " ON_ERROR_STOP=1 -f \"$f\" || exit $?; done",
                         "migrate",
                         PG.getUsername());
         assertThat(migrated.getExitCode()).as(migrated.getStderr()).isZero();
@@ -114,7 +114,7 @@ class CdcIntegrationTests {
                         () ->
                                 admin.queryForObject(
                                                 "SELECT count(*) FROM pg_replication_slots WHERE"
-                                                    + " active",
+                                                        + " active",
                                                 Integer.class)
                                         == 0);
         admin.queryForList("SELECT slot_name FROM pg_replication_slots", String.class)
@@ -272,7 +272,9 @@ class CdcIntegrationTests {
                 var operation = rebuild(candidate, engine, progress);
                 int before = writes.get();
                 try (var connection = admin.getDataSource().getConnection()) {
-                    operation.promote(connection, Duration.ofSeconds(45));
+                    var held = operation.promote(connection, Duration.ofSeconds(45));
+                    System.out.println("CDC cutover SHARE lock held: " + held.toMillis() + " ms");
+                    assertThat(held).isLessThan(Duration.ofSeconds(3));
                 }
                 assertThat(writes.get()).isGreaterThan(before);
                 run.set(false);
@@ -335,7 +337,7 @@ class CdcIntegrationTests {
         assertThat(
                         admin.queryForObject(
                                 "SELECT relreplident::text FROM pg_class WHERE"
-                                    + " oid='listings'::regclass",
+                                        + " oid='listings'::regclass",
                                 String.class))
                 .isEqualTo("f");
     }
@@ -471,8 +473,8 @@ class CdcIntegrationTests {
     }
 
     @org.junit.jupiter.params.ParameterizedTest
-    @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
-    void mappingErrorOrPhysicalDeleteHaltsWithoutAdvancingTheOffset(boolean delete)
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"MAPPING", "DELETE", "TRUNCATE"})
+    void mappingErrorOrPhysicalDeleteHaltsWithoutAdvancingTheOffset(String operation)
             throws Exception {
         String id = insert();
         var s = settings("halt" + UUID.randomUUID().toString().replace("-", ""));
@@ -496,16 +498,33 @@ class CdcIntegrationTests {
                 version(s, id, 1);
                 rebuild(s, engine, progress).barrier(Duration.ofSeconds(20));
                 byte[] before = Files.readAllBytes(s.directory().resolve("offsets.dat"));
-                if (delete) admin.update("DELETE FROM listings WHERE id=?::uuid", id);
-                else {
-                    proxy.mode.set(CdcFaultProxy.Mode.MAPPING);
-                    admin.update("UPDATE listings SET title='Blocked change' WHERE id=?::uuid", id);
-                }
+                String afterTruncate =
+                        switch (operation) {
+                            case "DELETE" -> {
+                                admin.update("DELETE FROM listings WHERE id=?::uuid", id);
+                                yield null;
+                            }
+                            case "TRUNCATE" -> {
+                                admin.execute("TRUNCATE listings");
+                                yield insert();
+                            }
+                            default -> {
+                                proxy.mode.set(CdcFaultProxy.Mode.MAPPING);
+                                admin.update(
+                                        "UPDATE listings SET title='Blocked change' WHERE"
+                                            + " id=?::uuid",
+                                        id);
+                                yield null;
+                            }
+                        };
                 await().atMost(Duration.ofSeconds(20)).until(() -> progress.failure != null);
                 assertThat(Files.readAllBytes(s.directory().resolve("offsets.dat")))
                         .isEqualTo(before);
                 assertThat(es.get(g -> g.index(s.index()).id(id), Map.class).version())
                         .isEqualTo(1);
+                if (afterTruncate != null)
+                    assertThat(es.get(g -> g.index(s.index()).id(afterTruncate), Map.class).found())
+                            .isFalse();
             }
         }
     }
@@ -559,7 +578,7 @@ class CdcIntegrationTests {
                                 !Boolean.TRUE.equals(
                                         admin.queryForObject(
                                                 "SELECT active FROM pg_replication_slots WHERE"
-                                                    + " slot_name=?",
+                                                        + " slot_name=?",
                                                 Boolean.class,
                                                 s.slot())));
         var replay = new CdcProgress();
@@ -613,7 +632,7 @@ class CdcIntegrationTests {
                         json.readTree(
                                 admin.queryForObject(
                                         "SELECT row_to_json(l)::text FROM listings l WHERE"
-                                            + " id=?::uuid",
+                                                + " id=?::uuid",
                                         String.class,
                                         id)));
         String index = indices.create("budget" + UUID.randomUUID().toString());

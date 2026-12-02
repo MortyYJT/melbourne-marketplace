@@ -53,43 +53,53 @@ class CdcRebuild {
     }
 
     long barrier(Duration timeout) throws InterruptedException {
+        long target = checkpointBarrier(timeout);
+        long checkpoint = progress.checkpoint.lsn();
+        await(
+                timeout,
+                () ->
+                        Boolean.TRUE.equals(
+                                reader.queryForObject(
+                                        "SELECT pg_wal_lsn_diff(confirmed_flush_lsn,'0/0') >= ?"
+                                            + " FROM pg_replication_slots WHERE slot_name=?",
+                                        Boolean.class,
+                                        checkpoint,
+                                        settings.slot())));
+        return target;
+    }
+
+    private long checkpointBarrier(Duration timeout) throws InterruptedException {
         long target =
                 reader.queryForObject(
                         "SELECT pg_wal_lsn_diff(pg_current_wal_lsn(),'0/0')", Long.class);
         String marker = UUID.randomUUID().toString();
         reader.update(
                 "UPDATE public.search_cdc_heartbeat SET marker=?,touched_at=clock_timestamp() WHERE"
-                        + " id=1",
+                    + " id=1",
                 marker);
         await(
                 timeout,
-                () -> {
-                    var checkpoint = progress.checkpoint;
-                    return checkpoint.marker().equals(marker)
-                            && checkpoint.lsn() >= target
-                            && Boolean.TRUE.equals(
-                                    reader.queryForObject(
-                                            "SELECT pg_wal_lsn_diff(confirmed_flush_lsn,'0/0') >= ?"
-                                                + " FROM pg_replication_slots WHERE slot_name=?",
-                                            Boolean.class,
-                                            checkpoint.lsn(),
-                                            settings.slot()));
-                });
+                () ->
+                        progress.checkpoint.marker().equals(marker)
+                                && progress.checkpoint.lsn() >= target);
         return target;
     }
 
-    void promote(Connection admin, Duration timeout) throws Exception {
+    Duration promote(Connection admin, Duration timeout) throws Exception {
         awaitSnapshot(timeout);
         long target = barrier(timeout);
+        long flushedCheckpoint = progress.checkpoint.lsn();
         // A separate admin connection pauses Listing writes; the CDC role never receives Listing
         // UPDATE.
         admin.setAutoCommit(false);
         try {
             try (var sql = admin.createStatement()) {
-                sql.execute("SET LOCAL lock_timeout='10s'");
+                sql.execute("SET LOCAL lock_timeout='2s'");
                 sql.execute("LOCK TABLE public.listings IN SHARE MODE");
             }
-            barrier(timeout);
+            long acquiredAt = System.nanoTime();
+            // Sink ACK plus reconciliation is sufficient here; unflushed offsets replay safely.
+            checkpointBarrier(Duration.ofSeconds(2));
             es.indices().refresh(r -> r.index(settings.index()));
             var report = reconcile(admin);
             if (!report.clean())
@@ -99,6 +109,7 @@ class CdcRebuild {
                             .put("index", settings.index())
                             .put("slot", settings.slot())
                             .put("catchupTargetLsn", target)
+                            .put("flushedCheckpointLsn", flushedCheckpoint)
                             .put("checkpointLsn", progress.checkpoint.lsn())
                             .put("reconciledAt", java.time.Instant.now().toString());
             if (progress.snapshotLsn > 0) audit.put("snapshotSourceLsn", progress.snapshotLsn);
@@ -108,6 +119,7 @@ class CdcRebuild {
                     json.writeValueAsBytes(audit));
             indices.activate(settings.index());
             admin.commit();
+            return Duration.ofNanos(System.nanoTime() - acquiredAt);
         } catch (Exception failure) {
             admin.rollback();
             throw failure;

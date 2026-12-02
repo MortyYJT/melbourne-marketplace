@@ -1,4 +1,7 @@
 -- Run as the local PostgreSQL administrator in listing_db after Listing migrations.
+-- SELECT + control UPDATE are SQL-level limits, not replication isolation:
+-- REPLICATION can create a logical slot and decode every listing_db row change,
+-- and can drop/occupy any cluster slot (the local cap is two).
 ALTER TABLE listings REPLICA IDENTITY FULL;
 CREATE TABLE IF NOT EXISTS search_cdc_heartbeat (
     id integer PRIMARY KEY CHECK (id=1),

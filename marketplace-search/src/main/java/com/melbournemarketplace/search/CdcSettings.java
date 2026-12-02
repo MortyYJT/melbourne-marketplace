@@ -66,6 +66,7 @@ record CdcSettings(
                 "UPDATE public.search_cdc_heartbeat SET touched_at=clock_timestamp() WHERE id=1");
         p.setProperty("converter.schemas.enable", "false");
         p.setProperty("tombstones.on.delete", "false");
+        p.setProperty("skipped.operations", "none");
         p.setProperty("record.processing.threads", "1");
         p.setProperty("record.processing.order", "ORDERED");
         p.setProperty("max.batch.size", "100");
