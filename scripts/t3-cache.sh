@@ -21,7 +21,7 @@ else
 fi
 finished_seconds=$(date +%s)
 cat > "$result_dir/run.txt" <<RUN
-command=./mvnw -B -Pt3-cache -pl marketplace-listing -am verify $*
+command=./mvnw -B -Pt3-cache -pl marketplace-listing -am verify${*:+ $*}
 started_utc=$started_utc
 finished_utc=$(date -u '+%Y-%m-%dT%H:%M:%SZ')
 elapsed_wall_seconds=$((finished_seconds - started_seconds))
