@@ -1,6 +1,7 @@
 package com.melbournemarketplace.listing;
 
 import java.time.Duration;
+import org.springframework.boot.autoconfigure.web.client.RestClientBuilderConfigurer;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.cloud.client.loadbalancer.LoadBalanced;
 import org.springframework.context.annotation.*;
@@ -12,9 +13,9 @@ import org.springframework.web.service.invoker.HttpServiceProxyFactory;
 @Configuration(proxyBeanMethods = false)
 class TradeClientConfiguration {
     @Bean @Profile("!discovery")
-    RestClient.Builder directTradeBuilder() { return RestClient.builder(); }
+    RestClient.Builder directTradeBuilder(RestClientBuilderConfigurer configurer) { return configurer.configure(RestClient.builder()); }
     @Bean @Profile("discovery") @LoadBalanced
-    RestClient.Builder discoveredTradeBuilder() { return RestClient.builder(); }
+    RestClient.Builder discoveredTradeBuilder(RestClientBuilderConfigurer configurer) { return configurer.configure(RestClient.builder()); }
     @Bean
     TradeApi tradeApi(RestClient.Builder builder, @Value("${marketplace.services.trade-url}") String url,
                       @Value("${marketplace.internal-token}") String token) {

@@ -22,11 +22,15 @@ import org.testcontainers.utility.MountableFile;
 import static org.assertj.core.api.Assertions.*;
 import static org.awaitility.Awaitility.await;
 
-@SpringBootTest(properties="marketplace.trade.reservation-ttl=${concurrency.mq.ttl:15s}")
+@org.springframework.boot.test.autoconfigure.actuate.observability.AutoConfigureObservability
+@SpringBootTest(properties={"marketplace.trade.reservation-ttl=${concurrency.mq.ttl:15s}","management.tracing.enabled=true","management.tracing.sampling.probability=1","management.otlp.tracing.export.enabled=false"})
 class OutboxMqIT extends TradeInfrastructureTest {
     @Autowired JdbcTemplate jdbc;
     @Autowired PlatformTransactionManager transactions;
     @Autowired ObjectMapper json;
+    @Autowired com.melbournemarketplace.common.MessageTelemetry telemetry;
+    @Autowired io.micrometer.tracing.Tracer tracer;
+    @Autowired io.micrometer.core.instrument.MeterRegistry meters;
     @Autowired ExpiryInbox expiryInbox;
     @Autowired OfferService offers;
     @Autowired TradeService trades;
@@ -52,6 +56,7 @@ class OutboxMqIT extends TradeInfrastructureTest {
             var listing=new JdbcTemplate(new DriverManagerDataSource(pg.getJdbcUrl(),pg.getUsername(),pg.getPassword()));
             Path log=Path.of("target/outbox-listing.log");
             var process=new ProcessBuilder(Path.of(System.getProperty("java.home"),"bin","java").toString(),"-Xmx128m","-jar","../marketplace-listing/target/marketplace-listing-0.1.0-SNAPSHOT.jar",
+                    "--management.tracing.enabled=true","--management.tracing.sampling.probability=1","--management.otlp.tracing.export.enabled=false",
                     "--server.port=0","--spring.datasource.url="+pg.getJdbcUrl(),"--spring.datasource.username="+pg.getUsername(),"--spring.datasource.password="+pg.getPassword(),
                     "--marketplace.redis.address=redis://"+redis.getHost()+":"+redis.getMappedPort(6379),
                     "--marketplace.mq.enabled=true","--marketplace.mq.name-server=127.0.0.1:19876")
@@ -68,8 +73,12 @@ class OutboxMqIT extends TradeInfrastructureTest {
                         .put("schemaVersion",1).put("aggregateType","TradableListing").put("listingId",id.toString())
                         .put("sellerId",seller.toString()).put("status","RESERVED").put("activeTradeId",Ids.newId().toString())
                         .put("version",2).put("occurredAt",Instant.now().toString()).put("correlationId","mq-it").toString();
-                jdbc.update("INSERT INTO outbox(event_id,aggregate_type,aggregate_id,aggregate_version,event_type,schema_version,payload,occurred_at,correlation_id) VALUES (?,'TradableListing',?,2,'ListingTradabilityChanged',1,?::jsonb,clock_timestamp(),'mq-it')",event,id,payload);
-                var publisher=new OutboxPublisher(jdbc,transactions,new RocketOutboxSender(template,json));
+                var root=tracer.nextSpan().name("originating-request").start();
+                String savedContext;
+                try(var scope=tracer.withSpan(root)) { savedContext=json.writeValueAsString(telemetry.capture()); }
+                finally { root.end(); }
+                jdbc.update("INSERT INTO outbox(event_id,aggregate_type,aggregate_id,aggregate_version,event_type,schema_version,payload,occurred_at,correlation_id,trace_context) VALUES (?,'TradableListing',?,2,'ListingTradabilityChanged',1,?::jsonb,clock_timestamp(),'mq-it',?::jsonb)",event,id,payload,savedContext);
+                var publisher=new OutboxPublisher(jdbc,transactions,new RocketOutboxSender(template,json,telemetry,meters));
                 // Stop/start the same broker process: durable store and routes remain intact.
                 broker.getDockerClient().stopContainerCmd(broker.getContainerId()).exec();
                 publisher.poll();
@@ -88,6 +97,11 @@ class OutboxMqIT extends TradeInfrastructureTest {
                 });
                 await().atMost(Duration.ofSeconds(60)).untilAsserted(() -> assertThat(listing.queryForObject("SELECT status FROM listings WHERE id=?",String.class,id)).isEqualTo("RESERVED"));
                 assertThat(listing.queryForObject("SELECT count(*) FROM inbox WHERE event_id=?",Integer.class,event)).isEqualTo(1);
+                await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> {
+                    String line=java.nio.file.Files.readAllLines(log).stream().filter(text->text.contains("Inbox processed") && text.contains(event.toString())).findFirst().orElseThrow();
+                    assertThat(line).contains(root.context().traceId()).contains("mq-it");
+                });
+                System.out.println("TRACE MQ PASS: originating traceId="+root.context().traceId()+" persisted -> producer properties -> Listing consumer MDC");
                 System.out.println("MQ E2E PASS: broker failure -> retry -> SENT -> Listing RESERVED/inbox commit");
                 for(String topic:java.util.List.of("trade_expiration_v1","trade_lifecycle_v1")) {
                     var topicResult=broker.execInContainer("env","JAVA_OPT_EXT=-Xms32m -Xmx64m","sh","mqadmin","updateTopic",
@@ -96,7 +110,7 @@ class OutboxMqIT extends TradeInfrastructureTest {
                     await().atMost(Duration.ofSeconds(30)).ignoreExceptions()
                             .until(()->!producer.fetchPublishMessageQueues(topic).isEmpty());
                 }
-                var consumer=new ExpiryInboxConfiguration().expiryConsumer("127.0.0.1:19876",expiryInbox,json);
+                var consumer=new ExpiryInboxConfiguration().expiryConsumer("127.0.0.1:19876",expiryInbox,json,telemetry);
                 assertThat(consumer.getMaxReconsumeTimes()).isEqualTo(16);
                 consumer.start();
                 try {
@@ -112,7 +126,7 @@ class OutboxMqIT extends TradeInfrastructureTest {
                         // Projection cannot apply yet; the Trade reservation must remain committed and recoverable.
                         listing.update("DELETE FROM listings WHERE id=?",listingId);
                         var lostAck=new java.util.concurrent.atomic.AtomicBoolean(true);
-                        var sender=new RocketOutboxSender(template,json);
+                        var sender=new RocketOutboxSender(template,json,telemetry,meters);
                         new OutboxPublisher(jdbc,transactions,message->{
                             sender.send(message);
                             if(message.eventId().equals(reservationEvent) && lostAck.getAndSet(false))

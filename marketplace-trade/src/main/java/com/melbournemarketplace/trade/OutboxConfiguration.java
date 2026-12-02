@@ -1,6 +1,8 @@
 package com.melbournemarketplace.trade;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.melbournemarketplace.common.MessageTelemetry;
+import io.micrometer.core.instrument.MeterRegistry;
 import org.apache.rocketmq.client.producer.DefaultMQProducer;
 import org.apache.rocketmq.spring.core.RocketMQTemplate;
 import org.springframework.beans.factory.annotation.Value;
@@ -23,7 +25,7 @@ class OutboxConfiguration {
         template.setProducer(producer);
         return template;
     }
-    @Bean OutboxPublisher outboxPublisher(JdbcTemplate jdbc,PlatformTransactionManager manager,RocketMQTemplate outboxRocket,ObjectMapper json) {
-        return new OutboxPublisher(jdbc,manager,new RocketOutboxSender(outboxRocket,json));
+    @Bean OutboxPublisher outboxPublisher(JdbcTemplate jdbc,PlatformTransactionManager manager,RocketMQTemplate outboxRocket,ObjectMapper json,MessageTelemetry telemetry,MeterRegistry meters) {
+        return new OutboxPublisher(jdbc,manager,new RocketOutboxSender(outboxRocket,json,telemetry,meters));
     }
 }

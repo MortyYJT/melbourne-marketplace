@@ -13,6 +13,28 @@ import org.springframework.test.web.reactive.server.WebTestClient;
         })
 class SearchUnavailableTests {
     @Autowired WebTestClient client;
+    @Autowired org.springframework.cloud.gateway.route.RouteLocator routes;
+
+    @Test
+    void actuatorPathsHaveNoForwardingRouteEvenWhenSearchIsEnabled() {
+        for (String path :
+                java.util.List.of(
+                        "/actuator/prometheus",
+                        "/actuator/health",
+                        "/api/v1/actuator/prometheus",
+                        "/api/v1/search/actuator/prometheus")) {
+            var exchange =
+                    org.springframework.mock.web.server.MockServerWebExchange.from(
+                            org.springframework.mock.http.server.reactive.MockServerHttpRequest.get(
+                                    path));
+            var matching =
+                    routes.getRoutes()
+                            .filterWhen(route -> route.getPredicate().apply(exchange))
+                            .collectList()
+                            .block(java.time.Duration.ofSeconds(5));
+            org.assertj.core.api.Assertions.assertThat(matching).as(path).isEmpty();
+        }
+    }
 
     @Test
     void enabledDownIs503Problem() {

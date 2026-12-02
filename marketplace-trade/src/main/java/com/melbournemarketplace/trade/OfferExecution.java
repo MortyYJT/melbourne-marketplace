@@ -1,6 +1,7 @@
 package com.melbournemarketplace.trade;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.melbournemarketplace.common.MessageTelemetry;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.melbournemarketplace.common.BusinessException;
 import com.melbournemarketplace.common.CorrelationIdFilter;
@@ -22,10 +23,11 @@ class OfferExecution {
     private final TradabilityService tradability;
     private final ClaimMapper claims;
     private final ObjectMapper json;
+    private final MessageTelemetry telemetry;
     private final Duration reservationTtl;
     OfferExecution(OfferMapper offers,TradabilityMapper authority,TradabilityService tradability,
-                   ClaimMapper claims,ObjectMapper json,@Value("${marketplace.trade.reservation-ttl:30m}") Duration reservationTtl) {
-        this.offers=offers; this.authority=authority; this.tradability=tradability;
+                   ClaimMapper claims,ObjectMapper json,MessageTelemetry telemetry,@Value("${marketplace.trade.reservation-ttl:30m}") Duration reservationTtl) {
+        this.telemetry=telemetry; this.offers=offers; this.authority=authority; this.tradability=tradability;
         this.claims=claims; this.json=json; this.reservationTtl=reservationTtl;
     }
     @Transactional(rollbackFor=JsonProcessingException.class)
@@ -79,11 +81,11 @@ class OfferExecution {
         UUID eventId=Ids.newId();
         snapshot.put("eventId",eventId.toString()).put("eventType","TradeReserved").put("schemaVersion",1)
                 .put("aggregateType","Trade").put("occurredAt",now.toString()).put("correlationId",correlation);
-        offers.enqueue(eventId,tradeId,"TradeReserved",json.writeValueAsString(snapshot),now,correlation);
+        offers.enqueue(eventId,tradeId,"TradeReserved",json.writeValueAsString(snapshot),now,correlation,json.writeValueAsString(telemetry.capture()));
         eventId=Ids.newId();
         var expiry=Map.of("eventId",eventId,"eventType","TradeExpirationCheckRequested","schemaVersion",1,
                 "aggregateType","Trade","tradeId",tradeId,"version",1,"dueAt",trade.paymentDueAt(),"occurredAt",now,"correlationId",correlation);
-        offers.enqueue(eventId,tradeId,"TradeExpirationCheckRequested",json.writeValueAsString(expiry),now,correlation);
+        offers.enqueue(eventId,tradeId,"TradeExpirationCheckRequested",json.writeValueAsString(expiry),now,correlation,json.writeValueAsString(telemetry.capture()));
         return new CommandResult(201,json.writeValueAsString(trade),"/api/v1/trades/"+tradeId);
     }
     private CommandResult close(UUID id,Operation operation) throws JsonProcessingException {

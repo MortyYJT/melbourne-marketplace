@@ -9,6 +9,7 @@
     </parent>
     <artifactId>marketplace-search</artifactId>
     <dependencies>
+        <dependency><groupId>com.melbournemarketplace</groupId><artifactId>marketplace-common</artifactId><version>${project.version}</version></dependency>
         <dependency>
             <groupId>com.melbournemarketplace</groupId>
             <artifactId>marketplace-common</artifactId>

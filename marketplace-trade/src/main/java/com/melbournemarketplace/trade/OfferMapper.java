@@ -30,11 +30,11 @@ interface OfferMapper {
             VALUES (#{id},#{listingId},#{offerId},#{buyerId},#{sellerId},#{amountCents},'RESERVED',1,#{paymentDueAt},#{createdAt},#{updatedAt})
             """) int trade(TradeView trade);
     @Insert("""
-            INSERT INTO outbox(event_id,aggregate_type,aggregate_id,aggregate_version,event_type,schema_version,payload,occurred_at,correlation_id)
-            VALUES (#{event},'Trade',#{trade},1,#{type},1,CAST(#{payload} AS jsonb),#{now},#{correlation})
+            INSERT INTO outbox(event_id,aggregate_type,aggregate_id,aggregate_version,event_type,schema_version,payload,occurred_at,correlation_id,trace_context)
+            VALUES (#{event},'Trade',#{trade},1,#{type},1,CAST(#{payload} AS jsonb),#{now},#{correlation},CAST(#{trace} AS jsonb))
             """)
     int enqueue(@Param("event") UUID event,@Param("trade") UUID trade,@Param("type") String type,
-                @Param("payload") String payload,@Param("now") Instant now,@Param("correlation") String correlation);
+                @Param("payload") String payload,@Param("now") Instant now,@Param("correlation") String correlation, @Param("trace") String trace);
     String FILTER = """
             <where>
             <choose><when test="query.role.name() == 'BUYER'">buyer_id=#{user}</when><otherwise>seller_id=#{user}</otherwise></choose>

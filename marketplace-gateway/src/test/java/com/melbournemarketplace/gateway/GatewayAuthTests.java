@@ -36,6 +36,7 @@ import reactor.netty.http.server.HttpServer;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+@org.springframework.boot.test.autoconfigure.actuate.observability.AutoConfigureObservability
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = "marketplace.auth.jwks-refresh-interval=3s")
 class GatewayAuthTests {
@@ -371,5 +372,13 @@ class GatewayAuthTests {
             generator.initialize(2048);
             return generator.generateKeyPair();
         } catch (java.security.GeneralSecurityException exception) { throw new IllegalStateException(exception); }
+    }
+    @Test void metricsAreLocalAndHaveNoForwardingRoute() {
+        int before=API_REQUESTS.get();
+        client.get().uri("/actuator/prometheus").exchange().expectStatus().isOk()
+                .expectBody(String.class).value(body -> assertThat(body).contains("jvm_memory_used_bytes"));
+        assertThat(API_REQUESTS.get()).isEqualTo(before);
+        client.get().uri("/api/v1/actuator/prometheus").exchange().expectStatus().isUnauthorized();
+        assertThat(API_REQUESTS.get()).isEqualTo(before);
     }
 }

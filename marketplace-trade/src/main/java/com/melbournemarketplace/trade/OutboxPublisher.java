@@ -35,8 +35,8 @@ class OutboxPublisher {
                 UPDATE outbox o SET status='SENDING',lease_owner=?,
                     lease_until=clock_timestamp()+interval '60 seconds',attempts=attempts+1
                 FROM candidates c WHERE o.event_id=c.event_id
-                RETURNING o.event_id,o.event_type,o.payload::text,o.attempts
-                """, (row,n) -> new OutboxEvent(row.getObject(1,UUID.class),row.getString(2),row.getString(3),row.getInt(4)),owner));
+                RETURNING o.event_id,o.event_type,o.payload::text,o.attempts,o.trace_context::text,o.correlation_id
+                """, (row,n) -> new OutboxEvent(row.getObject(1,UUID.class),row.getString(2),row.getString(3),row.getInt(4),row.getString(5),row.getString(6)),owner));
         for (var event:events) {
             try { sender.send(event); }
             catch (Exception exception) {
