@@ -43,6 +43,10 @@ class ListingCacheTests extends ListingInfrastructureTest {
     @Autowired PlatformTransactionManager transactions;
 
     RMap<String, String> bucket(UUID id) { return redis.getMap(ListingCacheStore.key(id), StringCodec.INSTANCE); }
+    void clearLocal() {
+        Object target = org.springframework.test.util.AopTestUtils.getUltimateTargetObject(cache);
+        ((com.github.benmanes.caffeine.cache.Cache<?, ?>) org.springframework.test.util.ReflectionTestUtils.getField(target, "local")).invalidateAll();
+    }
     String payload(UUID id) { return bucket(id).get("payload"); }
     UUID fixture(UUID owner, String state) {
         UUID id = Ids.newId();
@@ -127,7 +131,7 @@ class ListingCacheTests extends ListingInfrastructureTest {
         bucket(id).put("expiresAt", Long.toString(token.begunAt() + 5000));
         assertThat(service.get(id, null).status()).isEqualTo(ListingStatus.AVAILABLE);
         bucket(id).delete();
-        cache.close();
+        clearLocal();
         clearInvocations(listings);
         service.get(id, null);
         service.get(id, null);
@@ -174,7 +178,7 @@ class ListingCacheTests extends ListingInfrastructureTest {
     void redisReadWriteAndEvictionFailuresDoNotFailDatabaseRequests() throws Exception {
         UUID owner = Ids.newId(), id = fixture(owner, "AVAILABLE");
         service.get(id, null);
-        cache.close();
+        clearLocal();
         clearInvocations(cache, store);
         var docker = DockerClientFactory.instance().client();
         docker.pauseContainerCmd(REDIS.getContainerId()).exec();

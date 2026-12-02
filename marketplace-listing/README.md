@@ -22,9 +22,13 @@ missing IDs have a 250 ms L1-only negative entry. `REDIS_ADDRESS` defaults to
 8 MiB `cache-redis`, separate from auth's `noeviction` Redis; memory caps are unchanged.
 
 `ListingDetailCache` merges concurrent reads with identity-checked placeholders.
-Each instance subscribes lazily on its first read to `listing-detail-invalidated-v1`;
-subscription/reconnect clears L1. A best-effort per-ID Redisson lock waits at most
-100 ms with a 3 s lease; losers and lock failures read DB without begin/fill.
+Each instance attempts asynchronous registration on `listing-detail-invalidated-v1`
+after a successful L2 read initializes the lazy client. An atomic claim and a 5 s
+next-attempt deadline prevent concurrent/repeated attempts; readers never wait
+for listener registration. While unsubscribed, completed entries stay out of L1;
+L2/DB reads continue. Subscribe/reconnect clears L1. A best-effort per-ID Redisson
+lock waits at most 100 ms with a 3 s lease; a loser rechecks L2 once, then reads DB on a miss.
+Losers and lock failures never begin/fill.
 Redis get/begin failures also go straight to DB without put or a retry loop.
 
 `ListingCacheStore` runs begin/fill/invalidate Lua on
@@ -95,16 +99,22 @@ Deployment provisions the listing role/database idempotently before activating
 applications; the persistent first-init script is not used for this step.
 
 `ListingCacheProtocolTests` uses real PG/Redis for stale fills, equal-version
-notifications, two L1 holders, reconnect, single-flight, completion after invalidation and a fresh
-snapshot inside an outer REPEATABLE READ transaction. The pub/sub test extends
+notifications, two L1 holders, reconnect, a paused Redis concurrency regression,
+subscription failure throttling, single-flight follower waiting/error propagation,
+completion after invalidation and a fresh snapshot inside an outer REPEATABLE READ transaction. The pub/sub test extends
 only test-entry expiry so TTL cannot make it pass. Existing cache/inbox tests
 retain ownership, no-store, malformed-payload, Redis-down and rollback checks.
 The bootstrap test upgrades an existing V4 row to V5 under the service role.
 
-M4-01 verification (2026-12-02), with JDK 21: `./mvnw -B verify` completed with
-BUILD SUCCESS in 2:19, **242 tests, 0 failures, 0 errors, 0 skipped** across the
-reactor (70 Listing tests). Boot resolves Caffeine **3.2.4**. This is functional
+M4-01 verification after review and the observability merge (2026-12-03), with JDK 21: `./mvnw -B verify` completed with
+BUILD SUCCESS in 2:32, **256 tests, 0 failures, 0 errors, 0 skipped** across the
+reactor (75 Listing tests). Boot resolves Caffeine **3.2.4**. This is functional
 verification, not a throughput or staleness experiment.
+The paused-Redis regression measured 315 ms for one miss and 397 ms for ten
+concurrent distinct misses in that run (assertion: less than 2× the single miss).
+Before the fix, the same regression failed at 357 ms versus 3,965 ms. A separate
+failed-registration test keeps L1 empty and checks one registration attempt
+across five reads. Full fault/load experiments remain M4-02.
 
 The opt-in `read-baseline` Maven profile seeds 30,000 rows in disposable containers
 and records EXPLAIN plus cached/uncached detail measurements. See

@@ -15,7 +15,7 @@ class ListingRedisConfiguration {
         // A cache outage must not prevent the database-backed service from starting.
         var config = new Config().setLazyInitialization(true);
         var server = config.useSingleServer().setAddress(address).setConnectTimeout(300).setTimeout(300)
-                .setSubscriptionTimeout(300).setRetryAttempts(0);
+                .setSubscriptionTimeout(300).setConnectionMinimumIdleSize(2).setRetryAttempts(0);
         if (!password.isEmpty()) server.setPassword(password);
         return Redisson.create(config);
     }

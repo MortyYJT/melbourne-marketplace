@@ -8,6 +8,8 @@ import com.github.benmanes.caffeine.cache.Expiry;
 import jakarta.annotation.PreDestroy;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.TimeUnit;
 import org.redisson.api.RLock;
 import org.redisson.api.RTopic;
@@ -37,9 +39,11 @@ class ListingDetailCache implements AutoCloseable {
     private final ObjectMapper json;
     private final ListingMapper listings;
     private final ListingCacheStore store;
-    private volatile boolean subscribed;
-    private RTopic topic;
-    private int statusListener, messageListener;
+    private final AtomicBoolean subscribing = new AtomicBoolean();
+    private volatile long nextSubscriptionAttempt;
+    private volatile boolean subscribed, listenersInstalled, closed;
+    private volatile RTopic topic;
+    private volatile Integer statusListener, messageListener;
 
     ListingDetailCache(RedissonClient redis, ObjectMapper json, ListingMapper listings, ListingCacheStore store) {
         this.redis = redis; this.json = json; this.listings = listings; this.store = store;
@@ -51,7 +55,12 @@ class ListingDetailCache implements AutoCloseable {
         var pending = new Slot(new CompletableFuture<>(), System.nanoTime() + TimeUnit.SECONDS.toNanos(2));
         var existing = local.asMap().putIfAbsent(id, pending);
         if (existing != null) {
-            var shared = existing.value().join();
+            Result shared;
+            try { shared = existing.value().join(); }
+            catch (CompletionException exception) {
+                if (exception.getCause() instanceof RuntimeException cause) throw cause;
+                throw exception;
+            }
             // Owners never reuse another request's cached/shared snapshot; authenticated callers skip negative entries.
             if (shared.listing() == null ? caller != null : shared.listing().sellerId().equals(caller)) return listings.find(id);
             return shared.listing();
@@ -59,7 +68,7 @@ class ListingDetailCache implements AutoCloseable {
         try {
             var result = load(id, caller);
             long deadline = Math.min(result.deadline(), System.nanoTime() + TimeUnit.SECONDS.toNanos(1));
-            if (deadline > System.nanoTime()) {
+            if (listenersInstalled && subscribed && !closed && deadline > System.nanoTime()) {
                 // Invalidation/eviction removes the placeholder, so an old completion cannot resurrect it.
                 local.asMap().replace(id, pending, new Slot(CompletableFuture.completedFuture(result), deadline));
             } else local.asMap().remove(id, pending);
@@ -75,12 +84,18 @@ class ListingDetailCache implements AutoCloseable {
 
     private Result load(UUID id, UUID caller) {
         ListingCacheStore.Hit cached;
-        try { subscribe(); cached = store.get(id); }
+        try { cached = store.get(id); subscribe(); }
         catch (RedisException exception) { return uncached(id); }
         if (cached != null && available(cached.listing())) return hit(id, caller, cached);
         RLock lock = redis.getLock("listing:rebuild:{" + id + "}");
         try {
-            if (!lock.tryLock(100, 3000, TimeUnit.MILLISECONDS)) return uncached(id);
+            if (!lock.tryLock(100, 3000, TimeUnit.MILLISECONDS)) {
+                try {
+                    cached = store.get(id);
+                    if (cached != null && available(cached.listing())) return hit(id, caller, cached);
+                } catch (RedisException exception) { /* A loser still never begins or fills. */ }
+                return uncached(id);
+            }
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
             return uncached(id);
@@ -110,24 +125,40 @@ class ListingDetailCache implements AutoCloseable {
     private Result uncached(UUID id) { return new Result(listings.find(id), 0); }
     private boolean available(Listing listing) { return !listing.archived() && listing.status() == ListingStatus.AVAILABLE; }
 
-    private synchronized void subscribe() {
-        if (subscribed) return;
-        // Connect on the first read, preserving startup while Redis is down.
+    private void subscribe() {
+        if (!subscribing.compareAndSet(false, true)) return;
+        long now = System.nanoTime();
+        if (closed || listenersInstalled || now < nextSubscriptionAttempt) {
+            subscribing.set(false);
+            return;
+        }
+        nextSubscriptionAttempt = now + TimeUnit.SECONDS.toNanos(5);
+        // The preceding store read initialized the lazy client; registration never waits on the read thread.
         topic = redis.getTopic(CHANNEL, StringCodec.INSTANCE);
-        statusListener = topic.addListener(new StatusListener() {
-            @Override public void onSubscribe(String channel) { local.invalidateAll(); }
-            @Override public void onUnsubscribe(String channel) { local.invalidateAll(); }
-        });
-        try {
-            messageListener = topic.addListener(String.class, (channel, message) -> {
+        statusListener = null;
+        messageListener = null;
+        topic.addListenerAsync(new StatusListener() {
+            @Override public void onSubscribe(String channel) { local.invalidateAll(); subscribed = true; }
+            @Override public void onUnsubscribe(String channel) { subscribed = false; local.invalidateAll(); }
+        }).thenCompose(id -> {
+            statusListener = id;
+            return topic.addListenerAsync(String.class, (channel, message) -> {
                 try { local.invalidate(json.readValue(message, Invalidation.class).listingId()); }
                 catch (JsonProcessingException exception) { /* Malformed signals still have the TTL fallback. */ }
             });
-            subscribed = true;
-        } catch (RedisException exception) {
-            topic.removeListener(statusListener);
-            throw exception;
-        }
+        }).whenComplete((id, error) -> {
+            if (error == null) messageListener = id;
+            if (error != null || closed) {
+                removeListeners();
+                subscribed = false;
+            } else {
+                // An existing shared topic may not emit another onSubscribe for this listener.
+                local.invalidateAll();
+                subscribed = true;
+                listenersInstalled = true;
+            }
+            subscribing.set(false);
+        });
     }
     void evictAfterCommit(UUID id, long version) {
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
@@ -139,12 +170,16 @@ class ListingDetailCache implements AutoCloseable {
         });
     }
     @Override @PreDestroy
-    public synchronized void close() {
-        if (subscribed) {
-            try { topic.removeListener(statusListener, messageListener); }
-            catch (RedisException exception) { /* Redis may already be unavailable during shutdown. */ }
-            subscribed = false;
-        }
+    public void close() {
+        closed = true;
+        subscribed = false;
         local.invalidateAll();
+        removeListeners();
+    }
+    private void removeListeners() {
+        if (topic != null) {
+            if (statusListener != null) topic.removeListenerAsync(statusListener);
+            if (messageListener != null) topic.removeListenerAsync(messageListener);
+        }
     }
 }

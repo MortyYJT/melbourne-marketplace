@@ -16,8 +16,14 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
+import org.testcontainers.DockerClientFactory;
 import org.redisson.api.RedissonClient;
+import org.redisson.api.RTopic;
+import org.redisson.api.listener.StatusListener;
+import org.redisson.client.RedisException;
+import org.redisson.misc.CompletableFutureWrapper;
 import org.redisson.client.codec.StringCodec;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -148,7 +154,7 @@ class ListingCacheProtocolTests extends ListingInfrastructureTest {
     void singleFlightSharesOneDatabaseLoad() throws Exception {
         warm(cache, fixture());
         var id = fixture();
-        var follower = new CountDownLatch(1);
+        var follower = new AtomicReference<Thread>();
         clearInvocations(listings);
         try (var blocker = DriverManager.getConnection(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
              var executor = Executors.newFixedThreadPool(2)) {
@@ -160,8 +166,9 @@ class ListingCacheProtocolTests extends ListingInfrastructureTest {
                 // A real blocked SELECT establishes that the first loader is in flight.
                 await().atMost(Duration.ofSeconds(1)).until(() -> jdbc.queryForObject(
                         "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type='Lock' AND query LIKE 'SELECT % FROM listings WHERE id=%'", Integer.class) == 1);
-                second = executor.submit(() -> { follower.countDown(); return cache.get(id, null); });
-                assertThat(follower.await(1, TimeUnit.SECONDS)).isTrue();
+                second = executor.submit(() -> { follower.set(Thread.currentThread()); return cache.get(id, null); });
+                await().atMost(Duration.ofSeconds(1)).until(() -> follower.get() != null && follower.get().getState() == Thread.State.WAITING);
+                verify(listings, times(1)).find(id);
             } finally { blocker.commit(); }
             assertThat(first.get(5, TimeUnit.SECONDS).title()).isEqualTo("Desk");
             assertThat(second.get(5, TimeUnit.SECONDS).title()).isEqualTo("Desk");
@@ -200,6 +207,7 @@ class ListingCacheProtocolTests extends ListingInfrastructureTest {
 
     @Test
     void anonymousMissingEntriesAreLocalOnlyAndAuthenticatedReadsBypassThem() {
+        warm(cache, fixture());
         var id = Ids.newId();
         cache.get(id, null); cache.get(id, null);
         clearInvocations(listings);
@@ -209,6 +217,115 @@ class ListingCacheProtocolTests extends ListingInfrastructureTest {
         cache.get(id, Ids.newId());
         verify(listings).find(id);
         await().atMost(Duration.ofSeconds(2)).untilAsserted(() -> assertThat(local(cache).getIfPresent(id)).isNull());
+    }
+
+    @Test
+    void failedSubscriptionIsThrottledAndDoesNotRetainL1Entries() throws Exception {
+        var id = fixture();
+        store.get(id);
+        var client = spy(redis);
+        var topic = mock(RTopic.class);
+        doReturn(topic).when(client).getTopic(ListingDetailCache.CHANNEL, StringCodec.INSTANCE);
+        doReturn(new CompletableFutureWrapper<Integer>(new RedisException("injected subscription failure")))
+                .when(topic).addListenerAsync(any(StatusListener.class));
+        try (var instance = new ListingDetailCache(client, json, listings, store)) {
+            for (int i = 0; i < 5; i++) {
+                assertThat(instance.get(id, null).title()).isEqualTo("Desk");
+                assertThat(local(instance).getIfPresent(id)).isNull();
+            }
+            assertThat(store.get(id)).isNotNull();
+            verify(topic, times(1)).addListenerAsync(any(StatusListener.class));
+        }
+    }
+
+    @Test
+    void pausedRedisDoesNotSerializeDistinctMissesBehindSubscription() throws Exception {
+        var singleId = fixture();
+        var ids = java.util.stream.IntStream.range(0, 10).mapToObj(i -> fixture()).toList();
+        store.get(Ids.newId()); // Initialize the real lazy Redis client before pausing it.
+        var docker = DockerClientFactory.instance().client();
+        docker.pauseContainerCmd(REDIS.getContainerId()).exec();
+        try (var single = new ListingDetailCache(redis, json, listings, store);
+             var parallel = new ListingDetailCache(redis, json, listings, store);
+             var executor = Executors.newFixedThreadPool(10)) {
+            long started = System.nanoTime();
+            assertThat(single.get(singleId, null).title()).isEqualTo("Desk");
+            long singleNanos = System.nanoTime() - started;
+            var ready = new CountDownLatch(10);
+            var start = new CountDownLatch(1);
+            var reads = ids.stream().map(id -> executor.submit(() -> {
+                ready.countDown(); start.await(); return parallel.get(id, null);
+            })).toList();
+            assertThat(ready.await(3, TimeUnit.SECONDS)).isTrue();
+            started = System.nanoTime();
+            start.countDown();
+            for (var read : reads) assertThat(read.get(8, TimeUnit.SECONDS).title()).isEqualTo("Desk");
+            long parallelNanos = System.nanoTime() - started;
+            System.out.println("CACHE paused Redis: singleMs=" + TimeUnit.NANOSECONDS.toMillis(singleNanos)
+                    + " tenConcurrentMs=" + TimeUnit.NANOSECONDS.toMillis(parallelNanos));
+            assertThat(parallelNanos).isLessThan(2 * singleNanos);
+            for (var id : ids) assertThat(local(parallel).getIfPresent(id)).isNull();
+        } finally { docker.unpauseContainerCmd(REDIS.getContainerId()).exec(); }
+    }
+
+    @Test
+    void mutexLoserRechecksL2BeforeReadingDatabase() throws Exception {
+        warm(cache, fixture());
+        var id = fixture();
+        var listing = listings.find(id);
+        var token = store.begin(id);
+        var lock = redis.getLock("listing:rebuild:{" + id + "}");
+        var missed = new CountDownLatch(1);
+        var winnerFilled = new CountDownLatch(1);
+        var first = new java.util.concurrent.atomic.AtomicBoolean(true);
+        doAnswer(invocation -> {
+            var result = invocation.callRealMethod();
+            if (first.getAndSet(false)) {
+                missed.countDown();
+                assertThat(winnerFilled.await(3, TimeUnit.SECONDS)).isTrue();
+            }
+            return result;
+        }).when(store).get(id);
+        lock.lock(5, TimeUnit.SECONDS);
+        clearInvocations(listings, store);
+        try (var executor = Executors.newSingleThreadExecutor()) {
+            var read = executor.submit(() -> cache.get(id, null));
+            try {
+                assertThat(missed.await(3, TimeUnit.SECONDS)).isTrue();
+                store.fill(listing, token);
+            } finally { winnerFilled.countDown(); }
+            assertThat(read.get(3, TimeUnit.SECONDS).title()).isEqualTo("Desk");
+            verify(store, times(2)).get(id);
+            verify(store, never()).begin(id);
+            verify(store, times(1)).fill(any(), any()); // Only the winner above fills.
+            verify(listings, never()).find(id);
+        } finally { if (lock.isHeldByCurrentThread()) lock.unlock(); }
+    }
+
+    @Test
+    void singleFlightFollowersReceiveTheOriginalRuntimeFailure() throws Exception {
+        warm(cache, fixture());
+        var id = fixture();
+        var loading = new CountDownLatch(1);
+        var fail = new CountDownLatch(1);
+        var follower = new AtomicReference<Thread>();
+        var failure = new IllegalArgumentException("injected loader failure");
+        doAnswer(invocation -> {
+            loading.countDown();
+            assertThat(fail.await(5, TimeUnit.SECONDS)).isTrue();
+            throw failure;
+        }).when(listings).find(id);
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var leader = executor.submit(() -> cache.get(id, null));
+            try {
+                assertThat(loading.await(3, TimeUnit.SECONDS)).isTrue();
+                var waiting = executor.submit(() -> { follower.set(Thread.currentThread()); return cache.get(id, null); });
+                await().atMost(Duration.ofSeconds(1)).until(() -> follower.get() != null && follower.get().getState() == Thread.State.WAITING);
+                fail.countDown();
+                assertThatThrownBy(() -> leader.get(3, TimeUnit.SECONDS)).hasCause(failure);
+                assertThatThrownBy(() -> waiting.get(3, TimeUnit.SECONDS)).hasCause(failure);
+            } finally { fail.countDown(); }
+        }
     }
 
     @Test
