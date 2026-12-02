@@ -24,7 +24,7 @@ class TradeFlowTests extends TradeInfrastructureTest {
     @Autowired MockMvc mvc;
     @Autowired JdbcTemplate jdbc;
     @Autowired ObjectMapper json;
-    @Autowired OfferClaims claims;
+    @Autowired Claims claims;
     @Autowired TradeExecution execution;
     record Reservation(UUID id, UUID listing, UUID buyer, UUID seller) {}
     ResultActions command(UUID id, UUID user, String action, UUID key) throws Exception {

@@ -8,9 +8,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
-class OfferClaims {
-    private final OfferClaimMapper database;
-    OfferClaims(OfferClaimMapper database) { this.database=database; }
+class Claims {
+    private final ClaimMapper database;
+    Claims(ClaimMapper database) { this.database=database; }
     @Transactional
     public OfferClaim claim(UUID user,String route,UUID key,String hash) {
         database.expire(user,route,key);

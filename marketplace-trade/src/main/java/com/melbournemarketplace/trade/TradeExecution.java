@@ -24,14 +24,14 @@ class TradeExecution {
     private final TradeMapper trades;
     private final TradabilityMapper authority;
     private final TradabilityService tradability;
-    private final OfferClaimMapper claims;
+    private final ClaimMapper claims;
     private final ObjectMapper json;
     TradeExecution(TradeMapper trades,TradabilityMapper authority,TradabilityService tradability,
-                   OfferClaimMapper claims,ObjectMapper json) {
+                   ClaimMapper claims,ObjectMapper json) {
         this.trades=trades;this.authority=authority;this.tradability=tradability;this.claims=claims;this.json=json;
     }
     @Transactional(rollbackFor=JsonProcessingException.class)
-    public OfferExecution.Result execute(OfferClaim claim,Operation operation,UUID id) throws JsonProcessingException {
+    public CommandResult execute(OfferClaim claim,Operation operation,UUID id) throws JsonProcessingException {
         var current=claims.lock(claim.userId(),claim.route(),claim.requestKey());
         if (!current.status().equals("IN_PROGRESS") || !current.claimToken().equals(claim.claimToken()) || !current.leaseActive())
             throw new BusinessException(ErrorCode.REQUEST_IN_PROGRESS,"Execution claim has expired; retry with the same key.");
@@ -39,7 +39,7 @@ class TradeExecution {
         var state=authority.lock(trades.listingId(id));
         trades.lock(id);
         var trade=snapshot(id);
-        OfferExecution.Result result;
+        CommandResult result;
         try {
             String event=switch(operation) {
                 case PAY -> pay(trade,state);
@@ -48,9 +48,9 @@ class TradeExecution {
             };
             trade=snapshot(id);
             if (event!=null) enqueue(trade,event);
-            result=new OfferExecution.Result(200,json.writeValueAsString(trade),null);
+            result=new CommandResult(200,json.writeValueAsString(trade),null);
         } catch (BusinessException exception) {
-            result=new OfferExecution.Result(exception.errorCode().status().value(),json.writeValueAsString(Map.of(
+            result=new CommandResult(exception.errorCode().status().value(),json.writeValueAsString(Map.of(
                     "code",exception.errorCode().code(),"detail",exception.getMessage())),null);
         }
         claims.complete(claim,result);

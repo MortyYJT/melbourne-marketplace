@@ -26,7 +26,7 @@ class OfferTests extends TradeInfrastructureTest {
     @Autowired MockMvc mvc;
     @Autowired JdbcTemplate jdbc;
     @Autowired ObjectMapper json;
-    @Autowired OfferClaims claims;
+    @Autowired Claims claims;
     @Autowired OfferExecution execution;
     UUID authority(UUID seller) {
         UUID id=Ids.newId();

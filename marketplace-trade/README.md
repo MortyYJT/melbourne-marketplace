@@ -39,7 +39,7 @@ rollback remains schema-compatible, but cannot emit events for new changes.
 ## Public offers
 
 `OfferController` exposes submit, accept, reject, withdraw and `/offers/mine` per
-`trade-api.yaml`. JWT participants authorize before keyed replay. `OfferClaims`
+`trade-api.yaml`. JWT participants authorize before keyed replay. `Claims`
 commits a 30-second claim; `OfferExecution` locks/checks the token and lease before
 business writes and holds that lock through result completion. Same-key/hash stale
 claims can be reclaimed; a fenced old worker cannot mutate business state. Final
@@ -66,7 +66,7 @@ MQ publishing and expiry workers remain subsequent M3 tasks.
 `TradeController` exposes participant-only detail/history and payment-simulation,
 confirm-handover and cancel. `TradeService` checks immutable participants before
 replay; only the buyer can pay. All action bodies are empty objects. Commands reuse
-`OfferClaims` and its existing ADR-006 row, scope and 30-second token/lease fencing.
+`Claims` and its existing ADR-006 row, scope and 30-second token/lease fencing.
 `TradeExecution` holds the claim lock, then authority and trade locks, until the
 state, audits, outbox snapshots and result commit together. GET/history join trade,
 payment and refund in one SQL statement so each item has a coherent snapshot.

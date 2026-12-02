@@ -16,10 +16,10 @@ import org.springframework.stereotype.Service;
 class TradeService {
     record Page(List<TradeView> items,int page,int size,long totalElements) {}
     private final TradeMapper trades;
-    private final OfferClaims claims;
+    private final Claims claims;
     private final TradeExecution execution;
     private final ObjectMapper json;
-    TradeService(TradeMapper trades,OfferClaims claims,TradeExecution execution,ObjectMapper json) {
+    TradeService(TradeMapper trades,Claims claims,TradeExecution execution,ObjectMapper json) {
         this.trades=trades;this.claims=claims;this.execution=execution;this.json=json;
     }
     TradeView get(UUID id,UUID user) throws JsonProcessingException {
@@ -30,7 +30,7 @@ class TradeService {
             throw new BusinessException(ErrorCode.NOT_FOUND,"Trade not found.");
         return trade;
     }
-    OfferExecution.Result execute(UUID id,UUID user,UUID key,TradeExecution.Operation operation) throws JsonProcessingException {
+    CommandResult execute(UUID id,UUID user,UUID key,TradeExecution.Operation operation) throws JsonProcessingException {
         var trade=get(id,user);
         if (operation==TradeExecution.Operation.PAY && !trade.buyerId().equals(user))
             throw new BusinessException(ErrorCode.FORBIDDEN,"Only the buyer can simulate payment.");
@@ -40,7 +40,7 @@ class TradeService {
             hash=HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(json.writeValueAsBytes(id)));
         } catch (NoSuchAlgorithmException exception) {throw new IllegalStateException("SHA-256 is required by the JDK",exception);}
         var claim=claims.claim(user,route,key,hash);
-        return claim.status().equals("COMPLETED") ? new OfferExecution.Result(claim.responseStatus(),claim.responseBody(),claim.responseLocation())
+        return claim.status().equals("COMPLETED") ? new CommandResult(claim.responseStatus(),claim.responseBody(),claim.responseLocation())
                 : execution.execute(claim,operation,id);
     }
     Page mine(UUID user,TradeQuery query) throws JsonProcessingException {

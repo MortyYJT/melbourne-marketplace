@@ -17,25 +17,24 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 class OfferExecution {
     enum Operation { SUBMIT, ACCEPT, REJECT, WITHDRAW }
-    record Result(int status,String body,String location) {}
     private final OfferMapper offers;
     private final TradabilityMapper authority;
     private final TradabilityService tradability;
-    private final OfferClaimMapper claims;
+    private final ClaimMapper claims;
     private final ObjectMapper json;
     private final Duration reservationTtl;
     OfferExecution(OfferMapper offers,TradabilityMapper authority,TradabilityService tradability,
-                   OfferClaimMapper claims,ObjectMapper json,@Value("${marketplace.trade.reservation-ttl:30m}") Duration reservationTtl) {
+                   ClaimMapper claims,ObjectMapper json,@Value("${marketplace.trade.reservation-ttl:30m}") Duration reservationTtl) {
         this.offers=offers; this.authority=authority; this.tradability=tradability;
         this.claims=claims; this.json=json; this.reservationTtl=reservationTtl;
     }
     @Transactional(rollbackFor=JsonProcessingException.class)
-    public Result execute(OfferClaim claim,Operation operation,UUID id,Long amount) throws JsonProcessingException {
+    public CommandResult execute(OfferClaim claim,Operation operation,UUID id,Long amount) throws JsonProcessingException {
         var current=claims.lock(claim.userId(),claim.route(),claim.requestKey());
         if (!current.status().equals("IN_PROGRESS") || !current.claimToken().equals(claim.claimToken()) || !current.leaseActive())
             throw new BusinessException(ErrorCode.REQUEST_IN_PROGRESS,"Execution claim has expired; retry with the same key.");
         // Hold the fenced claim lock through business changes and completion, not just response storage.
-        Result result;
+        CommandResult result;
         try {
             result=switch(operation) {
                 case SUBMIT -> submit(id,claim.userId(),amount);
@@ -44,21 +43,21 @@ class OfferExecution {
             };
         } catch (BusinessException exception) {
             // Only deliberate business conflicts are receipts; unexpected DB errors roll back.
-            result=new Result(exception.errorCode().status().value(),json.writeValueAsString(Map.of(
+            result=new CommandResult(exception.errorCode().status().value(),json.writeValueAsString(Map.of(
                     "code",exception.errorCode().code(),"detail",exception.getMessage())),null);
         }
         claims.complete(claim,result);
         return result;
     }
-    private Result submit(UUID id,UUID buyer,long amount) throws JsonProcessingException {
+    private CommandResult submit(UUID id,UUID buyer,long amount) throws JsonProcessingException {
         var state=offers.share(id);
         eligible(state);
         var now=offers.now();
         var offer=new Offer(Ids.newId(),id,buyer,state.sellerId(),amount,"AUD",Offer.Status.OPEN,1,null,now,now);
         if (offers.insert(offer)==0) throw new BusinessException(ErrorCode.OFFER_ALREADY_OPEN,"An OPEN offer already exists for this listing.");
-        return new Result(201,json.writeValueAsString(offer),null);
+        return new CommandResult(201,json.writeValueAsString(offer),null);
     }
-    private Result accept(UUID id) throws JsonProcessingException {
+    private CommandResult accept(UUID id) throws JsonProcessingException {
         var initial=offers.find(id);
         var state=authority.lock(initial.listingId());
         eligible(state);
@@ -85,9 +84,9 @@ class OfferExecution {
         var expiry=Map.of("eventId",eventId,"eventType","TradeExpirationCheckRequested","schemaVersion",1,
                 "aggregateType","Trade","tradeId",tradeId,"version",1,"dueAt",trade.paymentDueAt(),"occurredAt",now,"correlationId",correlation);
         offers.enqueue(eventId,tradeId,"TradeExpirationCheckRequested",json.writeValueAsString(expiry),now,correlation);
-        return new Result(201,json.writeValueAsString(trade),"/api/v1/trades/"+tradeId);
+        return new CommandResult(201,json.writeValueAsString(trade),"/api/v1/trades/"+tradeId);
     }
-    private Result close(UUID id,Operation operation) throws JsonProcessingException {
+    private CommandResult close(UUID id,Operation operation) throws JsonProcessingException {
         var offer=offers.lock(id);
         var target=operation==Operation.REJECT ? Offer.Status.REJECTED : Offer.Status.WITHDRAWN;
         if (offer.status()!=target) {
@@ -95,7 +94,7 @@ class OfferExecution {
             offers.close(id,target);
             offer=offers.find(id);
         }
-        return new Result(200,json.writeValueAsString(offer),null);
+        return new CommandResult(200,json.writeValueAsString(offer),null);
     }
     private void eligible(TradabilityState state) {
         if (state.status()==TradabilityState.Status.SOLD) throw new BusinessException(ErrorCode.LISTING_SOLD,"Listing has been sold.");
