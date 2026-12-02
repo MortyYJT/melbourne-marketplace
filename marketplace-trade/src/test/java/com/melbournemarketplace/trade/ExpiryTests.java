@@ -24,6 +24,7 @@ class ExpiryTests extends TradeInfrastructureTest {
     @Autowired TradeService trades;
     @Autowired ObjectMapper json;
     @Autowired JdbcTemplate jdbc;
+    @Autowired org.springframework.transaction.PlatformTransactionManager transactions;
     record Reservation(UUID id,UUID listing,UUID buyer,UUID seller) {}
     @BeforeEach void isolateScanCandidates() {
         jdbc.execute("TRUNCATE tradable_listings,outbox,idempotency_keys,tradability_commands CASCADE");
@@ -69,6 +70,7 @@ class ExpiryTests extends TradeInfrastructureTest {
         var next=accept(trade.listing(),trade.seller(),Ids.newId());
         assertThat(expiry.expire(signal)).isEqualTo(ExpiryService.Outcome.UNCHANGED);
         assertThat(jdbc.queryForObject("SELECT active_trade_id FROM tradable_listings WHERE listing_id=?",UUID.class,trade.listing())).isEqualTo(next.id());
+        TradeInvariants.check(jdbc,json,trade.listing(),3,"TradeReserved","TradeCancelled","TradeReserved");
     }
     @Test void earlyPaidCancelledAndStaleSignalsNeverChangeState() throws Exception {
         var early=reserve();
@@ -96,6 +98,10 @@ class ExpiryTests extends TradeInfrastructureTest {
         assertThat(view(future).status()).isEqualTo("RESERVED");
         assertThat(view(paid).status()).isEqualTo("PAID_SIMULATED");
         assertThat(view(due).cancellationReason()).isEqualTo("PAYMENT_TIMEOUT");
+        TradeInvariants.check(jdbc,json,due.listing(),2,"TradeReserved","TradeCancelled");
+        TradeInvariants.check(jdbc,json,future.listing(),1,"TradeReserved");
+        TradeInvariants.check(jdbc,json,paid.listing(),1,"TradeReserved","TradePaymentSimulated");
+        TradeInvariants.check(jdbc,json,cancelled.listing(),2,"TradeReserved","TradeCancelled");
     }
     @Test void expiryAndPaymentArbitrateOnBothSidesOfTheDbDeadline() throws Exception {
         for(boolean past:new boolean[]{false,true}) for(int i=0;i<4;i++) {
@@ -112,26 +118,55 @@ class ExpiryTests extends TradeInfrastructureTest {
                     // BUSY is retryable by the next scan/redelivery, after the competing TX commits.
                     expiry.expire(signal);
                     assertThat(view(trade).status()).isEqualTo("CANCELLED");
+                    TradeInvariants.check(jdbc,json,trade.listing(),2,"TradeReserved","TradeCancelled");
                     assertThat(jdbc.queryForObject("SELECT count(*) FROM simulated_payments WHERE trade_id=?",Integer.class,trade.id())).isZero();
                     assertThat(jdbc.queryForObject("SELECT count(*) FROM outbox WHERE aggregate_id=? AND event_type='TradeCancelled'",Integer.class,trade.id())).isEqualTo(1);
                 } else {
                     assertThat(paid.status()).isEqualTo(200);
                     assertThat(outcome).isIn(ExpiryService.Outcome.NOT_DUE,ExpiryService.Outcome.UNCHANGED,ExpiryService.Outcome.BUSY);
                     assertThat(view(trade).status()).isEqualTo("PAID_SIMULATED");
+                    TradeInvariants.check(jdbc,json,trade.listing(),1,"TradeReserved","TradePaymentSimulated");
                     assertThat(jdbc.queryForObject("SELECT count(*) FROM simulated_payments WHERE trade_id=?",Integer.class,trade.id())).isEqualTo(1);
                 }
             }
         }
     }
     @Test void expiryAndOwnerCancellationProduceOneCancellationAndOneRelease() throws Exception {
-        for(int i=0;i<5;i++) {
-            var trade=reserve();var signal=overdue(trade);var barrier=new CyclicBarrier(2);
-            try(var pool=Executors.newFixedThreadPool(2)) {
-                var expiration=pool.submit(()->{barrier.await();return expiry.expire(signal);});
-                var cancel=pool.submit(()->{barrier.await();return command(trade,TradeExecution.Operation.CANCEL);});
-                assertThat(expiration.get(15,TimeUnit.SECONDS)).isIn(ExpiryService.Outcome.EXPIRED,ExpiryService.Outcome.UNCHANGED,ExpiryService.Outcome.BUSY);
-                assertThat(cancel.get(15,TimeUnit.SECONDS).status()).isEqualTo(200);
+        for(boolean expiryFirst:new boolean[]{true,false}) {
+            var trade=reserve();var signal=overdue(trade);
+            if(expiryFirst) {
+                var applied=new java.util.concurrent.CountDownLatch(1);var commit=new java.util.concurrent.CountDownLatch(1);
+                try(var pool=Executors.newFixedThreadPool(2)) {
+                    var expiration=pool.submit(()->new org.springframework.transaction.support.TransactionTemplate(transactions).execute(status -> {
+                        try {
+                            var outcome=expiry.expire(signal);applied.countDown();
+                            if(!commit.await(10,TimeUnit.SECONDS))throw new IllegalStateException("test commit gate timed out");
+                            return outcome;
+                        } catch(Exception failure){throw new IllegalStateException(failure);}
+                    }));
+                    try {
+                        assertThat(applied.await(5,TimeUnit.SECONDS)).isTrue();
+                        var cancel=pool.submit(()->command(trade,TradeExecution.Operation.CANCEL));
+                        OrderedRace.queued(jdbc,1);commit.countDown();
+                        assertThat(expiration.get(15,TimeUnit.SECONDS)).isEqualTo(ExpiryService.Outcome.EXPIRED);
+                        assertThat(cancel.get(15,TimeUnit.SECONDS).status()).isEqualTo(200);
+                    } finally {commit.countDown();}
+                }
+            } else {
+                try(var pool=Executors.newSingleThreadExecutor();var connection=jdbc.getDataSource().getConnection()) {
+                    connection.setAutoCommit(false);
+                    try(var lock=connection.prepareStatement("SELECT listing_id FROM tradable_listings WHERE listing_id=? FOR UPDATE")) {
+                        lock.setObject(1,trade.listing());lock.executeQuery().close();
+                    }
+                    var cancel=pool.submit(()->command(trade,TradeExecution.Operation.CANCEL));
+                    OrderedRace.queued(jdbc,1);
+                    assertThat(expiry.expire(signal)).isEqualTo(ExpiryService.Outcome.BUSY);
+                    connection.commit();assertThat(cancel.get(15,TimeUnit.SECONDS).status()).isEqualTo(200);
+                }
+                assertThat(expiry.expire(signal)).isEqualTo(ExpiryService.Outcome.UNCHANGED);
             }
+            assertThat(view(trade).cancellationReason()).isEqualTo(expiryFirst?"PAYMENT_TIMEOUT":"BUYER_CANCELLED");
+            TradeInvariants.check(jdbc,json,trade.listing(),2,"TradeReserved","TradeCancelled");
             assertThat(view(trade).status()).isEqualTo("CANCELLED");
             assertThat(view(trade).version()).isEqualTo(2);
             assertThat(jdbc.queryForObject("SELECT version FROM tradable_listings WHERE listing_id=?",Long.class,trade.listing())).isEqualTo(3);

@@ -157,25 +157,29 @@ class TradeFlowTests extends TradeInfrastructureTest {
     }
 
     java.util.List<org.springframework.mock.web.MockHttpServletResponse> race(Reservation trade,String first,UUID a,String second,UUID b) throws Exception {
-        var barrier=new java.util.concurrent.CyclicBarrier(2);
-        try(var pool=java.util.concurrent.Executors.newFixedThreadPool(2)) {
-            var left=pool.submit(()->{barrier.await();return command(trade,a,first).andReturn().getResponse();});
-            var right=pool.submit(()->{barrier.await();return command(trade,b,second).andReturn().getResponse();});
-            return java.util.List.of(left.get(15,java.util.concurrent.TimeUnit.SECONDS),right.get(15,java.util.concurrent.TimeUnit.SECONDS));
-        }
+        return race(trade,first,a,second,b,true);
     }
+    java.util.List<org.springframework.mock.web.MockHttpServletResponse> race(Reservation trade,String first,UUID a,String second,UUID b,boolean firstWins) throws Exception {
+        var results=OrderedRace.run(jdbc,trade.listing(),firstWins,
+                ()->command(trade,a,first).andReturn().getResponse(),()->command(trade,b,second).andReturn().getResponse());
+        return java.util.List.of((org.springframework.mock.web.MockHttpServletResponse)results.get(0),
+                (org.springframework.mock.web.MockHttpServletResponse)results.get(1));
+    }
+
     int count(String table,UUID trade) {
         return jdbc.queryForObject("SELECT count(*) FROM "+table+" WHERE trade_id=?",Integer.class,trade);
     }
     @Test void concurrentPayAndCancelAlwaysEndCancelledWithAtMostOneMatchingRefund() throws Exception {
         for(int i=0;i<6;i++) {
             var trade=reserve();
-            var results=race(trade,"payment-simulation",trade.buyer(),"cancel",trade.seller());
+            var results=race(trade,"payment-simulation",trade.buyer(),"cancel",trade.seller(),i%2==0);
             assertThat(results.get(0).getStatus()).isIn(200,409);
             assertThat(results.get(1).getStatus()).isEqualTo(200);
             assertThat(view(trade,trade.buyer()).get("status").asText()).isEqualTo("CANCELLED");
             int payments=count("simulated_payments",trade.id());
-            assertThat(payments).isBetween(0,1);
+            assertThat(payments).isEqualTo(i%2==0?1:0);
+            if(payments==1)TradeInvariants.check(jdbc,json,trade.listing(),2,"TradeReserved","TradePaymentSimulated","TradeCancelled");
+            else TradeInvariants.check(jdbc,json,trade.listing(),2,"TradeReserved","TradeCancelled");
             assertThat(count("simulated_refunds",trade.id())).isEqualTo(payments);
             assertThat(jdbc.queryForObject("SELECT status FROM tradable_listings WHERE listing_id=?",String.class,trade.listing())).isEqualTo("ELIGIBLE");
         }
@@ -185,11 +189,15 @@ class TradeFlowTests extends TradeInfrastructureTest {
             var trade=reserve();
             command(trade,trade.buyer(),"payment-simulation").andExpect(status().isOk());
             if(last) command(trade,trade.buyer(),"confirm-handover").andExpect(status().isOk());
-            var results=race(trade,"confirm-handover",trade.seller(),"cancel",trade.buyer());
+            var results=race(trade,"confirm-handover",trade.seller(),"cancel",trade.buyer(),i%2==0);
             var current=view(trade,trade.buyer());
             String state=current.get("status").asText();
             assertThat(state).isIn("COMPLETED","CANCELLED");
-            if(!last) assertThat(state).isEqualTo("CANCELLED");
+            assertThat(state).isEqualTo(last && i%2==0?"COMPLETED":"CANCELLED");
+            var expected=new java.util.ArrayList<String>(java.util.List.of("TradeReserved","TradePaymentSimulated"));
+            if(last || i%2==0)expected.add("TradeHandoverConfirmed");
+            expected.add(state.equals("COMPLETED")?"TradeCompleted":"TradeCancelled");
+            TradeInvariants.check(jdbc,json,trade.listing(),2,expected.toArray(String[]::new));
             assertThat(results.get(0).getStatus()).isIn(200,409);
             assertThat(results.get(1).getStatus()).isEqualTo(state.equals("CANCELLED")?200:409);
             assertThat(jdbc.queryForObject("SELECT count(*) FROM outbox WHERE aggregate_id=? AND event_type IN ('TradeCompleted','TradeCancelled')",Integer.class,trade.id())).isEqualTo(1);
@@ -201,11 +209,14 @@ class TradeFlowTests extends TradeInfrastructureTest {
     @Test void concurrentConfirmationsBothSucceedAndOnlyOneCompletes() throws Exception {
         for(int i=0;i<4;i++) {
             var trade=reserve();command(trade,trade.buyer(),"payment-simulation").andExpect(status().isOk());
-            var results=race(trade,"confirm-handover",trade.buyer(),"confirm-handover",trade.seller());
+            var results=race(trade,"confirm-handover",trade.buyer(),"confirm-handover",trade.seller(),i%2==0);
             assertThat(results).allMatch(r->r.getStatus()==200);
             var completed=view(trade,trade.buyer());
             assertThat(completed.get("status").asText()).isEqualTo("COMPLETED");
             assertThat(completed.get("version").asLong()).isEqualTo(4);
+            TradeInvariants.check(jdbc,json,trade.listing(),2,"TradeReserved","TradePaymentSimulated","TradeHandoverConfirmed","TradeCompleted");
+            var first=json.readTree(jdbc.queryForObject("SELECT payload::text FROM outbox WHERE aggregate_id=? AND event_type='TradeHandoverConfirmed'",String.class,trade.id()));
+            assertThat(!first.get("buyerConfirmedAt").isNull()).isEqualTo(i%2==0);
             assertThat(completed.get("buyerConfirmedAt").isNull()).isFalse();
             assertThat(completed.get("sellerConfirmedAt").isNull()).isFalse();
             assertThat(jdbc.queryForObject("SELECT count(*) FROM outbox WHERE aggregate_id=? AND event_type='TradeCompleted'",Integer.class,trade.id())).isEqualTo(1);
@@ -217,15 +228,24 @@ class TradeFlowTests extends TradeInfrastructureTest {
         assertThat(race(trade,"payment-simulation",trade.buyer(),"payment-simulation",trade.buyer())).allMatch(r->r.getStatus()==200);
         assertThat(view(trade,trade.buyer()).get("version").asLong()).isEqualTo(2);
         assertThat(count("simulated_payments",trade.id())).isEqualTo(1);
+        TradeInvariants.check(jdbc,json,trade.listing(),1,"TradeReserved","TradePaymentSimulated");
         assertThat(race(trade,"cancel",trade.buyer(),"cancel",trade.seller())).allMatch(r->r.getStatus()==200);
         assertThat(view(trade,trade.buyer()).get("version").asLong()).isEqualTo(3);
         assertThat(count("simulated_refunds",trade.id())).isEqualTo(1);
-        UUID nextTrade=Ids.newId();
-        jdbc.update("UPDATE tradable_listings SET status='RESERVED',active_trade_id=?,version=version+1 WHERE listing_id=?",nextTrade,trade.listing());
+        TradeInvariants.check(jdbc,json,trade.listing(),2,"TradeReserved","TradePaymentSimulated","TradeCancelled");
+        UUID buyer=Ids.newId();
+        String offer=mvc.perform(post("/api/v1/listings/"+trade.listing()+"/offers").with(jwt().jwt(j->j.subject(buyer.toString())))
+                .header("Idempotency-Key",UUID.randomUUID()).contentType(MediaType.APPLICATION_JSON).content("{\"amountCents\":1500}"))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        String next=mvc.perform(post("/api/v1/offers/"+json.readTree(offer).get("id").asText()+"/accept").with(jwt().jwt(j->j.subject(trade.seller().toString())))
+                .header("Idempotency-Key",UUID.randomUUID()).contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        UUID nextTrade=UUID.fromString(json.readTree(next).get("id").asText());
         long version=jdbc.queryForObject("SELECT version FROM tradable_listings WHERE listing_id=?",Long.class,trade.listing());
         command(trade,trade.seller(),"cancel").andExpect(status().isOk());
         assertThat(jdbc.queryForObject("SELECT active_trade_id FROM tradable_listings WHERE listing_id=?",UUID.class,trade.listing())).isEqualTo(nextTrade);
         assertThat(jdbc.queryForObject("SELECT version FROM tradable_listings WHERE listing_id=?",Long.class,trade.listing())).isEqualTo(version);
+        TradeInvariants.check(jdbc,json,trade.listing(),3,"TradeReserved","TradePaymentSimulated","TradeCancelled","TradeReserved");
     }
     @Test void staleClaimsCannotPayAndSameKeyReclaimsAnExpiredLease() throws Exception {
         var trade=reserve();UUID key=UUID.randomUUID();String route="POST /api/v1/trades/{id}/payment-simulation";
@@ -239,6 +259,7 @@ class TradeFlowTests extends TradeInfrastructureTest {
                 .extracting("errorCode").isEqualTo(com.melbournemarketplace.common.ErrorCode.REQUEST_IN_PROGRESS);
         assertThat(count("simulated_payments",trade.id())).isZero();
         assertThat(execution.execute(fresh,TradeExecution.Operation.PAY,trade.id()).status()).isEqualTo(200);
+        TradeInvariants.check(jdbc,json,trade.listing(),1,"TradeReserved","TradePaymentSimulated");
     }
 
     @Test void failedTerminalOutboxInsertRollsBackRefundCompletionOffersAndAuthority() throws Exception {

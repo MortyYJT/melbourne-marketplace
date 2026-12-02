@@ -133,6 +133,7 @@ class ExpiryInboxTests extends TradeInfrastructureTest {
             assertThat(b.get(15,java.util.concurrent.TimeUnit.SECONDS)).isEqualTo(ConsumeConcurrentlyStatus.CONSUME_SUCCESS);
         }
         assertThat(jdbc.queryForObject("SELECT count(*) FROM outbox WHERE aggregate_id=? AND event_type='TradeCancelled'",Integer.class,trade.id())).isEqualTo(1);
+        TradeInvariants.check(jdbc,json,trade.listing(),2,"TradeReserved","TradeCancelled");
     }
 
     @Test void expectedRetriesAreInfoAndRealFailuresAreErrors() throws Exception {
