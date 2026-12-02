@@ -42,7 +42,26 @@ class ListingDatabaseBootstrapTests {
         assertThat(first.getExitCode()).isZero();
         assertThat(first.getStdout() + first.getStderr()).doesNotContain(LISTING_PASSWORD);
         String url = "jdbc:postgresql://" + POSTGRES.getHost() + ":" + POSTGRES.getMappedPort(5432) + "/listing_db";
+        Flyway.configure().dataSource(url, "listing_svc", LISTING_PASSWORD).target("4").load().migrate();
+        String id = java.util.UUID.randomUUID().toString();
+        try (var connection = DriverManager.getConnection(url, "listing_svc", LISTING_PASSWORD);
+             var statement = connection.createStatement()) {
+            statement.execute("INSERT INTO listings VALUES ('" + id + "','" + java.util.UUID.randomUUID()
+                    + "','Existing desk','Used desk','furniture','GOOD',100,ARRAY['image'],'Carlton','DRAFT',1,0,false,now(),now())");
+        }
         Flyway.configure().dataSource(url, "listing_svc", LISTING_PASSWORD).load().migrate();
+        try (var connection = DriverManager.getConnection(url, "listing_svc", LISTING_PASSWORD);
+             var statement = connection.createStatement()) {
+            try (var row = statement.executeQuery("SELECT title,read_version FROM listings WHERE id='" + id + "'")) {
+                assertThat(row.next()).isTrue();
+                assertThat(row.getString(1)).isEqualTo("Existing desk");
+                assertThat(row.getLong(2)).isEqualTo(1);
+            }
+            statement.execute("UPDATE listings SET title='Updated desk' WHERE id='" + id + "'");
+            try (var row = statement.executeQuery("SELECT read_version FROM listings WHERE id='" + id + "'")) {
+                assertThat(row.next()).isTrue(); assertThat(row.getLong(1)).isEqualTo(2);
+            }
+        }
         // Retry must preserve both the schema and the original role password.
         var retry = POSTGRES.execInContainer("env", "LISTING_DB_PASSWORD=different-test-password", "sh", "/provision-listing-db.sh");
         assertThat(retry.getExitCode()).isZero();
@@ -53,7 +72,7 @@ class ListingDatabaseBootstrapTests {
             assertThat(role.getBoolean(1)).isFalse();
         }
         assertThat(Flyway.configure().dataSource(url, "listing_svc", LISTING_PASSWORD).load().info().current().getVersion().toString())
-                .isEqualTo("4");
+                .isEqualTo("5");
         assertThatThrownBy(() -> DriverManager.getConnection(url, "user_svc", "user-test-password").close())
                 .isInstanceOf(SQLException.class).hasMessageContaining("permission denied");
         String userUrl = url.replace("/listing_db", "/user_db");

@@ -7,7 +7,7 @@ import org.apache.ibatis.annotations.*;
 @Mapper
 interface ListingMapper {
     String COLUMNS = "id, seller_id, title, description, category, condition, price_cents, image_refs, suburb, "
-            + "status, content_version, tradability_version, archived, created_at, updated_at";
+            + "status, content_version, tradability_version, archived, created_at, updated_at, read_version";
     String FILTERS = """
             WHERE <choose><when test="mine">
                 seller_id = #{owner}
@@ -32,6 +32,7 @@ interface ListingMapper {
     int insert(@Param("id") UUID id, @Param("owner") UUID owner, @Param("input") ListingInput input);
 
     @Select("SELECT " + COLUMNS + " FROM listings WHERE id=#{id}")
+    @Options(timeout = 2)
     Listing find(UUID id);
 
     @Select("SELECT " + COLUMNS + " FROM listings WHERE id=#{id} FOR UPDATE")
