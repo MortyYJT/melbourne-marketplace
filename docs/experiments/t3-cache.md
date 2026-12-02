@@ -51,6 +51,9 @@ The same configuration runs every group. Baselines run for 6 s twice per
 (group, distribution); fault windows run for 12 s, or 14 s for the held backfill.
 
 A single writer alternates instances, targeting 10 commits/s across 16 keys.
+The written keys are `ids[1..16]`, i.e. Zipf ranks 2–17: under Zipf(1.2) they receive
+47.9% of reads (12.5% under uniform), and each is rewritten about every 1.6 s against a
+1 s L1 and 4–5 s L2. About half the hot traffic therefore targets frequently invalidated keys.
 It executes a test-fixture metadata UPDATE and the actual after-commit cache hook
 in a real Listing transaction. AVAILABLE metadata cannot be edited through the
 public API: this controlled SQL writer isolates cache coherence rather than
@@ -218,7 +221,8 @@ Correctness: maximum windows across both distributions; regression/error counts 
   **2 literal / 0 post-start** beyond-bound regressions.
 - E baseline combined L1/L2 request hit fractions were **85.9% uniform** and
   **90.6% Zipf**. The PRD's 95% hotspot reference was **not reached**. D's combined
-  fractions are slightly higher here; short TTLs, write invalidation and E's
+  fractions are slightly higher here; short TTLs, write invalidation (the written keys are
+  Zipf ranks 2–17, 47.9% of Zipf reads, each rewritten about every 1.6 s) and E's
   stricter admission matter. This experiment does not isolate each cause.
 - C reduced Redis traffic relative to B. D's mutex and E's protocol cost more
   Redis commands and do not improve capped throughput. E baseline Zipf P99 was

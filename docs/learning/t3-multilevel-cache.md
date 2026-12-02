@@ -94,6 +94,7 @@ No production policy was changed based on these small comparisons.
    The supplementary model makes that cost explicit; it is not retained by default.
 9. **Is the 7 s bound strict response-order monotonicity?** No. It bounds cache-added
    staleness and excludes an already-started DB snapshot, as the raw traces show.
-10. **Can these numbers go on a resume as QPS improvement?** Only with the stated
-    workload/layout and limitations. This run does not establish production QPS,
-    capacity, process isolation or arbitrary-fault guarantees.
+10. **Can these numbers go on a resume as QPS improvement?** No. No QPS or latency
+    improvement was measured: pacing capped reads/s for every group and E's P99 was worse
+    than A's. The evidence is correctness: fenced stale backfill, bounded fault windows
+    and DB-guarded key writes, at a capped closed-loop load.
