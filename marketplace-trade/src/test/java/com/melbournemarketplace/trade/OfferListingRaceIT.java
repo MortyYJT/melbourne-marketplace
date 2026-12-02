@@ -79,7 +79,7 @@ class OfferListingRaceIT extends TradeInfrastructureTest {
                 Map<String,Object> claims=Map.of("sub",seller.toString(),"jti",UUID.randomUUID().toString(),"iat",Instant.now().minusSeconds(5).getEpochSecond(),"exp",Instant.now().plusSeconds(600).getEpochSecond());
                 var signed=new JWSObject(new JWSHeader.Builder(JWSAlgorithm.RS256).keyID("race-test").build(),new Payload(claims));
                 signed.sign(new RSASSASigner((RSAPrivateKey)keys.getPrivate()));String token=signed.serialize();
-                for(int i=0;i<8;i++) {
+                for(int i=0;i<2;i++) {
                     var created=listing(listingPort,"/api/v1/listings",token,"{\"title\":\"Desk\",\"description\":\"Used desk\",\"category\":\"furniture\",\"condition\":\"GOOD\",\"priceCents\":1200,\"imageRefs\":[\"demo/desk.jpg\"],\"suburb\":\"Carlton\"}");
                     assertThat(created.statusCode()).isEqualTo(201);
                     UUID id=UUID.fromString(json.readTree(created.body()).get("id").asText());
@@ -88,17 +88,23 @@ class OfferListingRaceIT extends TradeInfrastructureTest {
                     String offer=mvc.perform(post("/api/v1/listings/"+id+"/offers").with(jwt().jwt(j->j.subject(buyer.toString())))
                             .header("Idempotency-Key",UUID.randomUUID()).contentType("application/json").content("{\"amountCents\":1200}"))
                             .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
-                    String offerId=json.readTree(offer).get("id").asText();var barrier=new CyclicBarrier(2);
-                    try(var pool=Executors.newFixedThreadPool(2)) {
-                        var accept=pool.submit(()->{barrier.await();return mvc.perform(post("/api/v1/offers/"+offerId+"/accept")
+                    String offerId=json.readTree(offer).get("id").asText();
+                    boolean acceptFirst=i==0;
+                    var results=OrderedRace.run(jdbc,id,acceptFirst,
+                            ()->mvc.perform(post("/api/v1/offers/"+offerId+"/accept")
                                 .with(jwt().jwt(j->j.subject(seller.toString()))).header("Idempotency-Key",UUID.randomUUID())
-                                .contentType("application/json").content("{}")).andReturn().getResponse();});
-                        var unpublish=pool.submit(()->{barrier.await();return listing(listingPort,"/api/v1/listings/"+id+"/unpublish",token,"{\"expectedContentVersion\":1}");});
-                        var a=accept.get();var u=unpublish.get();
-                        assertThat(List.of(a.getStatus(),u.statusCode())).containsExactlyInAnyOrder(a.getStatus()==201?201:409,a.getStatus()==201?409:200);
-                        if(a.getStatus()==201) assertThat(json.readTree(u.body()).get("code").asText()).isEqualTo("VERSION_CONFLICT");
-                        else assertThat(json.readTree(a.getContentAsString()).get("code").asText()).isEqualTo("LISTING_LOCKED");
-                        assertThat(jdbc.queryForObject("SELECT count(*) FROM trades WHERE listing_id=?",Integer.class,id)).isEqualTo(a.getStatus()==201?1:0);
+                                .contentType("application/json").content("{}")).andReturn().getResponse(),
+                            ()->listing(listingPort,"/api/v1/listings/"+id+"/unpublish",token,"{\"expectedContentVersion\":1}"));
+                    var a=(org.springframework.mock.web.MockHttpServletResponse)results.get(0);
+                    var u=(HttpResponse<?>)results.get(1);
+                    assertThat(a.getStatus()).isEqualTo(acceptFirst?201:409);
+                    assertThat(u.statusCode()).isEqualTo(acceptFirst?409:200);
+                    if(acceptFirst) {
+                        assertThat(json.readTree(u.body().toString()).get("code").asText()).isEqualTo("VERSION_CONFLICT");
+                        TradeInvariants.check(jdbc,json,id,2,"TradeReserved");
+                    } else {
+                        assertThat(json.readTree(a.getContentAsString()).get("code").asText()).isEqualTo("LISTING_LOCKED");
+                        TradeInvariants.check(jdbc,json,id,2);
                     }
                 }
                 process.destroy();reader.join(5000);

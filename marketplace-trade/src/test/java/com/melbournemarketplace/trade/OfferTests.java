@@ -80,15 +80,17 @@ class OfferTests extends TradeInfrastructureTest {
                 UUID.fromString(json.readTree(trade).get("id").asText()))).isEqualTo(3);
     }
     @Test void competingAcceptsCreateExactlyOneTrade() throws Exception {
-        UUID seller=Ids.newId(),listing=authority(seller),a=offer(listing,Ids.newId()),b=offer(listing,Ids.newId());
-        var barrier=new CyclicBarrier(2);
-        try(var pool=Executors.newFixedThreadPool(2)) {
-            var first=pool.submit(()->{barrier.await();return postAs("/api/v1/offers/"+a+"/accept",seller,UUID.randomUUID(),"{}").andReturn().getResponse().getStatus();});
-            var second=pool.submit(()->{barrier.await();return postAs("/api/v1/offers/"+b+"/accept",seller,UUID.randomUUID(),"{}").andReturn().getResponse().getStatus();});
-            assertThat(List.of(first.get(),second.get())).containsExactlyInAnyOrder(201,409);
+        for(boolean firstWins:new boolean[]{true,false}) {
+            UUID seller=Ids.newId(),listing=authority(seller),a=offer(listing,Ids.newId()),b=offer(listing,Ids.newId());
+            var results=OrderedRace.run(jdbc,listing,firstWins,
+                    ()->postAs("/api/v1/offers/"+a+"/accept",seller,UUID.randomUUID(),"{}").andReturn().getResponse().getStatus(),
+                    ()->postAs("/api/v1/offers/"+b+"/accept",seller,UUID.randomUUID(),"{}").andReturn().getResponse().getStatus());
+            assertThat(results).containsExactly(firstWins?201:409,firstWins?409:201);
+            assertThat(jdbc.queryForObject("SELECT offer_id FROM trades WHERE listing_id=?",UUID.class,listing)).isEqualTo(firstWins?a:b);
+            TradeInvariants.check(jdbc,json,listing,1,"TradeReserved");
         }
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM trades WHERE listing_id=?",Integer.class,listing)).isEqualTo(1);
     }
+
     @Test void validationAuthenticationAndParticipantErrors() throws Exception {
         UUID seller=Ids.newId(),buyer=Ids.newId(),listing=authority(seller),key=UUID.randomUUID();
         String submitPath="/api/v1/listings/"+listing+"/offers";
@@ -179,6 +181,7 @@ class OfferTests extends TradeInfrastructureTest {
             }
             assertThat(jdbc.queryForObject("SELECT count(*) FROM offers WHERE listing_id=?",Integer.class,listing)).isEqualTo(1);
             if(sameKey) submit(listing,buyer,key,100).andExpect(status().isCreated());
+            TradeInvariants.check(jdbc,json,listing,0);
         }
     }
 
@@ -214,6 +217,7 @@ class OfferTests extends TradeInfrastructureTest {
         } finally { jdbc.execute("ALTER TABLE outbox DROP CONSTRAINT reject_accept_test"); }
         jdbc.update("UPDATE idempotency_keys SET lease_until=clock_timestamp()-interval '1 second' WHERE request_key=?",key);
         postAs("/api/v1/offers/"+id+"/accept",seller,key,"{}").andExpect(status().isCreated());
+        TradeInvariants.check(jdbc,json,listing,1,"TradeReserved");
     }
 
 }

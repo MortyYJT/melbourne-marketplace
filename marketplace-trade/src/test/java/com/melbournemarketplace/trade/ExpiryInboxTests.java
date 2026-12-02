@@ -133,6 +133,19 @@ class ExpiryInboxTests extends TradeInfrastructureTest {
             assertThat(b.get(15,java.util.concurrent.TimeUnit.SECONDS)).isEqualTo(ConsumeConcurrentlyStatus.CONSUME_SUCCESS);
         }
         assertThat(jdbc.queryForObject("SELECT count(*) FROM outbox WHERE aggregate_id=? AND event_type='TradeCancelled'",Integer.class,trade.id())).isEqualTo(1);
+        TradeInvariants.check(jdbc,json,trade.listing(),2,"TradeReserved","TradeCancelled");
+    }
+
+    @Test void expectedRetriesAreInfoAndRealFailuresAreErrors() throws Exception {
+        var log=(ch.qos.logback.classic.Logger)org.slf4j.LoggerFactory.getLogger(ExpiryListener.class);
+        var captured=new ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent>();
+        captured.start();log.addAppender(captured);
+        try {
+            assertThat(deliver(event(reserve(),false).toString())).isEqualTo(ConsumeConcurrentlyStatus.RECONSUME_LATER);
+            assertThat(captured.list.getLast().getLevel()).isEqualTo(ch.qos.logback.classic.Level.INFO);
+            assertThat(deliver("not-json")).isEqualTo(ConsumeConcurrentlyStatus.RECONSUME_LATER);
+            assertThat(captured.list.getLast().getLevel()).isEqualTo(ch.qos.logback.classic.Level.ERROR);
+        } finally {log.detachAppender(captured);captured.stop();}
     }
 
 }

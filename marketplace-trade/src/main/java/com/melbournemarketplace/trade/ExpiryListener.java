@@ -18,6 +18,9 @@ class ExpiryListener implements MessageListenerConcurrently {
         try {
             for (var message:messages) inbox.accept(json.readValue(message.getBody(),ExpiryEvent.class));
             return ConsumeConcurrentlyStatus.CONSUME_SUCCESS;
+        } catch (ExpiryInbox.RetryLater exception) {
+            LoggerFactory.getLogger(ExpiryListener.class).info(exception.getMessage());
+            return ConsumeConcurrentlyStatus.RECONSUME_LATER;
         } catch (IOException | RuntimeException exception) {
             LoggerFactory.getLogger(ExpiryListener.class).error("Expiry delivery failed; broker will retry",exception);
             return ConsumeConcurrentlyStatus.RECONSUME_LATER;
