@@ -86,8 +86,9 @@ Every service defaults to tracing disabled, sampling0 and OTLP export disabled.
 Server-lite explicitly fixes all three settings off, retains the existing JVM
 flags and 384 MiB application caps (2288 MiB total container caps), and includes no
 collector/scraper/dashboard containers. The shared environment post-processor excludes Boot's OTel tracing SDK auto-configuration
-when tracing is off (Boot otherwise still creates a batch processor); no SDK
-exporter queue/thread is created with these settings; the shared message helper falls back to no-op tracing.
+when tracing is off (Boot otherwise still creates a span batch processor). No span
+processor/exporter is created; Boot's pre-existing OTel log-record batch processor
+is unchanged; the shared message helper falls back to no-op tracing.
 Micrometer meters and private scrape endpoints add modest bookkeeping, not a new
 server-side observability stack. This is not an assertion of zero byte overhead.
 

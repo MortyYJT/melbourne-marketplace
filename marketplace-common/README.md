@@ -83,7 +83,7 @@ the original request/MDC scope rather than calling `sendError`, avoiding a secon
 
 Observability: Micrometer's OTel bridge and Prometheus registry are shared technical
 plumbing. Tracing/export defaults off; `TracingEnvironment` also excludes Boot's
-OTel tracing SDK configuration while disabled, avoiding its otherwise idle batch
-processor. `MessageTelemetry` scopes and restores both trace context and correlation
-MDC. W3C transport metadata stays outside business JSON. See
+OTel tracing SDK configuration while disabled: no span processor/exporter is
+created; Boot's pre-existing OTel log-record batch processor is unchanged.
+`MessageTelemetry` scopes and restores both trace context and correlation MDC. W3C transport metadata stays outside business JSON. See
 [local observability](../docs/ops/OBSERVABILITY.md) and [JFR](../docs/ops/JFR.md).

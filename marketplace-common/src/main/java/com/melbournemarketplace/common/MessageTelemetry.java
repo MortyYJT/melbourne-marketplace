@@ -27,7 +27,7 @@ public class MessageTelemetry {
         private final String previous;
         Scope(Span span,Tracer.SpanInScope scope,String correlation) {
             this.span=span; this.scope=scope; this.previous=MDC.get(CorrelationIdFilter.MDC_KEY);
-            MDC.put(CorrelationIdFilter.MDC_KEY,correlation);
+            if (correlation!=null) MDC.put(CorrelationIdFilter.MDC_KEY,correlation);
         }
         public void error(Throwable error) { span.error(error); }
         @Override public void close() {
