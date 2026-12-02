@@ -138,7 +138,7 @@ class T2FaultExperimentIT extends TradeInfrastructureTest {
                             recoveryStart=System.nanoTime();
                             for(UUID id:replay) {
                                 String payload=trade.queryForObject("SELECT payload::text FROM outbox WHERE event_id=?",String.class,id);
-                                new RocketOutboxSender(duplicateSender,json).send(new OutboxEvent(id,"ListingTradabilityChanged",payload,1));
+                                new RocketOutboxSender(duplicateSender,json,new com.melbournemarketplace.common.MessageTelemetry(io.micrometer.tracing.Tracer.NOOP,io.micrometer.tracing.propagation.Propagator.NOOP),new io.micrometer.core.instrument.simple.SimpleMeterRegistry()).send(new OutboxEvent(id,"ListingTradabilityChanged",payload,1,"{}","t2-replay"));
                             }
                         }
                         if(phase.equals("producer-ack"))replay=Files.readAllLines(logs.resolve("ack-lost.txt")).stream().map(UUID::fromString).toList();

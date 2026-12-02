@@ -1,6 +1,7 @@
 package com.melbournemarketplace.trade;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.melbournemarketplace.common.MessageTelemetry;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.melbournemarketplace.common.BusinessException;
@@ -26,9 +27,10 @@ class TradeExecution {
     private final TradabilityService tradability;
     private final ClaimMapper claims;
     private final ObjectMapper json;
+    private final MessageTelemetry telemetry;
     TradeExecution(TradeMapper trades,TradabilityMapper authority,TradabilityService tradability,
-                   ClaimMapper claims,ObjectMapper json) {
-        this.trades=trades;this.authority=authority;this.tradability=tradability;this.claims=claims;this.json=json;
+                   ClaimMapper claims,ObjectMapper json,MessageTelemetry telemetry) {
+        this.telemetry=telemetry; this.trades=trades;this.authority=authority;this.tradability=tradability;this.claims=claims;this.json=json;
     }
     @Transactional(rollbackFor=JsonProcessingException.class)
     public CommandResult execute(OfferClaim claim,Operation operation,UUID id) throws JsonProcessingException {
@@ -123,6 +125,6 @@ class TradeExecution {
         snapshot.put("tradeId",trade.id().toString()).put("eventId",event.toString()).put("eventType",type)
                 .put("aggregateType","Trade").put("schemaVersion",1).put("occurredAt",trade.updatedAt().toString())
                 .put("correlationId",correlation);
-        trades.enqueue(event,trade,type,json.writeValueAsString(snapshot),correlation);
+        trades.enqueue(event,trade,type,json.writeValueAsString(snapshot),correlation,json.writeValueAsString(telemetry.capture()));
     }
 }

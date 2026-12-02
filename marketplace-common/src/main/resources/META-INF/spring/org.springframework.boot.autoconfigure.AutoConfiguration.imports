@@ -1,3 +1,4 @@
 com.melbournemarketplace.common.CommonAutoConfiguration
 com.melbournemarketplace.common.ServletResourceServerAutoConfiguration
 com.melbournemarketplace.common.ServletFirewallAutoConfiguration
+com.melbournemarketplace.common.ObservabilityAutoConfiguration

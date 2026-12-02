@@ -42,7 +42,7 @@ class ExpiryInboxTests extends TradeInfrastructureTest {
     }
     ConsumeConcurrentlyStatus deliver(String payload) {
         var message=new MessageExt();message.setBody(payload.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        return new ExpiryListener(inbox,json).consumeMessage(List.of(message),null);
+        return new ExpiryListener(inbox,json,new com.melbournemarketplace.common.MessageTelemetry(io.micrometer.tracing.Tracer.NOOP,io.micrometer.tracing.propagation.Propagator.NOOP)).consumeMessage(List.of(message),null);
     }
     int markers(ObjectNode event) {
         return jdbc.queryForObject("SELECT count(*) FROM inbox WHERE event_id=?",Integer.class,UUID.fromString(event.get("eventId").asText()));

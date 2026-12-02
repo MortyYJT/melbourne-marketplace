@@ -15,6 +15,15 @@ for volume in config['volumes'].values():
     volume.pop('name', None)
 for service in ['gateway','user','listing','trade']:
     config['services'][service]['build']['context'] = str(state / 'runtime')
+# Observability is opt-in and local; explicitly override server-lite's disabled flags.
+if os.environ.get('OBS_ENABLED') == 'true':
+    for service in ['gateway','user','listing','trade']:
+        config['services'][service]['environment'].update({
+            'MANAGEMENT_TRACING_ENABLED':'true',
+            'MANAGEMENT_OTLP_TRACING_EXPORT_ENABLED':'true',
+            'MANAGEMENT_TRACING_SAMPLING_PROBABILITY':'1',
+            'OTEL_EXPORTER_OTLP_TRACES_ENDPOINT':'http://jaeger:4318/v1/traces',
+            'OBS_HISTOGRAMS':'true'})
 config['services']['web']['networks'] = {'backend': {}, 'browser': {}}
 port = int(os.environ.get('DEV_PORT', '8088'))
 if not 1024 <= port <= 65535:
