@@ -45,10 +45,11 @@ def wait_listing(id, status, token):
     raise AssertionError(f'Listing {id}: wanted {status}, last status {view["status"]}')
 
 
-def reserve(seller, buyer, suffix):
+def reserve(seller, buyer, suffix, created):
     listing = call('POST', '/api/v1/listings', {'title': 'E2E desk ' + suffix, 'description': 'Portfolio demo; no real payment.',
         'category': 'furniture', 'condition': 'GOOD', 'priceCents': 12500, 'imageRefs': ['demo/desk.jpg'], 'suburb': 'Carlton'}, seller, 201)
     id = listing['id']
+    created.append((id, seller))
     call('POST', f'/api/v1/listings/{id}/publish', {'expectedContentVersion': listing['contentVersion']}, seller)
     wait_listing(id, 'AVAILABLE', buyer)
     offer = call('POST', f'/api/v1/listings/{id}/offers', {'amountCents': 12000}, buyer, 201)
@@ -57,23 +58,49 @@ def reserve(seller, buyer, suffix):
     return id, trade['id']
 
 
+def cleanup_listing(id, seller):
+    path = '/api/v1/listings/' + id
+    listing = call('GET', path, token=seller)
+    if listing['status'] == 'RESERVED':
+        print(f'SKIP cleanup {id}: still RESERVED; leave the active trade intact.', flush=True)
+        return
+    if listing['status'] == 'AVAILABLE':
+        call('POST', path + '/unpublish', {'expectedContentVersion': listing['contentVersion']}, seller)
+        listing = call('GET', path, token=seller)
+    # Archive hides SOLD without reopening it, and also hides drafts/offline listings.
+    call('DELETE', path + '?expectedContentVersion=' + str(listing['contentVersion']), token=seller, expected=204)
+    print(f'PASS cleanup archived {id} ({listing["status"]})', flush=True)
+
+
 def main():
     seller, buyer = account('seller'), account('buyer')
-    id, trade = reserve(seller, buyer, 'complete')
-    path = '/api/v1/trades/' + trade
-    assert call('POST', path + '/payment-simulation', {}, buyer)['status'] == 'PAID_SIMULATED'
-    call('POST', path + '/confirm-handover', {}, buyer)
-    assert call('POST', path + '/confirm-handover', {}, seller)['status'] == 'COMPLETED'
-    wait_listing(id, 'SOLD', buyer)
-    print('PASS register/login -> create/publish -> offer/accept -> RESERVED -> payment -> handover x2 -> SOLD', flush=True)
-    id, trade = reserve(seller, buyer, 'cancel')
-    path = '/api/v1/trades/' + trade
-    call('POST', path + '/payment-simulation', {}, buyer)
-    cancelled = call('POST', path + '/cancel', {}, seller)
-    assert cancelled['status'] == 'CANCELLED'
-    assert cancelled['refundSimulation']['amountCents'] == cancelled['amountCents']
-    wait_listing(id, 'AVAILABLE', buyer)
-    print('PASS paid cancel -> full simulated refund -> AVAILABLE', flush=True)
+    created = []
+    try:
+        id, trade = reserve(seller, buyer, 'complete', created)
+        path = '/api/v1/trades/' + trade
+        assert call('POST', path + '/payment-simulation', {}, buyer)['status'] == 'PAID_SIMULATED'
+        call('POST', path + '/confirm-handover', {}, buyer)
+        assert call('POST', path + '/confirm-handover', {}, seller)['status'] == 'COMPLETED'
+        wait_listing(id, 'SOLD', buyer)
+        print('PASS register/login -> create/publish -> offer/accept -> RESERVED -> payment -> handover x2 -> SOLD', flush=True)
+        id, trade = reserve(seller, buyer, 'cancel', created)
+        path = '/api/v1/trades/' + trade
+        call('POST', path + '/payment-simulation', {}, buyer)
+        cancelled = call('POST', path + '/cancel', {}, seller)
+        assert cancelled['status'] == 'CANCELLED'
+        assert cancelled['refundSimulation']['amountCents'] == cancelled['amountCents']
+        wait_listing(id, 'AVAILABLE', buyer)
+        print('PASS paid cancel -> full simulated refund -> AVAILABLE', flush=True)
+    finally:
+        failures = []
+        for listing_id, owner in created:
+            try:
+                cleanup_listing(listing_id, owner)
+            except (AssertionError, KeyError, ValueError, RuntimeError) as error:
+                failures.append(listing_id)
+                print(f'FAIL cleanup {listing_id}: {error}', file=sys.stderr)
+        if failures:
+            raise AssertionError('Cleanup failed for: ' + ', '.join(failures))
 
 
 if __name__ == '__main__':

@@ -7,7 +7,11 @@ const base = process.argv[2] || 'http://localhost:8088';
 const errors = [];
 const seller = await browser.newPage({viewport:{width:1280,height:900}});
 const buyer = await browser.newPage({viewport:{width:390,height:844}});
-for (const page of [seller,buyer]) page.on('pageerror', error => errors.push(error.message));
+for (const page of [seller,buyer]) {
+  page.on('pageerror', error => errors.push(error.message));
+  page.on('console', entry => { if(entry.text().startsWith('CSP violation:')) errors.push(entry.text()); });
+  await page.addInitScript(() => document.addEventListener('securitypolicyviolation', event => console.error('CSP violation: '+event.violatedDirective)));
+}
 const suffix = crypto.randomUUID().slice(0,8);
 const password = crypto.randomUUID();
 async function register(page,role) {
@@ -22,6 +26,11 @@ async function register(page,role) {
 }
 async function status(page,text) { await page.locator('.badge').filter({hasText:new RegExp('^'+text+'$')}).first().waitFor(); }
 try {
+  await seller.goto(base+'/');
+  await seller.locator('h1').waitFor();
+  assert.match(await seller.locator('h1').textContent(), /One item/);
+  await seller.evaluate(() => document.fonts.ready);
+  assert.equal(await seller.evaluate(async () => (await document.fonts.load('400 16px "Host Grotesk"')).length),1);
   await seller.goto(base+'/demo.html');
   await seller.getByRole('heading',{name:'Around Melbourne'}).waitFor();
   await register(seller,'seller');
@@ -96,8 +105,9 @@ try {
   await seller.getByRole('button',{name:'Previous',exact:true}).click();
   await seller.waitForURL('**page=0**');
   assert.equal(await seller.getByLabel('Suburb',{exact:true}).inputValue(),'Carlton');
+  assert.equal(await seller.evaluate(async () => (await document.fonts.load('500 16px "Host Grotesk"')).length),1);
   assert.deepEqual(errors,[]);
-  console.log('PASS browser: register, default browse/filter/pagination, create/edit, publish/unpublish, withdraw/reject/accept, payment, both handovers, SOLD, cancel, XSS text, mobile layout; no JS errors');
+  console.log('PASS browser: register, default browse/filter/pagination, create/edit, publish/unpublish, withdraw/reject/accept, payment, both handovers, SOLD, cancel, XSS text, mobile layout, landing/fonts under CSP; no JS/CSP errors');
 } catch(error) {
   console.error('Buyer page:', await buyer.locator('body').innerText());
   console.error('Seller page:', await seller.locator('body').innerText());
