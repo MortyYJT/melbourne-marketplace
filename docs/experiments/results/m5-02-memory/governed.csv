@@ -1,0 +1,10 @@
+phase,module,repeat,heap_used_kib,metaspace_used_kib,startup_ms
+governed,gateway,1,29121,60526,1928
+governed,gateway,2,29123,60540,1893
+governed,gateway,3,29118,60515,1922
+governed,listing,1,36151,77511,3050
+governed,listing,2,36109,77528,2868
+governed,listing,3,36101,77531,2948
+governed,trade,1,28505,64230,2117
+governed,trade,2,28490,64240,2095
+governed,trade,3,28378,64204,2220

@@ -63,6 +63,8 @@ class SearchRouting {
                                                                                                                         .UPSTREAM_UNAVAILABLE,
                                                                                                                 "Search"
                                                                                                                     + " is unavailable."))))
+                                        .metadata("connect-timeout", 250)
+                                        .metadata("response-timeout", 750)
                                         .uri(uri))
                 .build();
     }

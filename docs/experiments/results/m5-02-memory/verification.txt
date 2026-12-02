@@ -1,0 +1,37 @@
+JDK 21 full gate:
+JAVA_HOME="$HOME/.local/jdks/temurin-21/Contents/Home" ./mvnw -B verify
+Total tests=292, failures=0, errors=0, skipped=0
+Common 11; Gateway 54; User 51; Listing 83; Trade 73 + 2 ITs; Search 16; Compatibility 2.
+[INFO] marketplace-parent ................................. SUCCESS [  0.001 s]
+[INFO] marketplace-common ................................. SUCCESS [  1.667 s]
+[INFO] marketplace-gateway ................................ SUCCESS [ 40.767 s]
+[INFO] marketplace-user ................................... SUCCESS [  7.980 s]
+[INFO] marketplace-listing ................................ SUCCESS [ 17.693 s]
+[INFO] marketplace-trade .................................. SUCCESS [01:31 min]
+[INFO] marketplace-search ................................. SUCCESS [ 12.645 s]
+[INFO] marketplace-compat ................................. SUCCESS [  3.999 s]
+[INFO] BUILD SUCCESS
+[INFO] Total time:  02:56 min
+[INFO] Finished at: 2026-12-03T06:01:52+08:00
+
+python3 -m unittest discover -s deploy/tests
+----------------------------------------------------------------------
+Ran 38 tests in 81.534s
+
+OK
+
+npx --yes @redocly/cli lint docs/contracts/user-api.yaml docs/contracts/listing-api.yaml docs/contracts/trade-api.yaml docs/contracts/search-api.yaml
+All valid, 0 errors; 5 existing warnings (four info-license and JWKS operation-4xx-response).
+node docs/contracts/tests/trade-cases.cjs
+Trade contract cases: 92 assertions passed (schema/structure only).
+docker compose -f deploy/compose.server-lite.yaml config (dummy local env files + EDGE_CIDR)
+exit 0
+Pinned nginx image entrypoint: EDGE_CIDR envsubst then nginx -t
+syntax is ok; configuration file test is successful; exit 0
+
+Observed red -> green checks:
+Token bucket skeleton: burst/refill rejected assertion failed, then passed with Lua.
+Gateway upstream connection: transport exception escaped, then mapped to 503.
+Optional limiter Redis stopped: auth proceeded, actuator health was 503; denylist-only health fixed it.
+Exactly 50% errors and slow calls: 2 failing tests (expected 503, got 200); nextDown thresholds fixed both.
+Final focused ListingGovernanceTests: 8 tests, 0 failures/errors/skips (8.394 s reactor total).

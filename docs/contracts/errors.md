@@ -53,7 +53,7 @@ Example:
 | LISTING_SOLD | 409 | Terminal SOLD prevents new offers/trades, publication or metadata editing; soft archive does not reopen tradability |
 | OFFER_ALREADY_OPEN | 409 | Another OPEN offer already exists for this buyer/listing; a new idempotency key cannot bypass the business uniqueness rule |
 | PAYMENT_DEADLINE_PASSED | 409 | A still-RESERVED trade is overdue by the database clock; no payment was simulated, and this error does not claim the expiry worker already cancelled it |
-| RATE_LIMITED | 429 | Request rate exceeded |
+| RATE_LIMITED | 429 | Gateway IP/user/auth-route admission or a per-instance hot-listing threshold exceeded; `Retry-After` is an advisory integer number of seconds (minimum 1) |
 | INTERNAL_ERROR | 500 | Unexpected server failure |
 | UPSTREAM_UNAVAILABLE | 503 | Required upstream unavailable, including an uncertain publish/unpublish outcome; not proof that the command was rejected |
 
@@ -158,3 +158,12 @@ is an unchanged 200 even after its historical deadline; RESERVED after the deadl
 gets PAYMENT_DEADLINE_PASSED, and CANCELLED/COMPLETED payment gets STATE_CONFLICT.
 No fake cancellation/refund success is returned: paid cancellation commits the
 unique full simulated refund and matching release before returning CANCELLED.
+
+Traffic governance follows [ADR-012](../adr/ADR-012-traffic-governance.md). A 429 is
+`application/problem+json`, with `RATE_LIMITED` and `Retry-After`; it does not debit
+other token buckets when one bucket rejects. Gateway admission runs before proxying;
+Trade hot-offer rejection runs before creating an idempotency claim. A client retrying
+an unchanged mutation keeps its Idempotency-Key. Limiter Redis failure is **not** a
+429: admission fails open and a separate unavailable metric is counted; auth denylist
+failure keeps its existing fail-closed behaviour. Authority bulkhead/breaker rejection
+is 503 UPSTREAM_UNAVAILABLE and preserves Listing's frozen UNCERTAIN command.

@@ -20,8 +20,8 @@ class TradeClientConfiguration {
     TradeApi tradeApi(RestClient.Builder builder, @Value("${marketplace.services.trade-url}") String url,
                       @Value("${marketplace.internal-token}") String token) {
         var requests = new SimpleClientHttpRequestFactory();
-        requests.setConnectTimeout(Duration.ofSeconds(1));
-        requests.setReadTimeout(Duration.ofSeconds(2));
+        requests.setConnectTimeout(Duration.ofMillis(500));
+        requests.setReadTimeout(Duration.ofMillis(1500));
         var client = builder.clone().baseUrl(url).requestFactory(requests).defaultHeader("X-Internal-Token", token)
                 // The contract maps status codes to durable outcomes, including non-2xx responses.
                 .defaultStatusHandler(status -> status.isError(), (request, response) -> {}).build();

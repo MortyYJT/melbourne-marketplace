@@ -1,0 +1,10 @@
+INFO: Sentinel log output type is: file
+INFO: Sentinel log charset is: utf-8
+INFO: Sentinel log base directory is: /tmp/probe-home/logs/csp/
+INFO: Sentinel log name use pid is: false
+INFO: Sentinel log level is: INFO
+blocked=100
+csp/sentinel-block.log 67 bytes
+csp/sentinel-record.log.2026-12-02.0 5769 bytes
+eagleeye/eagleeye-self.log 142 bytes
+Picked up JAVA_TOOL_OPTIONS: -Xmx160m -Dcsp.sentinel.metric.flush.interval=0 -Duser.home=/tmp/probe-home

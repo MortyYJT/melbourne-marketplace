@@ -54,6 +54,7 @@ paths:
           application/json:
             schema: { $ref: "#/components/schemas/SubmitOffer" }
       responses:
+        '429': {$ref: 'user-api.yaml#/components/responses/RateLimited'}
         "201":
           description: Created atomically; same-key replay returns the original result and any Location header.
           headers:
@@ -86,6 +87,7 @@ paths:
         - { $ref: "#/components/parameters/Page" }
         - { $ref: "#/components/parameters/Size" }
       responses:
+        '429': {$ref: 'user-api.yaml#/components/responses/RateLimited'}
         "200":
           description: Private, caller-scoped current snapshot/page; no-store.
           headers:
@@ -118,6 +120,7 @@ paths:
           application/json:
             schema: { $ref: "#/components/schemas/EmptyCommand" }
       responses:
+        '429': {$ref: 'user-api.yaml#/components/responses/RateLimited'}
         "201":
           description: Created atomically; same-key replay returns the original result and any Location header.
           headers:
@@ -157,6 +160,7 @@ paths:
           application/json:
             schema: { $ref: "#/components/schemas/EmptyCommand" }
       responses:
+        '429': {$ref: 'user-api.yaml#/components/responses/RateLimited'}
         "200":
           description: Confirmed result or documented no-op; may be historical on same-key replay.
           headers:
@@ -190,6 +194,7 @@ paths:
           application/json:
             schema: { $ref: "#/components/schemas/EmptyCommand" }
       responses:
+        '429': {$ref: 'user-api.yaml#/components/responses/RateLimited'}
         "200":
           description: Confirmed result or documented no-op; may be historical on same-key replay.
           headers:
@@ -222,6 +227,7 @@ paths:
         - { $ref: "#/components/parameters/Page" }
         - { $ref: "#/components/parameters/Size" }
       responses:
+        '429': {$ref: 'user-api.yaml#/components/responses/RateLimited'}
         "200":
           description: Private, caller-scoped current snapshot/page; no-store.
           headers:
@@ -245,6 +251,7 @@ paths:
         - { $ref: user-api.yaml#/components/parameters/CorrelationId }
         - { $ref: "#/components/parameters/Id" }
       responses:
+        '429': {$ref: 'user-api.yaml#/components/responses/RateLimited'}
         "200":
           description: Private, caller-scoped current snapshot/page; no-store.
           headers:
@@ -277,6 +284,7 @@ paths:
           application/json:
             schema: { $ref: "#/components/schemas/EmptyCommand" }
       responses:
+        '429': {$ref: 'user-api.yaml#/components/responses/RateLimited'}
         "200":
           description: Confirmed result or documented no-op; may be historical on same-key replay.
           headers:
@@ -314,6 +322,7 @@ paths:
           application/json:
             schema: { $ref: "#/components/schemas/EmptyCommand" }
       responses:
+        '429': {$ref: 'user-api.yaml#/components/responses/RateLimited'}
         "200":
           description: Confirmed result or documented no-op; may be historical on same-key replay.
           headers:
@@ -350,6 +359,7 @@ paths:
           application/json:
             schema: { $ref: "#/components/schemas/EmptyCommand" }
       responses:
+        '429': {$ref: 'user-api.yaml#/components/responses/RateLimited'}
         "200":
           description: Confirmed result or documented no-op; may be historical on same-key replay.
           headers:

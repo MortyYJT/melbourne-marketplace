@@ -10,6 +10,9 @@ spring:
     gateway:
       server:
         webflux:
+          httpclient:
+            connect-timeout: 500
+            response-timeout: 3500ms
           routes:
             - id: user-auth
               uri: ${marketplace.services.user-url}
@@ -35,6 +38,11 @@ spring:
 server:
   port: 8080
 marketplace:
+  governance:
+    enabled: ${GOVERNANCE_ENABLED:false}
+    trust-proxy: ${TRUST_PROXY:false}
+    redis-address: ${LIMITER_REDIS_ADDRESS:redis://localhost:6380}
+    redis-password: ${LIMITER_REDIS_PASSWORD:}
   redis:
     address: ${REDIS_ADDRESS:redis://localhost:6379}
     password: ${REDIS_PASSWORD:}

@@ -14,12 +14,13 @@ class TradeClient {
     record Reply(TradeApi.Snapshot snapshot, ErrorCode error) {}
     private final TradeApi api;
     private final ObjectMapper json;
-    TradeClient(TradeApi api, ObjectMapper json) { this.api = api; this.json = json; }
+    private final TradeAuthorityGuard guard;
+    TradeClient(TradeApi api, ObjectMapper json, TradeAuthorityGuard guard) { this.api = api; this.json = json; this.guard = guard; }
     Reply send(PublicationClaim claim) throws JsonProcessingException {
         ResponseEntity<String> response;
+        var command = json.readValue(claim.commandPayload(), TradeApi.Command.class);
         try {
-            response = api.command(claim.listingId(), claim.commandId(), MDC.get(CorrelationIdFilter.MDC_KEY),
-                    json.readValue(claim.commandPayload(), TradeApi.Command.class));
+            response = guard.call(() -> api.command(claim.listingId(), claim.commandId(), MDC.get(CorrelationIdFilter.MDC_KEY), command));
         } catch (RestClientException exception) { return new Reply(null, ErrorCode.UPSTREAM_UNAVAILABLE); }
         int status = response.getStatusCode().value();
         if (status >= 500) return new Reply(null, ErrorCode.UPSTREAM_UNAVAILABLE);

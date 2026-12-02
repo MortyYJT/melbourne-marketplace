@@ -20,14 +20,16 @@ class ListingService {
     private final ListingCreation creation;
     private final ObjectMapper json;
     private final ListingDetailCache cache;
+    private final ListingHotKeys hotKeys;
 
     ListingService(ListingMapper listings, CreateIdempotency idempotency, ListingCreation creation, ObjectMapper json,
-                   ListingDetailCache cache) {
+                   ListingDetailCache cache, ListingHotKeys hotKeys) {
         this.listings = listings;
         this.idempotency = idempotency;
         this.creation = creation;
         this.json = json;
         this.cache = cache;
+        this.hotKeys = hotKeys;
     }
 
     Listing create(UUID owner, UUID key, ListingInput input) throws JsonProcessingException {
@@ -42,7 +44,10 @@ class ListingService {
                 ? json.readValue(claim.responseBody(), Listing.class) : creation.finish(claim, input);
     }
 
-    Listing get(UUID id, UUID caller) { return visible(cache.get(id, caller), caller); }
+    Listing get(UUID id, UUID caller) {
+        hotKeys.check(id);
+        return visible(cache.get(id, caller), caller);
+    }
 
     Listing loadVisible(UUID id, UUID caller) { return visible(listings.find(id), caller); }
 

@@ -18,7 +18,11 @@ services:
     mem_limit: 32m
     volumes:
       - ../web:/usr/share/nginx/html:ro
-      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./nginx.conf:/etc/nginx/templates/nginx.conf.template:ro
+    environment:
+      EDGE_CIDR: ${EDGE_CIDR:?Set EDGE_CIDR}
+      NGINX_ENVSUBST_OUTPUT_DIR: /etc/nginx
+      NGINX_ENVSUBST_FILTER: '^EDGE_CIDR$'
     depends_on: [gateway]
     networks:
       backend:
@@ -28,6 +32,7 @@ services:
   gateway:
     <<: *jvm
     mem_limit: 384m
+    tmpfs: ['/run/sentinel:rw,noexec,nosuid,size=1m,uid=10001,gid=10001,mode=0700']
     image: marketplace/${RELEASE_ID:-local}/gateway:${IMAGE_TAG:-local}
     build:
       context: .
@@ -36,12 +41,15 @@ services:
         MODULE: marketplace-gateway
     environment:
       <<: *jvm-environment
-      JAVA_TOOL_OPTIONS: -Xmx160m -XX:+UseSerialGC -XX:MaxMetaspaceSize=96m -XX:MaxDirectMemorySize=64m -XX:ReservedCodeCacheSize=48m -Xss512k
+      JAVA_TOOL_OPTIONS: -Xmx160m -XX:+UseSerialGC -XX:MaxMetaspaceSize=96m -XX:MaxDirectMemorySize=64m -XX:ReservedCodeCacheSize=48m -Xss512k -Dcsp.sentinel.metric.flush.interval=0 -Dcsp.sentinel.log.output.type=console -Dcsp.sentinel.log.dir=/run/sentinel -DJM.LOG.PATH=/run/sentinel
       USER_URL: http://user:8081
       LISTING_URL: http://listing:8082
       TRADE_URL: http://trade:8083
       REDIS_ADDRESS: redis://redis:6379
       REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+      GOVERNANCE_ENABLED: ${GOVERNANCE_ENABLED:-true}
+      TRUST_PROXY: 'true'
+      LIMITER_REDIS_ADDRESS: redis://cache-redis:6379
     depends_on: [user, listing, trade]
 
   user:
@@ -75,6 +83,7 @@ services:
   listing:
     <<: *jvm
     mem_limit: 384m
+    tmpfs: ['/run/sentinel:rw,noexec,nosuid,size=1m,uid=10001,gid=10001,mode=0700']
     image: marketplace/${RELEASE_ID:-local}/listing:${IMAGE_TAG:-local}
     build:
       context: .
@@ -86,7 +95,7 @@ services:
       - ${MARKETPLACE_SECRETS}/internal.env
     environment:
       <<: *jvm-environment
-      JAVA_TOOL_OPTIONS: -Xmx160m -XX:+UseSerialGC -XX:MaxMetaspaceSize=96m -XX:MaxDirectMemorySize=32m -XX:ReservedCodeCacheSize=48m -Xss512k
+      JAVA_TOOL_OPTIONS: -Xmx160m -XX:+UseSerialGC -XX:MaxMetaspaceSize=96m -XX:MaxDirectMemorySize=32m -XX:ReservedCodeCacheSize=48m -Xss512k -Dcsp.sentinel.metric.flush.interval=0 -Dcsp.sentinel.log.output.type=console -Dcsp.sentinel.log.dir=/run/sentinel -DJM.LOG.PATH=/run/sentinel
       MARKETPLACE_MQ_ENABLED: 'true'
       ROCKETMQ_NAMESRV: rocketmq-namesrv:9876
       USER_URL: http://user:8081
@@ -94,6 +103,7 @@ services:
       LISTING_DB_USERNAME: listing_svc
       REDIS_ADDRESS: redis://cache-redis:6379
       TRADE_URL: http://trade:8083
+      GOVERNANCE_ENABLED: ${GOVERNANCE_ENABLED:-true}
       SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: '5'
       SERVER_TOMCAT_THREADS_MAX: '50'
     depends_on:
@@ -103,6 +113,7 @@ services:
   trade:
     <<: *jvm
     mem_limit: 384m
+    tmpfs: ['/run/sentinel:rw,noexec,nosuid,size=1m,uid=10001,gid=10001,mode=0700']
     image: marketplace/${RELEASE_ID:-local}/trade:${IMAGE_TAG:-local}
     build:
       context: .
@@ -114,12 +125,13 @@ services:
       - ${MARKETPLACE_SECRETS}/internal.env
     environment:
       <<: *jvm-environment
-      JAVA_TOOL_OPTIONS: -Xmx160m -XX:+UseSerialGC -XX:MaxMetaspaceSize=96m -XX:MaxDirectMemorySize=32m -XX:ReservedCodeCacheSize=48m -Xss512k
+      JAVA_TOOL_OPTIONS: -Xmx160m -XX:+UseSerialGC -XX:MaxMetaspaceSize=96m -XX:MaxDirectMemorySize=32m -XX:ReservedCodeCacheSize=48m -Xss512k -Dcsp.sentinel.metric.flush.interval=0 -Dcsp.sentinel.log.output.type=console -Dcsp.sentinel.log.dir=/run/sentinel -DJM.LOG.PATH=/run/sentinel
       MARKETPLACE_MQ_ENABLED: 'true'
       ROCKETMQ_NAMESRV: rocketmq-namesrv:9876
       USER_URL: http://user:8081
       TRADE_DB_URL: jdbc:postgresql://postgres:5432/trade_db
       TRADE_DB_USERNAME: trade_svc
+      GOVERNANCE_ENABLED: ${GOVERNANCE_ENABLED:-true}
       SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: '5'
       SERVER_TOMCAT_THREADS_MAX: '50'
     depends_on:

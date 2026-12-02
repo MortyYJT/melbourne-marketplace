@@ -232,6 +232,7 @@ try:
     e = make_revision(base, 'E-partial-up')
     docker('network', 'create', EDGE)
     CREATED_NETWORKS.append(EDGE)
+    ENV['EDGE_CIDR'] = docker('network', 'inspect', EDGE, '--format', '{{(index .IPAM.Config 0).Subnet}}')
     EDGE_ID = docker('network', 'inspect', EDGE, '--format', '{{.Id}}')
     docker('network', 'create', OTHER_NET)
     CREATED_NETWORKS.append(OTHER_NET)
