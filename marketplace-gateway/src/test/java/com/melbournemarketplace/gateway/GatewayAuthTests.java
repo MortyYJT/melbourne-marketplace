@@ -67,10 +67,18 @@ class GatewayAuthTests {
                                 .then());
             }).bindNow();
 
+    static final AtomicInteger TRADE_REQUESTS = new AtomicInteger();
+    static final DisposableServer TRADE = HttpServer.create().host("localhost").port(0)
+            .handle((request,response)-> {
+                TRADE_REQUESTS.incrementAndGet();
+                return request.receive().aggregate().asString().defaultIfEmpty("").flatMap(body -> response
+                        .header("Content-Type","application/json").sendString(Mono.just("{\"trade\":true}")).then());
+            }).bindNow();
     static { REDIS.start(); }
 
     @DynamicPropertySource
     static void dependencies(DynamicPropertyRegistry properties) {
+        properties.add("marketplace.services.trade-url", () -> "http://localhost:" + TRADE.port());
         properties.add("marketplace.services.listing-url", () -> "http://localhost:" + USER.port());
         properties.add("marketplace.services.user-url", () -> "http://localhost:" + USER.port());
         properties.add("marketplace.auth.jwk-set-uri", () -> "http://localhost:" + USER.port() + "/.well-known/jwks.json");
@@ -83,7 +91,7 @@ class GatewayAuthTests {
     @Autowired ReactiveStringRedisTemplate redis;
 
     @AfterAll
-    static void stopUser() { USER.disposeNow(); }
+    static void stopUser() { USER.disposeNow(); TRADE.disposeNow(); }
 
     @ParameterizedTest
     @ValueSource(strings = {"/api/v1/listings", "/api/v1/listings/01950000-0000-7000-8000-000000000002"})
@@ -101,6 +109,29 @@ class GatewayAuthTests {
                 .exchange().expectStatus().isUnauthorized().expectBody()
                 .jsonPath("$.code").isEqualTo("UNAUTHENTICATED");
         assertThat(API_REQUESTS.get()).isEqualTo(before);
+    }
+
+    @Test
+    void tradeRoutesArePrivateAndOfferSubmissionPrecedesListingRoute() throws Exception {
+        String offer="/api/v1/listings/01950000-0000-7000-8000-000000000002/offers";
+        for(String path:List.of(offer,"/api/v1/offers/some-id/accept")) {
+            client.post().uri(path).exchange().expectStatus().isUnauthorized();
+            client.post().uri(path).headers(h->h.setBearerAuth(token(claims(),KEYS)))
+                    .contentType(MediaType.APPLICATION_JSON).bodyValue("{}").exchange().expectStatus().isOk()
+                    .expectBody().jsonPath("$.trade").isEqualTo(true);
+        }
+        for(String path:List.of("/api/v1/offers/mine","/api/v1/trades/mine")) {
+            client.get().uri(path).exchange().expectStatus().isUnauthorized();
+            client.get().uri(path).headers(h->h.setBearerAuth(token(claims(),KEYS))).exchange().expectStatus().isOk()
+                    .expectBody().jsonPath("$.trade").isEqualTo(true);
+        }
+        var denied=claims();
+        redis.opsForValue().set("auth:deny:"+denied.get("jti"),"1",Duration.ofMinutes(15)).block();
+        int before=TRADE_REQUESTS.get();
+        client.post().uri(offer).headers(h->h.setBearerAuth(token(denied,KEYS))).exchange().expectStatus().isUnauthorized();
+        assertThat(TRADE_REQUESTS.get()).isEqualTo(before);
+        client.get().uri(offer).headers(h->h.setBearerAuth(token(claims(),KEYS))).exchange().expectStatus().isOk()
+                .expectBody().jsonPath("$.forwarded").isEqualTo(true);
     }
 
     @Test

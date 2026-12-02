@@ -17,6 +17,15 @@ spring:
               uri: ${marketplace.services.user-url}
               predicates:
                 - Path=/api/v1/users/**
+            - id: offer-submission
+              uri: ${marketplace.services.trade-url}
+              predicates:
+                - Path=/api/v1/listings/*/offers
+                - Method=POST
+            - id: trade-public
+              uri: ${marketplace.services.trade-url}
+              predicates:
+                - Path=/api/v1/offers/**,/api/v1/trades/**
             - id: listings
               uri: ${marketplace.services.listing-url}
               predicates:
@@ -30,6 +39,7 @@ marketplace:
   services:
     user-url: ${USER_URL:http://localhost:8081}
     listing-url: ${LISTING_URL:http://localhost:8082}
+    trade-url: ${TRADE_URL:http://localhost:8083}
   auth:
     jwk-set-uri: ${USER_JWKS_URI:${marketplace.services.user-url}/.well-known/jwks.json}
   health:

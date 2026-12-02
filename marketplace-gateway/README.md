@@ -1,7 +1,11 @@
 # Gateway authentication
 
 The WebFlux gateway forwards `/api/v1/auth/**` and `/api/v1/users/**` unchanged to
-`USER_URL`. Default routing is static HTTP, compatible with server-lite without Nacos.
+`USER_URL`. Offer submission POST `/api/v1/listings/*/offers` precedes the general
+Listing route and forwards to `TRADE_URL`, as do `/api/v1/offers/**` and
+`/api/v1/trades/**`. These routes require bearer authentication and the denylist
+check. Discovery uses `lb://marketplace-trade` with the same precedence.
+Default routing is static HTTP, compatible with server-lite without Nacos.
 `GET /api/v1/health` remains public and aggregates the same user/listing/trade health URLs.
 
 ## Request flow

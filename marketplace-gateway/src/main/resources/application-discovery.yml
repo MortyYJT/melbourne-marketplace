@@ -16,6 +16,15 @@ spring:
               uri: lb://marketplace-user
               predicates:
                 - Path=/api/v1/users/**
+            - id: offer-submission
+              uri: lb://marketplace-trade
+              predicates:
+                - Path=/api/v1/listings/*/offers
+                - Method=POST
+            - id: trade-public
+              uri: lb://marketplace-trade
+              predicates:
+                - Path=/api/v1/offers/**,/api/v1/trades/**
             - id: listings
               uri: lb://marketplace-listing
               predicates:
