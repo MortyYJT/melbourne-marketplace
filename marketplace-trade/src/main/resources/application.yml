@@ -15,6 +15,11 @@ spring:
       accept-float-as-int: false
     mapper:
       allow-coercion-of-scalars: false
+  task:
+    scheduling:
+      pool:
+        # Expiry scan and outbox publisher must not delay each other.
+        size: 2
 server:
   port: 8083
 marketplace:
