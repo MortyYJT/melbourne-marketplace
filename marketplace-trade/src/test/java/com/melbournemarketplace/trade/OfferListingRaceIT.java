@@ -90,7 +90,7 @@ class OfferListingRaceIT extends TradeInfrastructureTest {
                             .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
                     String offerId=json.readTree(offer).get("id").asText();
                     boolean acceptFirst=i==0;
-                    var results=OrderedRace.run(jdbc,id,acceptFirst,
+                    var results=OrderedRace.run(jdbc,id,acceptFirst,Duration.ofMillis(750),
                             ()->mvc.perform(post("/api/v1/offers/"+offerId+"/accept")
                                 .with(jwt().jwt(j->j.subject(seller.toString()))).header("Idempotency-Key",UUID.randomUUID())
                                 .contentType("application/json").content("{}")).andReturn().getResponse(),
