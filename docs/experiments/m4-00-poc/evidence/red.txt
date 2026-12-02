@@ -3,3 +3,9 @@ Deliberately unconditional fill before implementing fill.lua (2026-12-02)
 org.opentest4j.AssertionFailedError: pre-invalidation reader must lose ==> expected: <0> but was: <1>
 [ERROR]   CacheFenceTest.staleBackfillsCannotPassAnInvalidationOrAnEvictedFence:30 pre-invalidation reader must lose ==> expected: <0> but was: <1>
 [ERROR] Tests run: 1, Failures: 1, Errors: 0, Skipped: 0
+
+Review regression before updating invalidate.lua (2026-12-02)
+[ERROR] Tests run: 1, Failures: 1, Errors: 0, Skipped: 0, Time elapsed: 3.514 s <<< FAILURE! -- in com.melbournemarketplace.poc.CacheFenceTest
+org.opentest4j.AssertionFailedError: expected: <{"listingId":"poc-equal","readVersion":2}> but was: <null>
+[ERROR]   CacheFenceTest.equalVersionInvalidationStillNotifiesSubscriber:65 expected: <{"listingId":"poc-equal","readVersion":2}> but was: <null>
+[ERROR] Tests run: 1, Failures: 1, Errors: 0, Skipped: 0
