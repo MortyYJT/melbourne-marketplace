@@ -6,6 +6,16 @@ of the Maven artifact version. See the [release steps](deploy/README.md#release-
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-02
+
+### Added
+- Trade loop: offers (submit/accept/reject/withdraw), simulated payment, two-sided handover
+  confirmation, cancellation with simulated refund, and payment-timeout expiry (60 s DB scan).
+- Trade schema with transactional outbox; RocketMQ publisher and Listing inbox, so listing pages
+  reflect reservations and sales.
+- RocketMQ NameServer and broker on the server (digest-pinned, internal only, topics created on
+  deploy).
+
 ## [0.4.0] - 2026-12-02
 
 ### Added
@@ -40,7 +50,8 @@ of the Maven artifact version. See the [release steps](deploy/README.md#release-
 - First server deployment and correlated firewall errors.
 - Deployed commit: `71c7b16`.
 
-[Unreleased]: https://github.com/MortyYJT/melbourne-marketplace/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/MortyYJT/melbourne-marketplace/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/MortyYJT/melbourne-marketplace/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/MortyYJT/melbourne-marketplace/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/MortyYJT/melbourne-marketplace/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/MortyYJT/melbourne-marketplace/compare/v0.1.0...v0.2.0
