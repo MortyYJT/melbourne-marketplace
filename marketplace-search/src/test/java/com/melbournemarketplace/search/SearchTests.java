@@ -42,6 +42,8 @@ class SearchTests {
     @Autowired ElasticsearchSearch search;
     @Autowired CursorCodec cursors;
     @Autowired MockMvc mvc;
+    @Autowired org.elasticsearch.client.RestClient rest;
+    @Autowired com.fasterxml.jackson.databind.ObjectMapper json;
     String index;
 
     @BeforeEach
@@ -272,17 +274,58 @@ class SearchTests {
                 .andExpect(jsonPath("$.items[0].readVersion").doesNotExist());
     }
 
+    Snapshot paginationSnapshot(int id, long version, boolean visible) {
+        String[] suburbs = {
+            "Carlton",
+            "Carlton",
+            "Fitzroy",
+            "Melbourne",
+            "Southbank",
+            "Richmond",
+            "Brunswick",
+            "Carlton"
+        };
+        var base =
+                snapshot(
+                        id,
+                        version,
+                        suburbs[id - 1],
+                        visible ? "AVAILABLE" : "OFFLINE",
+                        visible,
+                        !visible);
+        var created = base.createdAt().minusSeconds(id == 2 ? 1 : id);
+        return new Snapshot(
+                base.id(),
+                base.sellerId(),
+                "chair ".repeat(id <= 2 ? 8 : 9 - id).trim(),
+                "Garden tables",
+                base.category(),
+                base.condition(),
+                base.status(),
+                base.suburb(),
+                base.priceCents(),
+                version,
+                1,
+                1,
+                created,
+                created,
+                visible,
+                !visible,
+                base.imageRefs(),
+                null);
+    }
+
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.EnumSource(SearchQuery.Sort.class)
     void pitPagesStayStableAcrossRefreshesWithIdTieBreaker(SearchQuery.Sort sort) throws Exception {
         String origin = sort == SearchQuery.Sort.DISTANCE ? "Carlton" : null;
-        for (int i = 1; i <= 7; i++) write(snapshot(i, 1, "Carlton", "AVAILABLE", true, false));
+        for (int i = 1; i <= 7; i++) write(paginationSnapshot(i, 1, true));
         refresh();
         var first =
                 search.search(
                         query("chairs", null, null, null, null, null, origin, null, sort, 2, null));
-        write(snapshot(8, 1, "Carlton", "AVAILABLE", true, false));
-        write(snapshot(3, 2, "Carlton", "OFFLINE", false, true));
+        write(paginationSnapshot(8, 1, true));
+        write(paginationSnapshot(3, 2, false));
         refresh();
         List<String> ids = new ArrayList<>();
         first.items().forEach(d -> ids.add(d.id()));
@@ -296,7 +339,14 @@ class SearchTests {
             page.items().forEach(d -> ids.add(d.id()));
             cursor = page.nextCursor();
         }
-        assertThat(ids).hasSize(7).doesNotHaveDuplicates().isSorted();
+        assertThat(ids)
+                .containsExactly(
+                        java.util.stream.IntStream.rangeClosed(1, 7)
+                                .mapToObj(
+                                        i ->
+                                                snapshot(i, 1, "Carlton", "AVAILABLE", true, false)
+                                                        .id())
+                                .toArray(String[]::new));
         assertThat(
                         search.search(
                                         query(
@@ -346,6 +396,18 @@ class SearchTests {
                                                 2,
                                                 page.nextCursor())))
                 .isInstanceOf(com.melbournemarketplace.common.BusinessException.class);
+        String[] parts = page.nextCursor().split("\\.");
+        byte[] signature = Base64.getUrlDecoder().decode(parts[1]);
+        signature[0] ^= 1;
+        String tampered =
+                parts[0] + "." + Base64.getUrlEncoder().withoutPadding().encodeToString(signature);
+        assertThatThrownBy(
+                        () ->
+                                search.search(
+                                        query(
+                                                "chairs", null, null, null, null, null, null, null,
+                                                null, 1, tampered)))
+                .isInstanceOf(com.melbournemarketplace.common.BusinessException.class);
         String expired =
                 cursors.encode(
                         new CursorCodec.Cursor(
@@ -357,5 +419,51 @@ class SearchTests {
                                                 "chairs", null, null, null, null, null, null, null,
                                                 null, 1, expired)))
                 .isInstanceOf(com.melbournemarketplace.common.BusinessException.class);
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
+    void firstPageFailureClosesItsNewPit(boolean parseFailure) throws Exception {
+        if (parseFailure) {
+            var doc =
+                    (com.fasterxml.jackson.databind.node.ObjectNode)
+                            json.valueToTree(snapshot(1, 1, "Carlton", "AVAILABLE", true, false));
+            doc.put("createdAt", "2026-12-01");
+            es.index(
+                    i ->
+                            i.index(index)
+                                    .id("bad-source")
+                                    .document(
+                                            co.elastic.clients.json.JsonData.fromJson(
+                                                    doc.toString())));
+            refresh();
+        } else {
+            es.indices()
+                    .putSettings(
+                            s ->
+                                    s.index(index)
+                                            .withJson(
+                                                    new java.io.StringReader(
+                                                            "{\"index.max_result_window\":1}")));
+        }
+        assertThat(openContexts()).isZero();
+        assertThatThrownBy(
+                        () ->
+                                search.search(
+                                        query(
+                                                null, null, null, null, null, null, null, null,
+                                                null, 20, null)))
+                .isInstanceOfAny(java.io.IOException.class, RuntimeException.class);
+        assertThat(openContexts()).isZero();
+    }
+
+    long openContexts() throws Exception {
+        var response =
+                rest.performRequest(
+                        new org.elasticsearch.client.Request(
+                                "GET", "/" + index + "/_stats/search"));
+        try (var input = response.getEntity().getContent()) {
+            return json.readTree(input).at("/_all/total/search/open_contexts").longValue();
+        }
     }
 }

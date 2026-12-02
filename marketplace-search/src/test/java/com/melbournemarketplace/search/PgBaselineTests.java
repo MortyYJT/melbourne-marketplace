@@ -43,14 +43,20 @@ class PgBaselineTests {
                 new JdbcTemplate(
                         new DriverManagerDataSource(
                                 PG.getJdbcUrl(), PG.getUsername(), PG.getPassword()));
-        jdbc.execute(
-                "CREATE TABLE listings(id uuid PRIMARY KEY,seller_id uuid,title text,description"
-                    + " text,category text,condition text,status text,suburb text,price_cents"
-                    + " bigint,image_refs text[],created_at timestamptz,updated_at"
-                    + " timestamptz,archived boolean)");
-        jdbc.execute(
-                "CREATE TABLE baseline_suburb_centroids(suburb text PRIMARY KEY,lat double"
-                    + " precision,lon double precision)");
+        PG.copyFileToContainer(
+                org.testcontainers.utility.MountableFile.forHostPath(
+                        Path.of("../marketplace-listing/src/main/resources/db/migration")),
+                "/tmp/migrations");
+        var migrated =
+                PG.execInContainer(
+                        "sh",
+                        "-c",
+                        "for file in /tmp/migrations/V*.sql; do psql -U \"$1\" -d \"$2\" -v"
+                            + " ON_ERROR_STOP=1 -f \"$file\" || exit $?; done",
+                        "migrate",
+                        PG.getUsername(),
+                        PG.getDatabaseName());
+        assertThat(migrated.getExitCode()).as(migrated.getStderr()).isZero();
         PG.copyFileToContainer(
                 org.testcontainers.utility.MountableFile.forHostPath(
                         Path.of("../infrastructure/search/pg-baseline.sql")),
@@ -72,18 +78,24 @@ class PgBaselineTests {
         assertThat(
                         jdbc.queryForObject(
                                 "SELECT count(*) FROM pg_indexes WHERE"
-                                    + " indexname='listings_search_english'",
+                                        + " indexname='listings_search_english'",
                                 Integer.class))
                 .isEqualTo(1);
-        jdbc.update("INSERT INTO baseline_suburb_centroids VALUES ('Carlton',-37.800,144.968)");
+        jdbc.update(
+                "INSERT INTO baseline_suburb_centroids VALUES"
+                    + " ('Carlton',-37.800,144.968),('Fitzroy',-37.801,144.979),('Richmond',-37.820,145.002)");
         for (int i = 1; i <= 4; i++)
             jdbc.update(
-                    "INSERT INTO listings VALUES (?,?,'Running chair','Garden"
-                        + " tables','furniture','GOOD',?,'Carlton',?,ARRAY['demo/chair.jpg'],'2026-12-01T00:00:00Z','2026-12-01T00:00:00Z',false)",
+                    "INSERT INTO"
+                        + " listings(id,seller_id,title,description,category,condition,status,suburb,price_cents,image_refs,created_at,updated_at,archived,content_version,tradability_version)"
+                        + " VALUES (?,?,'Running chair','Garden"
+                        + " tables','furniture','GOOD',?,?,?,ARRAY['demo/chair.jpg'],'2026-12-01T00:00:00Z','2026-12-01T00:00:00Z',false,1,?)",
                     UUID.fromString(String.format("01950000-0000-7000-8000-%012d", i)),
                     UUID.randomUUID(),
                     i == 4 ? "DRAFT" : "AVAILABLE",
-                    i * 1000L);
+                    new String[] {"Carlton", "Fitzroy", "Richmond", "Carlton"}[i - 1],
+                    i * 1000L,
+                    i == 4 ? 0 : 1);
     }
 
     @Test
@@ -97,7 +109,7 @@ class PgBaselineTests {
                         SearchQuery.Condition.GOOD,
                         SearchQuery.Status.AVAILABLE,
                         "Carlton",
-                        1.0,
+                        10.0,
                         SearchQuery.Sort.DISTANCE,
                         2,
                         null);
@@ -120,6 +132,8 @@ class PgBaselineTests {
                                 first.nextCursor()));
         assertThat(second.items()).hasSize(1);
         assertThat(second.nextCursor()).isNull();
+        assertThat(second.items().getFirst().distanceKm())
+                .isGreaterThan(first.items().getLast().distanceKm());
         assertThat(first.items().getLast().id()).isLessThan(second.items().getFirst().id());
     }
 
