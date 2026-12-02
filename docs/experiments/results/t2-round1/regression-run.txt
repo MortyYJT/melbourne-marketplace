@@ -1,0 +1,10 @@
+command=./mvnw -q -pl marketplace-trade,marketplace-listing -am verify
+started_utc=2026-12-02T06:04:16Z
+finished_utc=2026-12-02T06:07:44Z
+elapsed_wall_seconds=208
+exit_code=0
+marketplace-common_surefire=9,0,0,0
+marketplace-listing_surefire=60,0,0,0
+marketplace-trade_surefire=67,0,0,0
+marketplace-trade_failsafe=2,0,0,0
+tests,failures,errors,skipped=138,0,0,0

@@ -19,6 +19,8 @@ final class TradeInvariants {
         } else {assertThat(active).isEmpty();assertThat(authority.get("active_trade_id")).isNull();}
         assertThat(trades.stream().filter(t->t.get("status").equals("COMPLETED")).count())
                 .isEqualTo(authority.get("status").equals("SOLD")?1:0);
+        if(authority.get("status").equals("SOLD"))
+            assertThat(db.queryForObject("SELECT count(*) FROM offers WHERE listing_id=? AND status='OPEN'",Integer.class,listing)).isZero();
         for(var trade:trades) {
             UUID id=(UUID)trade.get("id");String status=(String)trade.get("status");
             var offer=db.queryForMap("SELECT * FROM offers WHERE id=?",trade.get("offer_id"));

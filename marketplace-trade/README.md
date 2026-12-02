@@ -142,3 +142,13 @@ service/scan directly. A separate isolated PostgreSQL test leaves scans enabled
 with MQ off and overrides marketplace.trade.expiry-scan.interval to 100ms to prove
 automatic release. The production interval defaults to 60s. Verify with JDK 21 and
 Docker: `./mvnw -q -pl marketplace-trade -am verify`.
+
+
+## T2 round-one experiments
+
+The long opt-in harness is `scripts/t2-round1.sh` (profile `t2-round1`); it uses
+isolated Testcontainers and child JVMs, not the live stack. See
+[measured results](../docs/experiments/t2-round1.md) and the
+[T1](../docs/learning/t1-trade-concurrency.md) /
+[T2](../docs/learning/t2-reliable-events.md) interview notes. Ordinary verify does
+not run this multi-minute fault experiment.
