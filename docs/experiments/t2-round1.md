@@ -39,7 +39,7 @@ message counts for business reconciliation. Measurement queries and test-only
 triggers add overhead; these are not production throughput benchmarks.
 
 Test-only Listing triggers record every committed inbox INSERT attempt (including
-ON CONFLICT duplicates) and every actual tradability-version UPDATE. Duplicate
+ON CONFLICT duplicates) and every listings UPDATE, including same-version updates (v -> v). Duplicate
 side effects means repeated UPDATEs of the same listing/version, without a unique
 constraint hiding that evidence. Final projection is checked against authority;
 TradeInvariants also reconciles all 200 Trades' occupation, money/audits and exact
@@ -57,9 +57,10 @@ Faults:
   attempt for every ID, not just a flat inbox count.
 - **producer-ack:** after 25 real successful authority sends, inject exceptions
   before SENT. Retry uses the original IDs; each is observed at least twice.
-- **consumer-ack:** model ACK loss after commit by broker redelivery of 25 already
-  committed IDs. This reuses M3-06's post-commit boundary injection; it does not drop
-  TCP ACK packets or alter the production listener.
+- **consumer-ack:** re-publication of 25 committed event IDs (models the inbox
+  effect of a lost consumer ACK; not RocketMQ broker redelivery). The duplicate
+  and consumer-ack phases share re-publication through a separate producer and
+  differ only in count (600 vs 25). No consumer JVM-halt test is performed.
 - **trade-restart:** halt the separate publisher Trade JVM with exit 77 immediately
   after a real authority send and before SENT. Assert the row remains SENDING,
   restart against the same DB and allow its real 60-second lease to expire. The
@@ -67,7 +68,7 @@ Faults:
   of PostgreSQL or the entire application fleet.
 
 Recovery window is 180 seconds after the repair action, including process startup
-and lease waiting. Duplicate/consumer-ACK phases time their post-commit redelivery
+and lease waiting. Duplicate/consumer-ACK phases time their post-commit re-publication
 window separately. Latency still describes initial business processing, not the
 second delivery. CSV pre_recovery_seconds is setup/generation before the repair
 clock; it is not an outage duration for duplicate/ACK cases. retries is the sum of
@@ -75,55 +76,63 @@ outbox attempts minus one, not the broker consumer's retry counter.
 
 ## Results
 
-Formal run: PASS, six cases in **342.08 seconds** including setup and upstream
-regressions. All six reconciled within their 180-second recovery windows:
-unprocessed projection events = 0, unsent outbox records = 0, duplicate projection
-side effects = 0. All 1,200 Trades also passed the DB invariant checker.
+Formal rerun: PASS, six cases in **478 seconds** including setup and
+upstream regressions. [run.txt](results/t2-round1/run.txt) records the actual UTC
+start/end, elapsed wall seconds and exit code. All six reconciled within their
+180-second recovery windows, with the measured residuals shown below. All 1,200
+Trades also passed the DB invariant checker.
 
-| Fault | Peak unprocessed projection IDs | Peak unsent outbox | Recovery s | Extra outbox attempts | Remaining / duplicate effects |
+| Fault | Peak unprocessed projection IDs | Peak unsent outbox | Recovery s | Extra outbox attempts | Unprocessed / unsent / duplicate effects |
 | --- | ---: | ---: | ---: | ---: | --- |
-| broker-down | 600 | 1400 | 74.041 | 8380 | 0 / 0 |
-| consumer-down | 600 | 15 | 9.748 | 0 | 0 / 0 |
-| duplicate | 94 | 219 | 3.357 | 0 | 0 / 0 |
-| producer-ack | 289 | 687 | 2.812 | 25 | 0 / 0 |
-| consumer-ack | 282 | 660 | 0.181 | 0 | 0 / 0 |
-| trade-restart | 599 | 1400 | 57.659 | 8 | 0 / 0 |
+| broker-down | 600 | 1400 | 34.687 | 4831 | 0 / 0 / 0 |
+| consumer-down | 600 | 589 | 16.505 | 0 | 0 / 0 / 0 |
+| duplicate | 223 | 522 | 9.443 | 0 | 0 / 0 / 0 |
+| producer-ack | 243 | 561 | 7.171 | 25 | 0 / 0 / 0 |
+| consumer-ack | 248 | 580 | 0.560 | 0 | 0 / 0 / 0 |
+| trade-restart | 599 | 1400 | 51.082 | 5 | 0 / 0 / 0 |
 
 First successful consumer-commit latency:
 
 | Fault | P50 ms | P95 ms | P99 ms | Max ms |
 | --- | ---: | ---: | ---: | ---: |
-| broker-down | 104352.651 | 121589.821 | 126071.620 | 128900.116 |
-| consumer-down | 12497.033 | 15348.787 | 15648.134 | 15759.860 |
-| duplicate | 792.061 | 1137.569 | 1174.363 | 1194.419 |
-| producer-ack | 1349.839 | 2427.074 | 2509.778 | 2532.175 |
-| consumer-ack | 1265.191 | 2300.600 | 2392.341 | 2421.426 |
-| trade-restart | 7892.098 | 9050.015 | 9144.311 | 60100.905 |
+| broker-down | 64146.538 | 81196.571 | 89380.665 | 93548.979 |
+| consumer-down | 27371.591 | 30817.636 | 31607.418 | 31879.469 |
+| duplicate | 2988.798 | 6931.311 | 7212.736 | 7370.669 |
+| producer-ack | 3470.471 | 6271.020 | 6554.046 | 6635.047 |
+| consumer-ack | 3703.342 | 6805.997 | 7213.645 | 7236.390 |
+| trade-restart | 23695.536 | 27683.140 | 27971.907 | 60084.484 |
 
-The broker was confirmed stopped for at least one minute; the measured interval
-before the restart action was 60.618 s. The Listing-stop-to-restart-action interval
-was 7.955 s (generation plus waiting for publication). Restart retained the real
-lease: eight outbox rows needed a second claim, and recovery took 57.659 s after
-the repair action. No next_attempt_at or lease_until was accelerated in SQL.
+The broker was confirmed stopped for at least one minute; the interval before the
+restart action was 60.664 s. The Listing-stop-to-restart-action interval
+was 18.747 s. Restart retained the real lease: 5 outbox rows needed a
+second claim and recovery took 51.082 s. No next_attempt_at or lease_until
+was accelerated in SQL.
 
 Producer ACK injection selected 25 real successful sends; each ID was received at
-least twice. Duplicate delivery replayed all 600 projection IDs; consumer-ACK loss
-replayed 25 committed IDs through the broker. Per-ID delivery audits confirmed
-those repeats; repeated projection-version UPDATEs stayed zero.
+least twice. Duplicate is re-publication of all 600 projection IDs; consumer-ack is
+re-publication of 25 committed event IDs (models the inbox effect of a lost consumer
+ACK; not RocketMQ broker redelivery). Both phases share this separate-producer
+mechanism and differ only in count. Per-ID delivery audits confirmed those repeats.
 
-Recovery clocks are intentionally explicit: repair action for broker/consumer/
-Trade outages, end of workload generation for the finite producer-ACK injection,
-and replay start for duplicate/consumer-ACK cases. They are not directly comparable
-production SLAs. The restart's P99 was only 9.144 s while its maximum was 60.101 s:
-a small lease-held tail is why percentiles alone cannot establish zero missing work.
-Broker recovery included exponential-backoff tails (8,380 extra outbox attempts),
-not only broker boot time. Latency does not include later duplicate ACK completion.
+Every listings UPDATE is audited, including v -> v. No other listing UPDATEs occur
+in this harness. Repeated (id, NEW.tradability_version) counts therefore detect even
+the same snapshot being applied twice consecutively. T2AuditTests deliberately
+performs v->1 then 1->1 and observes two audit rows / one duplicate effect; it fails
+with the old conditional trigger. The experiment rows above report actual measured
+unprocessed(), unsent() and duplicateEffects() values, not literal CSV zeros.
 
-The ordinary regression gate also passed: **137 tests**, zero failures/errors/
-skips, **117.21 seconds**. The experiment profile additionally ran the upstream
-common/Listing tests (69) and one Trade IT containing these six cases. An initial
-full harness check passed before serializing sampler updates and tightening the
-outage clock; only the final run above is the recorded result.
+Recovery clocks are explicit: repair action for broker/consumer/Trade outages, end
+of generation for finite producer-ACK injection, replay start for duplicate/consumer-
+ACK cases. They are not directly comparable production SLAs. Restart P99 was
+27.972 s while its maximum was 60.084 s; percentiles alone cannot establish zero
+missing work. Broker recovery included backoff tails (4,831 extra outbox attempts),
+not just broker boot time. Latency does not include later re-publication completion.
+
+The normal regression gate passed **138 tests**, zero failures/errors/skips, in
+**208 seconds**. Its UTC timestamps, exit code and module test counts are in
+[regression-run.txt](results/t2-round1/regression-run.txt). The experiment profile
+runs upstream common/Listing tests and one Trade IT containing all six cases; it
+intentionally skips Trade Surefire. Only this stricter-audit rerun is reported here.
 
 
 ## Reproduce
@@ -142,7 +151,8 @@ marketplace-trade/scripts/t2-round1.sh -Dt2.trades=200 -Dt2.broker-minutes=1
 ./mvnw -q -pl marketplace-trade,marketplace-listing -am verify
 ```
 
-The harness overwrites versioned result CSV/environment files; review the diff
+The script writes run.txt with actual UTC start/end, elapsed wall seconds and exit
+code. It overwrites versioned result CSV/environment files; review the diff
 before committing a rerun. Child logs/phase markers are in Trade's target/t2-round1.
 There was no BENCHMARK_PLAN.md in this base revision; method and assertions follow
 PRD T2, its experiment table, ADR-008 and the M3-06 race inventory.

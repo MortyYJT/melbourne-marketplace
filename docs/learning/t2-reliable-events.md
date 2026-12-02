@@ -44,17 +44,22 @@ option makes arbitrary consumer side effects exactly once.
 ## Measured evidence and limits
 
 [M3-06](../testing/m3-06-concurrency.md) passed 137 tests in both modes, including
-real-broker send/ACK-loss and rejected-projection recovery. Its 138.12 s extended
+real-broker publication with injected producer-ACK loss and rejected-projection
+recovery. Consumer-ACK loss was modelled by committed-ID replay. Its 138.12 s extended
 run is an opt-in profile; ordinary verification was 116.22 s.
 [Round 1 results](../experiments/t2-round1.md) report the actual local sample size,
 latency percentiles, backlog and recovery window, with raw CSV: 8,400 outbox
 records / 3,600 projection events across six faults, zero unprocessed projection
-IDs and duplicate projection effects after recovery. Broker recovery was 74.041 s;
-the publisher restart's max event latency was 60.101 s despite P99 9.144 s. These
+IDs and duplicate projection effects after recovery. Broker recovery was 34.687 s;
+the publisher restart's max event latency was 60.084 s despite P99 27.972 s. These
 numbers describe that local run only. The measurements distinguish
 all outbox sends from the Listing projection path's processing and duplicate
 business effects. They do not establish the PRD's 100,000-event acceptance scale,
 production SLOs, arbitrary-failure exactly-once semantics or transactional-MQ speed.
+
+In round 1, consumer-ack is re-publication of 25 committed event IDs (models the
+inbox effect of a lost consumer ACK; not RocketMQ broker redelivery). The duplicate
+and consumer-ack phases share this mechanism and differ only in count (600 vs 25).
 
 ## Likely questions
 

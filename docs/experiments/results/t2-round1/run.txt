@@ -1,0 +1,5 @@
+command=./mvnw -q -Pt2-round1 -pl marketplace-trade -am verify
+started_utc=2026-12-02T05:55:08Z
+finished_utc=2026-12-02T06:03:06Z
+elapsed_wall_seconds=478
+exit_code=0

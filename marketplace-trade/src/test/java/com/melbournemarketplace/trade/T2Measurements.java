@@ -6,6 +6,14 @@ import java.util.concurrent.*;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 final class T2Measurements implements AutoCloseable {
+    static void installAuditTables(JdbcTemplate listing) {
+        listing.execute("CREATE TABLE t2_projection_audit(listing_id uuid,version bigint)");
+        listing.execute("CREATE FUNCTION t2_track_projection() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN INSERT INTO t2_projection_audit VALUES(NEW.id,NEW.tradability_version); RETURN NEW; END $$");
+        listing.execute("CREATE TRIGGER t2_projection AFTER UPDATE ON listings FOR EACH ROW EXECUTE FUNCTION t2_track_projection()");
+        listing.execute("CREATE TABLE t2_deliveries(event_id uuid)");
+        listing.execute("CREATE FUNCTION t2_track_delivery() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN INSERT INTO t2_deliveries VALUES(NEW.event_id); RETURN NEW; END $$");
+        listing.execute("CREATE TRIGGER t2_delivery BEFORE INSERT ON inbox FOR EACH ROW EXECUTE FUNCTION t2_track_delivery()");
+    }
     record Receipt(UUID id,Instant occurred) {}
     final JdbcTemplate trade,listing;
     final List<UUID> ids;
@@ -33,8 +41,9 @@ final class T2Measurements implements AutoCloseable {
         var received=committed();return events().stream().map(e->Duration.between(e.occurred(),received.get(e.id())).toNanos()/1_000_000d).sorted().toList();
     }
     static double percentile(List<Double> sorted,double fraction) {return sorted.get(Math.max(0,(int)Math.ceil(sorted.size()*fraction)-1));}
-    long duplicateEffects() {
-        return listing.queryForObject("SELECT COALESCE(sum(c-1),0)::bigint FROM (SELECT count(*) c FROM t2_projection_audit WHERE listing_id IN ("+scope()+") GROUP BY listing_id,version HAVING count(*)>1) x",Long.class);
+    long duplicateEffects() {return duplicateEffects(listing,scope());}
+    static long duplicateEffects(JdbcTemplate listing,String scope) {
+        return listing.queryForObject("SELECT COALESCE(sum(c-1),0)::bigint FROM (SELECT count(*) c FROM t2_projection_audit WHERE listing_id IN ("+scope+") GROUP BY listing_id,version HAVING count(*)>1) x",Long.class);
     }
     long deliveries(UUID id) {return listing.queryForObject("SELECT count(*) FROM t2_deliveries WHERE event_id=?",Long.class,id);}
     @Override public void close() throws Exception {sampler.shutdownNow();sampler.awaitTermination(5,TimeUnit.SECONDS);if(samplingFailure!=null)throw new IllegalStateException("Measurement sampler failed",samplingFailure);}

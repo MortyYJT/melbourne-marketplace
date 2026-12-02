@@ -76,14 +76,6 @@ class T2FaultExperimentIT extends TradeInfrastructureTest {
             assertThat(trades.execute(reservation.id(),buyer,UUID.randomUUID(),TradeExecution.Operation.CANCEL).status()).isEqualTo(200);
         }
     }
-    void auditTables() {
-        listing.execute("CREATE TABLE t2_projection_audit(listing_id uuid,version bigint)");
-        listing.execute("CREATE FUNCTION t2_track_projection() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF OLD.tradability_version <> NEW.tradability_version THEN INSERT INTO t2_projection_audit VALUES(NEW.id,NEW.tradability_version); END IF; RETURN NEW; END $$");
-        listing.execute("CREATE TRIGGER t2_projection AFTER UPDATE ON listings FOR EACH ROW EXECUTE FUNCTION t2_track_projection()");
-        listing.execute("CREATE TABLE t2_deliveries(event_id uuid)");
-        listing.execute("CREATE FUNCTION t2_track_delivery() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN INSERT INTO t2_deliveries VALUES(NEW.event_id); RETURN NEW; END $$");
-        listing.execute("CREATE TRIGGER t2_delivery BEFORE INSERT ON inbox FOR EACH ROW EXECUTE FUNCTION t2_track_delivery()");
-    }
     @Test void roundOne() throws Exception {
         Files.createDirectories(logs);Files.createDirectories(results);
         Files.writeString(results.resolve("measurements.csv"),"phase,trades,outbox_events,projection_events,pre_recovery_seconds,peak_unprocessed,peak_unsent,recovery_seconds,unprocessed,unsent,duplicate_effects,retries,p50_ms,p95_ms,p99_ms,max_ms\n");
@@ -101,7 +93,7 @@ class T2FaultExperimentIT extends TradeInfrastructureTest {
             namesrv.start();broker.start();pg.start();cache.start();listingPg=pg;redis=cache;
             listing=new JdbcTemplate(new DriverManagerDataSource(pg.getJdbcUrl(),pg.getUsername(),pg.getPassword()));
             Flyway.configure().dataSource(pg.getJdbcUrl(),pg.getUsername(),pg.getPassword()).locations("filesystem:../marketplace-listing/src/main/resources/db/migration").load().migrate();
-            auditTables();
+            T2Measurements.installAuditTables(listing);
             for(String topic:List.of("trade_listing_tradability_v1","trade_lifecycle_v1","trade_expiration_v1")) {
                 var created=broker.execInContainer("env","JAVA_OPT_EXT=-Xms32m -Xmx64m","sh","mqadmin","updateTopic","-n","namesrv:9876","-b","127.0.0.1:33911","-t",topic,"-r","1","-w","1");
                 assertThat(created.getExitCode()).as(created.getStderr()).isZero();
@@ -153,8 +145,9 @@ class T2FaultExperimentIT extends TradeInfrastructureTest {
                         var replayed=replay;
                         await().atMost(Duration.ofSeconds(60)).until(()->replayed.stream().allMatch(id->measurement.deliveries(id)>=2));
                         double recoverySeconds=(System.nanoTime()-recoveryStart)/1e9;
-                        assertThat(measurement.events()).hasSize(size*3);assertThat(measurement.unprocessed()).isZero();assertThat(measurement.unsent()).isZero();
-                        assertThat(measurement.duplicateEffects()).isZero();
+                        long unprocessed=measurement.unprocessed(),unsent=measurement.unsent(),duplicateEffects=measurement.duplicateEffects();
+                        assertThat(measurement.events()).hasSize(size*3);assertThat(unprocessed).isZero();assertThat(unsent).isZero();
+                        assertThat(duplicateEffects).isZero();
                         for(UUID id:ids) {
                             TradeInvariants.check(trade,json,id,3,"TradeReserved","TradePaymentSimulated","TradeCancelled");
                             assertThat(listing.queryForObject("SELECT status FROM listings WHERE id=?",String.class,id)).isEqualTo("AVAILABLE");
@@ -162,7 +155,7 @@ class T2FaultExperimentIT extends TradeInfrastructureTest {
                         }
                         long retries=trade.queryForObject("SELECT sum(attempts-1) FROM outbox WHERE aggregate_id IN ("+measurement.scope()+") OR aggregate_id IN (SELECT id FROM trades WHERE listing_id IN ("+measurement.scope()+"))",Long.class);
                         var latency=measurement.latencies();
-                        String row=String.format(Locale.ROOT,"%s,%d,%d,%d,%.3f,%d,%d,%.3f,0,0,0,%d,%.3f,%.3f,%.3f,%.3f%n",phase,size,size*7,size*3,preRecoverySeconds,measurement.peakUnprocessed,measurement.peakOutbox,recoverySeconds,retries,T2Measurements.percentile(latency,.5),T2Measurements.percentile(latency,.95),T2Measurements.percentile(latency,.99),latency.getLast());
+                        String row=String.format(Locale.ROOT,"%s,%d,%d,%d,%.3f,%d,%d,%.3f,%d,%d,%d,%d,%.3f,%.3f,%.3f,%.3f%n",phase,size,size*7,size*3,preRecoverySeconds,measurement.peakUnprocessed,measurement.peakOutbox,recoverySeconds,unprocessed,unsent,duplicateEffects,retries,T2Measurements.percentile(latency,.5),T2Measurements.percentile(latency,.95),T2Measurements.percentile(latency,.99),latency.getLast());
                         Files.writeString(results.resolve("measurements.csv"),row,StandardOpenOption.APPEND);System.out.println("T2 RESULT "+row.trim());
                     }
                     stop(publisher);publisher=null;

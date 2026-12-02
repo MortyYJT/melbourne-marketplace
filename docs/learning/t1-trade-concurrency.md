@@ -42,7 +42,8 @@ Entry points: [OfferExecution](../../marketplace-trade/src/main/java/com/melbour
 
 [M3-06](../testing/m3-06-concurrency.md) recorded 137 passing tests: ordinary verify
 116.22 s, extended MQ recovery 138.12 s. Test-only PG lock queues force both accept/
-unpublish and payment/cancel winners; a real expired Redisson holder loses to PG.
+unpublish and payment/cancel winners; a test-only Redisson lock demonstrates that
+the DB arbitrates; V0 uses no Redis reservation.
 The invariant checker reads actual occupation, accepted-offer money, audits and
 exact event effects. SQL failure/reclaim represents crash windows, not a JVM kill.
 [T2 round 1](../experiments/t2-round1.md) adds real broker/consumer/publisher-process
