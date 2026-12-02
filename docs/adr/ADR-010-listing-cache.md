@@ -1,6 +1,6 @@
 # ADR-010 Listing detail: Caffeine L1 and version-fenced Redis L2
 
-Status: proposed (2026-12-02), M4-00 / PRD T3, D06
+Status: accepted (2026-12-02, lead review after M4-00), PRD T3, D06
 
 ## Context
 
@@ -110,6 +110,8 @@ Use L1 single-flight first. For cross-instance misses, select a Redisson per-ID
 mutex on cache-redis: wait at most 100 ms, fixed lease 3 s, recheck L2 after taking
 it, DB load budget 2 s. A loser rechecks L2 once, then reads DB without populating
 cache. Release only an owned lock. Redis lock failure also falls through to DB.
+Mutex losers and lock-failure paths never call begin or fill: a stray begin rotates
+the winner's token and wastes its fill.
 This mutex limits work; it is not a correctness lock, and LRU/lease expiry can
 allow duplicate loads. The fill fence still decides which result can be cached.
 

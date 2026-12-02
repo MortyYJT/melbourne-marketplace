@@ -1,6 +1,6 @@
 # ADR-011 Local search read model and embedded PostgreSQL CDC
 
-Status: proposed (2026-12-02), M4-00 / PRD T4, D07
+Status: accepted (2026-12-02, lead review after M4-00), PRD T4, D07
 
 ## Context and pinned matrix
 

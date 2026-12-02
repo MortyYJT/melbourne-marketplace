@@ -99,9 +99,9 @@ Verified locally on 2026-12-01 using Temurin 21.0.13.1+2, Maven 3.9.16 and Docke
 | Testcontainers | 1.21.4 | Boot-managed JUnit/PostgreSQL/Redis/Compose fixtures |
 
 The accepted scope is this engineering matrix and these integration paths. The Elasticsearch
-Java client and Debezium selections were deferred by this spike. The proposed M4
+Java client and Debezium selections were deferred by this spike. The M4
 extension is [ADR-011](ADR-011-search-cdc.md): ES/client 8.17.4 and Debezium
-3.2.4.Final, with standalone JDK21/PG17 PoC evidence, pending lead approval.
+3.2.4.Final, with standalone JDK21/PG17 PoC evidence, accepted in ADR-011 (2026-12-02).
 
 ### Messaging decision
 
