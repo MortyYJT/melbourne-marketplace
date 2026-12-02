@@ -10,7 +10,12 @@ import java.nio.file.Path;
 /** A separate JVM is forcibly killed after an ES write, without connector/offset-store close. */
 public class CdcCrashWorker {
     public static void main(String[] args) throws Exception {
-        var json = new ObjectMapper().findAndRegisterModules();
+        var json =
+                new ObjectMapper()
+                        .findAndRegisterModules()
+                        .disable(
+                                com.fasterxml.jackson.databind.SerializationFeature
+                                        .WRITE_DATES_AS_TIMESTAMPS);
         var settings =
                 new CdcSettings(
                         args[0],

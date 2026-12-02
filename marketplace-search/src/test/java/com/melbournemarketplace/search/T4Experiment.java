@@ -1,0 +1,767 @@
+package com.melbournemarketplace.search;
+
+import static org.assertj.core.api.Assertions.*;
+import static org.awaitility.Awaitility.await;
+
+import co.elastic.clients.elasticsearch.ElasticsearchClient;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.zaxxer.hikari.*;
+
+import org.elasticsearch.client.RestClient;
+import org.junit.jupiter.api.*;
+import org.junit.jupiter.api.io.TempDir;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.*;
+import org.springframework.context.annotation.*;
+import org.springframework.core.env.Environment;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.test.context.*;
+import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.elasticsearch.ElasticsearchContainer;
+import org.testcontainers.junit.jupiter.*;
+import org.testcontainers.utility.MountableFile;
+
+import java.io.*;
+import java.nio.file.*;
+import java.time.*;
+import java.util.*;
+import java.util.concurrent.*;
+import java.util.concurrent.atomic.*;
+import java.util.zip.GZIPOutputStream;
+
+import javax.sql.DataSource;
+
+/** Opt-in only: the ordinary Surefire patterns never select this class. */
+@SpringBootTest(
+        properties = {"logging.level.io.debezium=WARN", "logging.level.org.apache.kafka=WARN"})
+@ActiveProfiles("pg-baseline")
+@Import(T4Experiment.Pool.class)
+@Testcontainers
+class T4Experiment {
+    @Container
+    static final PostgreSQLContainer<?> PG =
+            new PostgreSQLContainer<>("postgres:17")
+                    .withDatabaseName("listing_db")
+                    .withCommand(
+                            "postgres",
+                            "-c",
+                            "wal_level=logical",
+                            "-c",
+                            "max_replication_slots=2",
+                            "-c",
+                            "max_wal_senders=2",
+                            "-c",
+                            "max_slot_wal_keep_size=1GB",
+                            "-c",
+                            "track_commit_timestamp=on",
+                            "-c",
+                            "shared_buffers=128MB")
+                    .withLabel("marketplace.experiment", "t4")
+                    .withCreateContainerCmdModifier(
+                            c ->
+                                    c.getHostConfig()
+                                            .withMemory(768L * 1024 * 1024)
+                                            .withNanoCPUs(2_000_000_000L));
+
+    @Container
+    static final ElasticsearchContainer ES =
+            new ElasticsearchContainer("docker.elastic.co/elasticsearch/elasticsearch:8.17.4")
+                    .withEnv("xpack.security.enabled", "false")
+                    .withEnv("ES_JAVA_OPTS", "-Xms512m -Xmx512m -XX:ActiveProcessorCount=2")
+                    .withLabel("marketplace.experiment", "t4")
+                    .withCreateContainerCmdModifier(
+                            c ->
+                                    c.getHostConfig()
+                                            .withMemory(1280L * 1024 * 1024)
+                                            .withNanoCPUs(2_000_000_000L));
+
+    @DynamicPropertySource
+    static void properties(DynamicPropertyRegistry r) {
+        r.add("marketplace.search.es-uri", ES::getHttpHostAddress);
+        r.add("marketplace.baseline.url", PG::getJdbcUrl);
+        r.add("marketplace.baseline.username", () -> "listing_search_baseline");
+        r.add("marketplace.baseline.password", () -> "t4-reader");
+    }
+
+    @TestConfiguration
+    static class Pool {
+        @Bean
+        @Primary
+        DataSource experimentPool(Environment env) {
+            var config = new HikariConfig();
+            config.setJdbcUrl(env.getProperty("marketplace.baseline.url"));
+            config.setUsername("listing_search_baseline");
+            config.setPassword("t4-reader");
+            config.setMaximumPoolSize(Integer.getInteger("t4.concurrency", 8));
+            config.setMinimumIdle(config.getMaximumPoolSize());
+            config.setReadOnly(true);
+            config.setPoolName("t4-indexed-baseline");
+            return new HikariDataSource(config);
+        }
+    }
+
+    static JdbcTemplate admin;
+
+    @BeforeAll
+    static void setup() throws Exception {
+        admin =
+                new JdbcTemplate(
+                        new DriverManagerDataSource(
+                                PG.getJdbcUrl(), PG.getUsername(), PG.getPassword()));
+        PG.copyFileToContainer(
+                MountableFile.forHostPath(
+                        Path.of("../marketplace-listing/src/main/resources/db/migration")),
+                "/tmp/migrations");
+        check(
+                PG.execInContainer(
+                        "sh",
+                        "-c",
+                        "for f in /tmp/migrations/V*.sql; do psql -U \"$1\" -d listing_db -v"
+                                + " ON_ERROR_STOP=1 -f \"$f\" || exit $?; done",
+                        "migrate",
+                        PG.getUsername()));
+        for (String file : List.of("pg-baseline.sql", "cdc-setup.sql")) {
+            PG.copyFileToContainer(
+                    MountableFile.forHostPath(Path.of("../infrastructure/search/" + file)),
+                    "/tmp/" + file);
+            check(
+                    PG.execInContainer(
+                            "env",
+                            "BASELINE_PASSWORD=t4-reader",
+                            "CDC_PASSWORD=t4-cdc",
+                            "psql",
+                            "-U",
+                            PG.getUsername(),
+                            "-d",
+                            "listing_db",
+                            "-v",
+                            "ON_ERROR_STOP=1",
+                            "-f",
+                            "/tmp/" + file));
+        }
+        for (String line :
+                Files.readAllLines(Path.of("src/main/resources/search/suburb-centroids-v1.csv"))
+                        .subList(1, 7)) {
+            var row = line.split(",");
+            admin.update(
+                    "INSERT INTO baseline_suburb_centroids VALUES (?,?,?)",
+                    row[0],
+                    Double.parseDouble(row[1]),
+                    Double.parseDouble(row[2]));
+        }
+    }
+
+    static void check(org.testcontainers.containers.Container.ExecResult result) {
+        assertThat(result.getExitCode()).as(result.getStderr()).isZero();
+    }
+
+    @Autowired ObjectMapper json;
+    @Autowired ElasticsearchClient es;
+    @Autowired RestClient rest;
+    @Autowired SearchIndex indices;
+    @Autowired CdcSnapshotMapper mapper;
+    @Autowired ElasticsearchSearch search;
+    @Autowired PgBaseline pg;
+    @Autowired CursorCodec cursors;
+    @Autowired org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate baselineJdbc;
+    @TempDir Path state;
+    Path output;
+    CdcRuntime runtime;
+    CdcSettings current;
+    T4Resources resources;
+    final int concurrency = Integer.getInteger("t4.concurrency", 8),
+            seconds = Integer.getInteger("t4.seconds", 20),
+            publishSamples = Integer.getInteger("t4.publishSamples", 60);
+
+    record Case(String name, SearchQuery query) {}
+
+    List<Case> cases() {
+        return List.of(
+                new Case(
+                        "text-newest",
+                        query(
+                                "garden chair",
+                                "furniture",
+                                null,
+                                null,
+                                null,
+                                null,
+                                null,
+                                null,
+                                SearchQuery.Sort.NEWEST)),
+                new Case(
+                        "filters-newest",
+                        query(
+                                "desk",
+                                "furniture",
+                                1000L,
+                                25000L,
+                                SearchQuery.Condition.GOOD,
+                                SearchQuery.Status.AVAILABLE,
+                                null,
+                                null,
+                                SearchQuery.Sort.NEWEST)),
+                new Case(
+                        "geo-distance",
+                        query(
+                                "bicycle",
+                                "sports",
+                                null,
+                                null,
+                                null,
+                                SearchQuery.Status.AVAILABLE,
+                                "Carlton",
+                                5.0,
+                                SearchQuery.Sort.DISTANCE)));
+    }
+
+    SearchQuery query(
+            String q,
+            String category,
+            Long min,
+            Long max,
+            SearchQuery.Condition condition,
+            SearchQuery.Status status,
+            String suburb,
+            Double radius,
+            SearchQuery.Sort sort) {
+        return new SearchQuery(
+                q, category, min, max, condition, status, suburb, radius, sort, 20, null);
+    }
+
+    static String id(long number) {
+        String hex = String.format("%032x", number);
+        return hex.substring(0, 8)
+                + "-"
+                + hex.substring(8, 12)
+                + "-"
+                + hex.substring(12, 16)
+                + "-"
+                + hex.substring(16, 20)
+                + "-"
+                + hex.substring(20);
+    }
+
+    CdcSettings generation() {
+        return new CdcSettings(
+                "g" + UUID.randomUUID().toString().replace("-", "").substring(0, 20),
+                PG.getHost(),
+                PG.getMappedPort(5432),
+                "listing_db",
+                "listing_search_cdc",
+                "t4-cdc",
+                state);
+    }
+
+    CdcRuntime follower(CdcSettings settings, RestClient client) {
+        return new CdcRuntime(
+                settings,
+                new JdbcTemplate(
+                        new DriverManagerDataSource(
+                                settings.jdbcUrl(), settings.username(), settings.password())),
+                indices,
+                json,
+                es,
+                client,
+                mapper,
+                new CdcProgress());
+    }
+
+    void write(String file, Object value) throws Exception {
+        Files.writeString(
+                output.resolve(file),
+                json.writerWithDefaultPrettyPrinter().writeValueAsString(value) + "\n");
+    }
+
+    void stage(String name) {
+        if (resources.failure != null)
+            throw new IllegalStateException("Resource observation failed", resources.failure);
+        System.out.println("T4 phase: " + name);
+        resources.phase.set(name);
+    }
+
+    @Test
+    void runExperiment() throws Exception {
+        output = Path.of(System.getProperty("t4.output", "../docs/experiments/results/t4-search"));
+        Files.createDirectories(output);
+        var environment = new LinkedHashMap<String, Object>();
+        environment.put("java", System.getProperty("java.version"));
+        environment.put(
+                "os",
+                System.getProperty("os.name")
+                        + " "
+                        + System.getProperty("os.version")
+                        + " "
+                        + System.getProperty("os.arch"));
+        environment.put(
+                "host",
+                T4Resources.command(
+                        "sysctl", "-n", "machdep.cpu.brand_string", "hw.memsize", "hw.logicalcpu"));
+        environment.put(
+                "docker",
+                T4Resources.command(
+                        "docker",
+                        "info",
+                        "--format",
+                        "{{.ServerVersion}} {{.MemTotal}} {{.NCPU}}"));
+        environment.put("pgVersion", admin.queryForObject("SELECT version()", String.class));
+        environment.put("esVersion", es.info().version().number());
+        environment.put("pgImageId", PG.getContainerInfo().getImageId());
+        environment.put("esImageId", ES.getContainerInfo().getImageId());
+        environment.put(
+                "limits",
+                Map.of(
+                        "pgMiB",
+                        768,
+                        "esMiB",
+                        1280,
+                        "esHeapMiB",
+                        512,
+                        "eachContainerCpu",
+                        2,
+                        "driverHeapMiB",
+                        768,
+                        "driverActiveProcessors",
+                        4));
+        environment.put(
+                "coResidentContainersAtStart",
+                T4Resources.command("docker", "ps", "--format", "{{.Names}} {{.Image}}"));
+        environment.put("concurrency", concurrency);
+        environment.put("measureSeconds", seconds);
+        environment.put("publishSamples", publishSamples);
+        environment.put(
+                "publishJitter", "seed=20261203+rows; uniform 0..999ms after previous observation");
+        environment.put("cache", "warm; no host/VM page-cache eviction");
+        assertThat(baselineJdbc.getJdbcTemplate().getDataSource())
+                .isInstanceOf(HikariDataSource.class);
+        var clocks = new ArrayList<Object>();
+        for (int i = 0; i < 10; i++) {
+            Instant before = Instant.now();
+            Instant db =
+                    admin.queryForObject("SELECT clock_timestamp()", java.sql.Timestamp.class)
+                            .toInstant();
+            Instant after = Instant.now();
+            long roundtrip = Duration.between(before, after).toNanos();
+            clocks.add(
+                    Map.of(
+                            "rttNanos",
+                            roundtrip,
+                            "dbMinusHostMidpointNanos",
+                            Duration.between(before.plusNanos(roundtrip / 2), db).toNanos()));
+        }
+        environment.put("clockProbes", clocks);
+        write("environment.json", environment);
+        try (var observer =
+                new T4Resources(output, json, PG.getContainerId(), ES.getContainerId())) {
+            resources = observer;
+            current = generation();
+            int previous = 0;
+            try {
+                for (String scaleText :
+                        System.getProperty("t4.scales", "10000,100000,1000000").split(",")) {
+                    int scale = Integer.parseInt(scaleText);
+                    stage("seed-" + scale);
+                    long began = System.nanoTime();
+                    try {
+                        seed(previous + 1, scale);
+                        if (runtime == null) {
+                            runtime = follower(current, rest);
+                            runtime.start();
+                            runtime.operations().awaitSnapshot(Duration.ofMinutes(3));
+                            indices.activate(current.index());
+                        }
+                        sync();
+                        admin.execute("VACUUM (ANALYZE) listings");
+                        stage("reconcile-" + scale);
+                        var equal = runtime.operations().reconcile();
+                        assertThat(equal.clean()).as(equal.toString()).isTrue();
+                        write(
+                                "seed-" + scale + ".json",
+                                Map.of(
+                                        "rows",
+                                        scale,
+                                        "elapsedSeconds",
+                                        (System.nanoTime() - began) / 1e9,
+                                        "wal",
+                                        wal(),
+                                        "storage",
+                                        storage(),
+                                        "reconciliation",
+                                        Map.of(
+                                                "missing",
+                                                equal.missing().size(),
+                                                "extra",
+                                                equal.extra().size(),
+                                                "changed",
+                                                equal.changed().size())));
+                        assertSemantics(scale);
+                        plans(scale);
+                        var order = scale == 100000 ? List.of("es", "pg") : List.of("pg", "es");
+                        for (String backend : order) measure(scale, backend);
+                        visibility(scale);
+                        if (scale == 10000
+                                && Boolean.parseBoolean(System.getProperty("t4.faults", "true")))
+                            faults();
+                        write(
+                                "scale-" + scale + ".json",
+                                Map.of(
+                                        "status",
+                                        "complete",
+                                        "rows",
+                                        scale,
+                                        "storage",
+                                        storage(),
+                                        "wal",
+                                        wal()));
+                        previous = scale;
+                    } catch (Exception | AssertionError failed) {
+                        write(
+                                "scale-" + scale + ".json",
+                                Map.of(
+                                        "status",
+                                        "failed",
+                                        "rows",
+                                        scale,
+                                        "reason",
+                                        failed.toString(),
+                                        "largestCompleted",
+                                        previous,
+                                        "pgState",
+                                        PG.getDockerClient()
+                                                .inspectContainerCmd(PG.getContainerId())
+                                                .exec()
+                                                .getState()
+                                                .toString(),
+                                        "esState",
+                                        ES.getDockerClient()
+                                                .inspectContainerCmd(ES.getContainerId())
+                                                .exec()
+                                                .getState()
+                                                .toString()));
+                        if (scale <= 100000) throw failed;
+                        break;
+                    }
+                }
+            } finally {
+                if (runtime != null) runtime.close();
+            }
+        }
+    }
+
+    void seed(int first, int last) {
+        for (int start = first; start <= last; start += 2000) {
+            int end = Math.min(last, start + 1999);
+            admin.update(
+                    """
+WITH source AS (SELECT i,
+  (ARRAY['Garden chair','Study desk','Mountain bicycle','Garden table','Desk lamp','Road bicycle','Garden chair','Book shelf','Office chair','Laptop computer'])[i%%10+1] title,
+  CASE WHEN i%%10 IN (2,5) THEN 'sports' WHEN i%%10 IN (4,9) THEN 'electronics' ELSE 'furniture' END category
+  FROM generate_series(%d,%d) i)
+INSERT INTO listings(id,seller_id,title,description,category,condition,price_cents,image_refs,suburb,status,content_version,tradability_version,archived,created_at,updated_at)
+SELECT lpad(to_hex(i),32,'0')::uuid,'ffffffff-ffff-ffff-ffff-ffffffffffff'::uuid,title,
+  title||' kept indoors for local collection. '||md5(i::text)||repeat(' Practical durable item with clear photographs.',4),category,
+  (ARRAY['NEW','LIKE_NEW','GOOD','FAIR','POOR'])[(i/10)%%5+1],(i::bigint*137)%%50000+1000,
+  ARRAY['demo/item.jpg'],(ARRAY['Carlton','Fitzroy','Brunswick','Melbourne','Southbank','Richmond'])[i%%6+1],
+  CASE WHEN (i/50)%%20<16 THEN 'AVAILABLE' WHEN (i/50)%%20<18 THEN 'RESERVED' WHEN (i/50)%%20=18 THEN 'SOLD' ELSE 'OFFLINE' END,
+  1,1,i%%37=0,'2026-12-01T00:00:00Z'::timestamptz+(i%%10000)*interval '1 second','2026-12-01T00:00:00Z'::timestamptz
+FROM source
+"""
+                            .formatted(start, end));
+            if (runtime != null && end % 20000 == 0) {
+                int watermark = end - 10000;
+                await().atMost(Duration.ofMinutes(2))
+                        .until(
+                                () -> {
+                                    if (runtime.progress.failure != null)
+                                        throw new IllegalStateException(
+                                                "CDC failed during seed", runtime.progress.failure);
+                                    return es.count(c -> c.index(current.index())).count()
+                                            >= watermark;
+                                });
+            }
+            if (end % 10000 == 0) System.out.println("T4 inserted " + end);
+        }
+    }
+
+    void sync() throws Exception {
+        runtime.operations().barrier(Duration.ofMinutes(3));
+        es.indices().refresh(r -> r.index(current.index()));
+    }
+
+    Map<String, Object> wal() {
+        return admin.queryForMap(
+                "SELECT"
+                    + " active,wal_status::text,pg_wal_lsn_diff(pg_current_wal_lsn(),restart_lsn)::bigint"
+                    + " retained_bytes,pg_wal_lsn_diff(pg_current_wal_lsn(),confirmed_flush_lsn)::bigint"
+                    + " lag_bytes FROM pg_replication_slots WHERE slot_name=?",
+                current.slot());
+    }
+
+    Map<String, Object> storage() throws Exception {
+        var pgSize =
+                admin.queryForMap(
+                        "SELECT pg_total_relation_size('listings')"
+                            + " total_bytes,pg_indexes_size('listings')"
+                            + " index_bytes,pg_relation_size('listings_search_english') gin_bytes");
+        var response =
+                rest.performRequest(
+                        new org.elasticsearch.client.Request(
+                                "GET", "/" + current.index() + "/_stats/store,docs"));
+        try (var input = response.getEntity().getContent()) {
+            return Map.of("pg", pgSize, "es", json.readTree(input).path("_all").path("total"));
+        }
+    }
+
+    SearchPage call(String backend, SearchQuery q) throws Exception {
+        if (backend.equals("pg")) return pg.search(q);
+        var page = search.search(q);
+        if (page.nextCursor() != null) {
+            var next =
+                    new SearchQuery(
+                            q.q(),
+                            q.category(),
+                            q.minPriceCents(),
+                            q.maxPriceCents(),
+                            q.condition(),
+                            q.status(),
+                            q.originSuburb(),
+                            q.radiusKm(),
+                            q.sort(),
+                            q.size(),
+                            page.nextCursor());
+            String pit = cursors.decode(next, "es").pit();
+            es.closePointInTime(p -> p.id(pit));
+        }
+        return page;
+    }
+
+    SearchQuery withCursor(SearchQuery q, String token) {
+        return new SearchQuery(
+                q.q(),
+                q.category(),
+                q.minPriceCents(),
+                q.maxPriceCents(),
+                q.condition(),
+                q.status(),
+                q.originSuburb(),
+                q.radiusKm(),
+                q.sort(),
+                q.size(),
+                token);
+    }
+
+    void assertSemantics(int scale) throws Exception {
+        var proofs = new ArrayList<Object>();
+        for (var c : cases()) {
+            var pgIds = new ArrayList<String>();
+            var esIds = new ArrayList<String>();
+            SearchPage pgPage = null, esPage = null;
+            try {
+                for (int page = 0; page < 3; page++) {
+                    pgPage =
+                            pg.search(
+                                    withCursor(
+                                            c.query(),
+                                            pgPage == null ? null : pgPage.nextCursor()));
+                    esPage =
+                            search.search(
+                                    withCursor(
+                                            c.query(),
+                                            esPage == null ? null : esPage.nextCursor()));
+                    pgIds.addAll(pgPage.items().stream().map(SearchPage.Item::id).toList());
+                    esIds.addAll(esPage.items().stream().map(SearchPage.Item::id).toList());
+                    assertThat(pgIds).isNotEmpty().isEqualTo(esIds);
+                    if (pgPage.nextCursor() == null || esPage.nextCursor() == null) break;
+                }
+            } finally {
+                if (esPage != null && esPage.nextCursor() != null) {
+                    String pit =
+                            cursors.decode(withCursor(c.query(), esPage.nextCursor()), "es").pit();
+                    es.closePointInTime(p -> p.id(pit));
+                }
+            }
+            proofs.add(
+                    Map.of(
+                            "query",
+                            c.name(),
+                            "parameters",
+                            c.query(),
+                            "pgIds",
+                            pgIds,
+                            "esIds",
+                            esIds));
+        }
+        write("semantics-" + scale + ".json", proofs);
+    }
+
+    void measure(int scale, String backend) throws Exception {
+        stage("warm-" + backend + "-" + scale);
+        long warm = System.nanoTime() + Duration.ofSeconds(Math.min(5, seconds)).toNanos();
+        int w = 0;
+        while (System.nanoTime() < warm) call(backend, cases().get(w++ % cases().size()).query());
+        stage("query-" + backend + "-" + scale);
+        var samples = new ConcurrentHashMap<String, List<Long>>();
+        for (var c : cases())
+            samples.put(c.name(), Collections.synchronizedList(new ArrayList<>()));
+        var sequence = new AtomicInteger();
+        var errors = new AtomicInteger();
+        var firstError = new AtomicReference<Exception>();
+        Instant startedAt = Instant.now();
+        long start = System.nanoTime(), end = start + Duration.ofSeconds(seconds).toNanos();
+        try (var raw =
+                        new BufferedWriter(
+                                new OutputStreamWriter(
+                                        new GZIPOutputStream(
+                                                Files.newOutputStream(
+                                                        output.resolve(
+                                                                "query-" + backend + "-" + scale
+                                                                        + ".csv.gz"))),
+                                        java.nio.charset.StandardCharsets.UTF_8));
+                var workers = Executors.newFixedThreadPool(concurrency)) {
+            raw.write("sequence,query,latencyNanos,success,items\n");
+            var tasks = new ArrayList<Future<?>>();
+            for (int t = 0; t < concurrency; t++)
+                tasks.add(
+                        workers.submit(
+                                () -> {
+                                    while (System.nanoTime() < end) {
+                                        int number = sequence.getAndIncrement();
+                                        var c = cases().get(number % cases().size());
+                                        long begin = System.nanoTime();
+                                        boolean success = true;
+                                        int count = 0;
+                                        try {
+                                            count = call(backend, c.query()).items().size();
+                                        } catch (Exception failed) {
+                                            success = false;
+                                            errors.incrementAndGet();
+                                            firstError.compareAndSet(null, failed);
+                                        }
+                                        long took = System.nanoTime() - begin;
+                                        if (success) samples.get(c.name()).add(took);
+                                        try {
+                                            synchronized (raw) {
+                                                raw.write(
+                                                        number + "," + c.name() + "," + took + ","
+                                                                + success + "," + count + "\n");
+                                            }
+                                        } catch (IOException e) {
+                                            throw new UncheckedIOException(e);
+                                        }
+                                    }
+                                }));
+            for (var task : tasks) task.get();
+        }
+        long elapsed = System.nanoTime() - start;
+        var all = new ArrayList<Long>();
+        var summaries = new LinkedHashMap<String, Object>();
+        for (var entry : samples.entrySet()) {
+            all.addAll(entry.getValue());
+            summaries.put(entry.getKey(), T4Stats.summarize(entry.getValue(), elapsed));
+        }
+        write(
+                "query-" + backend + "-" + scale + ".json",
+                Map.of(
+                        "startedAt",
+                        startedAt.toString(),
+                        "endedAt",
+                        Instant.now().toString(),
+                        "backend",
+                        backend,
+                        "rows",
+                        scale,
+                        "concurrency",
+                        concurrency,
+                        "errors",
+                        errors.get(),
+                        "firstError",
+                        firstError.get() == null ? "" : firstError.get().toString(),
+                        "overall",
+                        T4Stats.summarize(all, elapsed),
+                        "queries",
+                        summaries));
+        assertThat(errors.get()).isZero();
+    }
+
+    void plans(int scale) throws Exception {
+        var plan =
+                admin.queryForObject(
+                        "EXPLAIN (ANALYZE,BUFFERS,FORMAT JSON) SELECT id FROM listings WHERE NOT"
+                            + " archived AND status IN ('AVAILABLE','RESERVED','SOLD') AND"
+                            + " to_tsvector('english',title||' '||description) @@"
+                            + " plainto_tsquery('english','garden chair') AND category='furniture'"
+                            + " ORDER BY created_at DESC,id ASC LIMIT 21",
+                        String.class);
+        Files.writeString(output.resolve("pg-plan-" + scale + ".json"), plan + "\n");
+        write(
+                "pg-indexes-" + scale + ".json",
+                admin.queryForList(
+                        "SELECT indexname,indexdef FROM pg_indexes WHERE tablename='listings' ORDER"
+                                + " BY indexname"));
+    }
+
+    void visibility(int scale) throws Exception {
+        stage("visibility-" + scale);
+        var jitter = new Random(20261203L + scale);
+        long began = System.nanoTime();
+        var samples = new ArrayList<Long>();
+        try (var raw = Files.newBufferedWriter(output.resolve("visibility-" + scale + ".csv"))) {
+            raw.write("sample,commitUtc,observedUtc,pollCount,latencyNanos\n");
+            for (int i = 0; i < publishSamples; i++) {
+                Thread.sleep(jitter.nextInt(1000));
+                String token = "visibilityprobe" + scale + "x" + i;
+                admin.update(
+                        "UPDATE listings SET title=?,content_version=content_version+1 WHERE"
+                                + " id=?::uuid",
+                        token,
+                        id(1));
+                Instant committed =
+                        admin.queryForObject(
+                                        "SELECT pg_xact_commit_timestamp(xmin) FROM listings WHERE"
+                                                + " id=?::uuid",
+                                        java.sql.Timestamp.class,
+                                        id(1))
+                                .toInstant();
+                int polls = 0;
+                Instant observed;
+                long deadline = System.nanoTime() + Duration.ofSeconds(15).toNanos();
+                var q =
+                        query(
+                                token,
+                                null,
+                                null,
+                                null,
+                                null,
+                                null,
+                                null,
+                                null,
+                                SearchQuery.Sort.NEWEST);
+                while (true) {
+                    polls++;
+                    var page = call("es", q);
+                    observed = Instant.now();
+                    if (page.items().stream()
+                            .anyMatch(
+                                    item -> item.id().equals(id(1)) && item.title().equals(token)))
+                        break;
+                    if (System.nanoTime() > deadline)
+                        throw new IllegalStateException("Visibility probe timed out");
+                    Thread.sleep(10);
+                }
+                long lag = Duration.between(committed, observed).toNanos();
+                samples.add(lag);
+                raw.write(i + "," + committed + "," + observed + "," + polls + "," + lag + "\n");
+                raw.flush();
+            }
+        }
+        write(
+                "visibility-" + scale + ".json",
+                T4Stats.summarize(samples, System.nanoTime() - began));
+    }
+
+    void faults() throws Exception {
+        new T4Faults(this).run();
+    }
+}
