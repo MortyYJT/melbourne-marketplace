@@ -228,3 +228,32 @@ benchmark. Only docs and an isolated test module change; M4-03/04 implement the 
    alias switch after reconciliation (short final fixture-write pause); keep search
    local/optional: an enabled route returns 503 on backend failure; an undeployed
    search route returns 404. Preserve SQL browse.
+
+## M4-04 implementation notes
+
+The local `cdc-local` profile now implements this protocol; default Search has
+no embedded engine. Old and candidate generations run in **separate processes**,
+one engine each, so the two local slots support rebuild overlap without adding
+a second engine to one process. The admin setup is under infrastructure/search;
+Listing migrations remain unchanged.
+
+The cutover write pause is an admin `LOCK TABLE listings IN SHARE MODE`, not a
+promise that active writers have stopped voluntarily. The CDC role's SQL-level
+grants retain only source reads and heartbeat UPDATE; REPLICATION additionally permits
+logical slot creation/decoding all row changes in listing_db and dropping or
+occupying any cluster slot (the local limit is two). The publication is not a
+security boundary. The pre-lock barrier waits for slot flush; under the lock,
+the marker wait is limited to two seconds and requires sink ACK only. Reconciliation then runs and
+the alias changes atomically before the lock transaction ends; unflushed offsets
+can replay safely because external versions fence them.
+On-demand comparisons without the pause can report ordinary propagation lag.
+A generation's reconciliation.json records the actual snapshot source LSN when
+observed, W1, the pre-lock flushed checkpoint and the locked sink-ACK checkpoint;
+a resumed engine may have no original snapshot LSN in memory, so it records null rather than
+inventing one. Stream metadata establishes snapshot completion on resume.
+
+Archive's retained ES tombstone contains only id, readVersion, visible=false and
+deleted=true. Physical deletes still halt. Explicit retirement requires stopping
+the old process, refuses an index still used by listings-read, and removes only
+that generation's slot/index/offset directory. There is no automatic retention
+or repair. See marketplace-search/README.md for local commands and fault checks.

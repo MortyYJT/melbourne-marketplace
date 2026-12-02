@@ -10,7 +10,7 @@ services:
   postgres:
     image: postgres:17
     profiles: [core]
-    command: [postgres, -c, wal_level=logical, -c, max_replication_slots=10, -c, max_wal_senders=10]
+    command: [postgres, -c, wal_level=logical, -c, max_replication_slots=2, -c, max_wal_senders=2, -c, max_slot_wal_keep_size=1GB]
     environment:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Copy .env.example to .env}
       USER_DB_PASSWORD: ${USER_DB_PASSWORD:?Set USER_DB_PASSWORD}

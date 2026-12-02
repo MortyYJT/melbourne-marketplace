@@ -1,0 +1,27 @@
+# Optional local Search process. Build marketplace-search's JAR before starting it.
+services:
+  search-cdc:
+    image: eclipse-temurin:21-jre
+    profiles: [cdc]
+    command: [java, -Xms64m, -Xmx256m, -jar, /app/search.jar, --spring.profiles.active=cdc-local, --server.address=0.0.0.0]
+    environment:
+      SEARCH_ES_URI: http://elasticsearch:9200
+      CDC_DB_HOST: postgres
+      CDC_DB_NAME: listing_db
+      CDC_GENERATION: ${CDC_GENERATION:-}
+      CDC_PASSWORD: ${CDC_PASSWORD:-}
+      CDC_ACTION: ${CDC_ACTION:-follow}
+      CDC_STATE_DIRECTORY: /state
+      CDC_REBUILD_JDBC_URL: ${CDC_REBUILD_JDBC_URL:-}
+      CDC_REBUILD_DB_USERNAME: ${CDC_REBUILD_DB_USERNAME:-postgres}
+      CDC_REBUILD_DB_PASSWORD: ${CDC_REBUILD_DB_PASSWORD:-}
+    volumes:
+      - ../marketplace-search/target/marketplace-search-0.1.0-SNAPSHOT.jar:/app/search.jar:ro
+      - search-cdc-state:/state
+    ports: [127.0.0.1:8084:8084]
+    depends_on:
+      postgres: {condition: service_healthy}
+      elasticsearch: {condition: service_healthy}
+    mem_limit: 512m
+volumes:
+  search-cdc-state:

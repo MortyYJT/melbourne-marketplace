@@ -68,8 +68,12 @@ PostgreSQL creates `user_db`, `listing_db`, `trade_db` with separate non-superus
 The init script removes PUBLIC's CONNECT grants before granting each owner access. Passwords
 come from `.env`, including when they contain SQL quote characters. Each service role owns
 only its database; the bootstrap `postgres` administrator still manages the cluster. Logical
-WAL, ten replication slots and ten WAL senders prepare for Debezium; no replication account
-or slot is created yet. Active slots must later be monitored to avoid retained WAL filling disk.
+WAL, two replication slots, two WAL senders and `max_slot_wal_keep_size=1GB`
+support local CDC and one overlapping rebuild generation. After Listing migrations,
+run [search/setup-cdc.sh](search/setup-cdc.sh) as the local administrator to create
+the CDC role/publication and FULL replica identity; each engine creates its own
+slot. Monitor active/retained slots: the WAL cap can invalidate an abandoned slot,
+which then needs a fresh generation and rebuild.
 
 Init scripts and changed database passwords only take effect on an **empty PostgreSQL volume**.
 Grafana's initial admin password likewise applies on first initialization. Edit existing users

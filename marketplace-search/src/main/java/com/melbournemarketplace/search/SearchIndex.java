@@ -34,6 +34,8 @@ public class SearchIndex {
         return name;
     }
 
+    boolean exists(String name) throws IOException { return es.indices().exists(e -> e.index(name)).value(); }
+
     public void activate(String name) throws IOException {
         es.indices()
                 .updateAliases(
