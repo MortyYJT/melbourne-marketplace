@@ -163,9 +163,35 @@ services:
       timeout: 3s
       retries: 20
 
+  # Opt-in candidate: measured separately before enabling in shipping.
+  rocketmq-namesrv:
+    image: apache/rocketmq:5.3.2
+    profiles: [mq]
+    mem_limit: 160m
+    networks: [backend]
+    environment:
+      JAVA_OPT_EXT: '-Xms32m -Xmx48m -Xmn16m -XX:-UseG1GC -XX:-UseConcMarkSweepGC -XX:+UseSerialGC -XX:MaxDirectMemorySize=16m -XX:ActiveProcessorCount=2'
+    command: [sh, mqnamesrv]
+
+  rocketmq-broker:
+    image: apache/rocketmq:5.3.2
+    user: "0:0"
+    profiles: [mq]
+    mem_limit: 384m
+    networks: [backend]
+    environment:
+      NAMESRV_ADDR: rocketmq-namesrv:9876
+      JAVA_OPT_EXT: '-Xms96m -Xmx128m -Xmn32m -XX:-UseG1GC -XX:-UseConcMarkSweepGC -XX:+UseSerialGC -XX:MaxDirectMemorySize=64m -XX:ActiveProcessorCount=2'
+    command: [sh, -c, 'chown 3000:3000 /home/rocketmq/store && exec su -m -s /bin/sh rocketmq -c "export PATH=/opt/java/openjdk/bin:$$PATH; exec sh mqbroker -c /home/rocketmq/broker.conf"']
+    volumes:
+      - ./rocketmq-broker.conf:/home/rocketmq/broker.conf:ro
+      - rocketmq-store:/home/rocketmq/store
+    depends_on: [rocketmq-namesrv]
+
 volumes:
   postgres-data:
   redis-data:
+  rocketmq-store:
 
 networks:
   backend:
