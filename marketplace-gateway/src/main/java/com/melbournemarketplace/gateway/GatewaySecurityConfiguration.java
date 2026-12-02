@@ -49,7 +49,9 @@ class GatewaySecurityConfiguration {
         var server = new RedisStandaloneConfiguration(uri.getHost(), uri.getPort());
         if (!password.isEmpty()) server.setPassword(password);
         var client = LettuceClientConfiguration.builder().commandTimeout(Duration.ofSeconds(2))
-                .clientOptions(ClientOptions.builder().socketOptions(SocketOptions.builder()
+                .clientOptions(ClientOptions.builder().requestQueueSize(256)
+                        .disconnectedBehavior(ClientOptions.DisconnectedBehavior.REJECT_COMMANDS)
+                        .socketOptions(SocketOptions.builder()
                         .connectTimeout(Duration.ofSeconds(1)).build()).build());
         return new LettuceConnectionFactory(server, client.build());
     }

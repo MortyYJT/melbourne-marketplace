@@ -39,8 +39,11 @@ class GatewayGovernance {
         var uri = RedisURI.create(address);
         var server = new RedisStandaloneConfiguration(uri.getHost(), uri.getPort());
         if (!password.isEmpty()) server.setPassword(password);
+        // Subscriber deadlines do not drain a hung connection's pending commands.
         var options =
                 ClientOptions.builder()
+                        .requestQueueSize(256)
+                        .disconnectedBehavior(ClientOptions.DisconnectedBehavior.REJECT_COMMANDS)
                         .socketOptions(
                                 SocketOptions.builder()
                                         .connectTimeout(Duration.ofMillis(100))
