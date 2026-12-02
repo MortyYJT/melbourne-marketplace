@@ -12,9 +12,8 @@ Before enabling producer/consumer, create topics `trade_listing_tradability_v1`,
 `trade_lifecycle_v1`, `trade_expiration_v1` on the broker (one queue each is enough
 for the demo). Tags are eventType; message keys are eventId. The broker needs
 `timerWheelEnable=true`. Expiry checks use `syncSendDeliverTimeMills` with the
-payload's original dueAt, never delay levels. Existing expiry contract prose still
-says “delay level”; the task's exact-timestamp requirement and the proven M0-03
-API are followed here. No outbox deliver-at column is added.
+payload's original dueAt, never delay levels, as the expiry contract specifies. No
+outbox deliver-at column is added.
 
 Each poll claims up to ten due PENDING or expired SENDING rows using
 FOR UPDATE SKIP LOCKED and a fresh 60-second lease token, then commits. Sends run
