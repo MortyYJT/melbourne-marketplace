@@ -67,7 +67,7 @@ class PublicationClaims {
             return new StoredResult(503, errorBody(reply.error()));
         }
         if (reply.snapshot() != null && records.project(reply.snapshot()) == 1) {
-            cache.evictAfterCommit(claim.listingId());
+            cache.evictAfterCommit(claim.listingId(), listings.find(claim.listingId()).readVersion());
         }
         var outcome = reply.error() == null
                 ? new StoredResult(200, json.writeValueAsString(new PublicResult(claim.listingId(), reply.snapshot().status(), reply.snapshot().version())))

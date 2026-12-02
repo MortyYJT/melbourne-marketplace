@@ -14,15 +14,37 @@ gateway's discovery routes. Server-lite uses static routing and its own DB env f
 executes the SQL. Public gateway reads permit anonymous callers but validate a
 supplied bearer and check Redis revocation. `/mine` and all mutations are private.
 Listing verifies JWTs again, and all listing controller responses use `no-store`.
-Anonymous/nonowner AVAILABLE detail uses a five-second Redis cache-aside entry.
-Owner reads always load PostgreSQL; hidden and RESERVED/SOLD views never populate
-this cache. `REDIS_ADDRESS` defaults to `redis://localhost:6380` for a dedicated
-local cache; `REDIS_PASSWORD` is optional for a separately configured Redis.
-Server-lite uses its private `cache-redis`, separate from auth's `noeviction`
-Redis. Redisson initializes lazily; a failed cache get goes straight to DB and
-skips the put, without a circuit breaker.
-Committed edits/archive and newer projections evict; Listing metadata `updatedAt`
-changes only on create/edit/archive, not on Trade projection changes.
+Anonymous/nonowner AVAILABLE detail uses ADR-010's Caffeine L1 (1,000 entries,
+1 s maximum lifetime) and version-fenced Redis L2. Owner reads always load
+PostgreSQL; hidden and RESERVED/SOLD views never populate either tier. Anonymous
+missing IDs have a 250 ms L1-only negative entry. `REDIS_ADDRESS` defaults to
+`redis://localhost:6380`; `REDIS_PASSWORD` is optional. Server-lite uses its existing
+8 MiB `cache-redis`, separate from auth's `noeviction` Redis; memory caps are unchanged.
+
+`ListingDetailCache` merges concurrent reads with identity-checked placeholders.
+Each instance subscribes lazily on its first read to `listing-detail-invalidated-v1`;
+subscription/reconnect clears L1. A best-effort per-ID Redisson lock waits at most
+100 ms with a 3 s lease; losers and lock failures read DB without begin/fill.
+Redis get/begin failures also go straight to DB without put or a retry loop.
+
+`ListingCacheStore` runs begin/fill/invalidate Lua on
+`listing:public-detail:v2:{id}`. Begin stores Redis time and a fresh token. The
+subsequent DB statement runs outside any caller transaction, with a 2 s query
+timeout. Fill requires the same token, a nondecreasing version and less than 2 s
+elapsed by Redis time. Payload expiry is jittered to 4–5 s from begin and clamped
+to Redis now + 5 s; L1 inherits its remaining lifetime and never renews it.
+Fences expire after 60 s; missing/evicted fences reject old fills. After commit,
+metadata edits, archive, synchronous projection and inbox projection invalidate
+L1 and raise the Redis floor. Equal-version invalidation still publishes to all
+subscribed instances. Missed signals recover through expiry: ADR-010 conservatively
+bounds cache-added staleness to 7 s from the Listing DB commit, separate from
+Trade-to-Listing event lag. No cache value authorizes a write or decides tradability.
+
+V5 adds an internal `read_version` and an incrementing BEFORE UPDATE trigger,
+covering metadata and projection changes without exposing a new API field.
+Existing rows begin at 1; the constant default avoids rewriting existing data on
+PG17. `updatedAt` still changes only on create/edit/archive. REPLICA IDENTITY FULL
+is deferred to M4-04; this migration does not enable CDC.
 `TRADE_URL` defaults to `http://localhost:8083`; configure the same
 `MARKETPLACE_INTERNAL_TOKEN` in Listing and Trade. The `discovery` profile uses
 `http://marketplace-trade` with a load-balanced RestClient builder instead.
@@ -57,7 +79,7 @@ retry re-sends the frozen command. The README/error mapping in `docs/contracts`
 defines final outcomes. Local draft-unpublish/version/archive errors are stored
 as final keyed responses too. A newer synchronous snapshot updates the projection
 without changing contentVersion; old snapshots cannot overwrite a newer projection.
-M3-04 supplies the outbox/inbox event path; this milestone has no event consumer.
+M3-04 supplies the outbox/inbox event path.
 
 With JDK 21 and Docker available, run:
 
@@ -72,7 +94,21 @@ signed JWTs and Redis 7.4 in their own module. No developer database or fixed ho
 Deployment provisions the listing role/database idempotently before activating
 applications; the persistent first-init script is not used for this step.
 
+`ListingCacheProtocolTests` uses real PG/Redis for stale fills, equal-version
+notifications, two L1 holders, reconnect, single-flight, completion after invalidation and a fresh
+snapshot inside an outer REPEATABLE READ transaction. The pub/sub test extends
+only test-entry expiry so TTL cannot make it pass. Existing cache/inbox tests
+retain ownership, no-store, malformed-payload, Redis-down and rollback checks.
+The bootstrap test upgrades an existing V4 row to V5 under the service role.
+
+M4-01 verification (2026-12-02), with JDK 21: `./mvnw -B verify` completed with
+BUILD SUCCESS in 2:19, **242 tests, 0 failures, 0 errors, 0 skipped** across the
+reactor (70 Listing tests). Boot resolves Caffeine **3.2.4**. This is functional
+verification, not a throughput or staleness experiment.
+
 The opt-in `read-baseline` Maven profile seeds 30,000 rows in disposable containers
 and records EXPLAIN plus cached/uncached detail measurements. See
 `docs/benchmarks/m2-04-read-baseline.md` for results, reproduction and consistency
-limits. No cache value is used to authorize a write or decide tradability.
+limits. Those committed numbers describe the historical M2-04 Redis-only path;
+rerunning the profile now exercises the current L1/L2 implementation. M4-02 owns
+the two-instance fault/load comparisons.

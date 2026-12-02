@@ -13,8 +13,10 @@ versions cannot overwrite newer ones. Archived listings still project; no metada
 row is created from an event. Unknown listing/schema/owner rolls back and retries.
 
 On an actual projection change, ListingDetailCache.evictAfterCommit registers the
-existing hook; a rollback cannot evict/cache an uncommitted state. Cache eviction
-failure retains the existing short-TTL fallback. The listener ACKs only after the
+hook with the committed internal read_version; a rollback cannot invalidate an
+uncommitted state. The trigger increments that revision even for projection-only
+changes, and the hook publishes the versioned L1/L2 invalidation after commit.
+Cache invalidation failure retains the existing short-TTL fallback. The listener ACKs only after the
 transactional method returns; failures return RECONSUME_LATER and are logged.
 Monitor the broker retry/DLQ for poison events rather than silently discarding them.
 

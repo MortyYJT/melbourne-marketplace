@@ -23,6 +23,6 @@ class TradabilityInbox {
         if(sellers.isEmpty() || !sellers.getFirst().equals(event.sellerId()))
             throw new IllegalArgumentException("Unknown listing or mismatched seller");
         var snapshot=new TradeApi.Snapshot(event.listingId(),event.sellerId(),event.status(),event.activeTradeId(),event.version(),event.occurredAt());
-        if(projection.project(snapshot)>0) cache.evictAfterCommit(event.listingId());
+        if(projection.project(snapshot)>0) cache.evictAfterCommit(event.listingId(), jdbc.queryForObject("SELECT read_version FROM listings WHERE id=?", Long.class, event.listingId()));
     }
 }

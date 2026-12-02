@@ -9,7 +9,6 @@ import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.UUID;
-import org.redisson.client.RedisException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -43,24 +42,13 @@ class ListingService {
                 ? json.readValue(claim.responseBody(), Listing.class) : creation.finish(claim, input);
     }
 
-    Listing get(UUID id, UUID caller) {
-        Listing cached;
-        try { cached = cache.get(id); }
-        catch (RedisException exception) { return loadVisible(id, caller); }
-        if (cached != null && publicDetail(cached, caller)) return cached;
-        var listing = loadVisible(id, caller);
-        if (publicDetail(listing, caller)) cache.put(listing);
-        return listing;
-    }
+    Listing get(UUID id, UUID caller) { return visible(cache.get(id, caller), caller); }
 
-    Listing loadVisible(UUID id, UUID caller) {
-        var listing = listings.find(id);
+    Listing loadVisible(UUID id, UUID caller) { return visible(listings.find(id), caller); }
+
+    private Listing visible(Listing listing, UUID caller) {
         if (listing == null || (!listing.sellerId().equals(caller) && !listing.publiclyVisible())) throw notFound();
         return listing;
-    }
-
-    private boolean publicDetail(Listing listing, UUID caller) {
-        return !listing.sellerId().equals(caller) && !listing.archived() && listing.status() == ListingStatus.AVAILABLE;
     }
 
     Page browse(ListingQuery query, boolean mine, UUID owner) {
@@ -80,8 +68,9 @@ class ListingService {
         if (listing.status() == ListingStatus.RESERVED) throw new BusinessException(ErrorCode.LISTING_LOCKED, "Listing is reserved.");
         if (listing.status() == ListingStatus.SOLD) throw new BusinessException(ErrorCode.LISTING_SOLD, "Listing is sold.");
         if (listings.update(id, patch) == 0) throw versionConflict();
-        cache.evictAfterCommit(id);
-        return listings.find(id);
+        var updated = listings.find(id);
+        cache.evictAfterCommit(id, updated.readVersion());
+        return updated;
     }
 
     @Transactional
@@ -92,7 +81,7 @@ class ListingService {
         if (listing.status() == ListingStatus.RESERVED) throw new BusinessException(ErrorCode.LISTING_LOCKED, "Listing is reserved.");
         if (listing.status() == ListingStatus.AVAILABLE) throw stateConflict();
         if (listings.archive(id, version) == 0) throw versionConflict();
-        cache.evictAfterCommit(id);
+        cache.evictAfterCommit(id, listings.find(id).readVersion());
     }
 
     Listing owned(Listing listing, UUID owner) {

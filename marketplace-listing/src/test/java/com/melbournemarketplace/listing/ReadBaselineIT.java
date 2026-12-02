@@ -84,7 +84,7 @@ class ReadBaselineIT extends ListingInfrastructureTest {
         // Warm both Java paths/connections; measure below HTTP/JWT with identical anonymous visibility rules.
         for (int i=0; i<200; i++) { service.loadVisible(id,null); service.get(id,null); }
         for (int round=0; round<3; round++) {
-            redis.getBucket("listing:public-detail:v1:"+id).delete();
+            redis.getKeys().delete(ListingCacheStore.key(id));
             service.get(id,null);
             if (round%2==0) { measure("A database",()->service.loadVisible(id,null),report); measure("B cache",()->service.get(id,null),report); }
             else { measure("B cache",()->service.get(id,null),report); measure("A database",()->service.loadVisible(id,null),report); }
