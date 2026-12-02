@@ -21,11 +21,11 @@ interface TradabilityMapper {
     int transition(@Param("id") UUID id, @Param("version") long version, @Param("status") TradabilityState.Status status);
     @Insert("""
             INSERT INTO outbox (event_id,aggregate_type,aggregate_id,aggregate_version,event_type,schema_version,
-                                payload,occurred_at,correlation_id)
+                                payload,occurred_at,correlation_id,trace_context)
             VALUES (#{event.eventId},'TradableListing',#{event.listingId},#{event.version},
-                    'ListingTradabilityChanged',1,CAST(#{payload} AS jsonb),#{event.occurredAt},#{event.correlationId})
+                    'ListingTradabilityChanged',1,CAST(#{payload} AS jsonb),#{event.occurredAt},#{event.correlationId},CAST(#{trace} AS jsonb))
             """)
-    int enqueue(@Param("event") TradabilityService.Event event, @Param("payload") String payload);
+    int enqueue(@Param("event") TradabilityService.Event event, @Param("payload") String payload, @Param("trace") String trace);
     @Delete("DELETE FROM tradability_commands WHERE command_id=#{key} AND created_at < clock_timestamp()-interval '24 hours'")
     int expire(UUID key);
     @Insert("INSERT INTO tradability_commands (command_id,request_hash) VALUES (#{key},#{hash}) ON CONFLICT DO NOTHING")

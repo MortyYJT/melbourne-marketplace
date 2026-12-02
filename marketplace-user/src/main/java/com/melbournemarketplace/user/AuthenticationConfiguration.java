@@ -89,6 +89,7 @@ class AuthenticationConfiguration {
                 paths.matcher(HttpMethod.POST, "/api/v1/auth/refresh"),
                 publicProfile,
                 paths.matcher(HttpMethod.GET, "/.well-known/jwks.json"),
+                paths.matcher(HttpMethod.GET, "/actuator/prometheus"),
                 paths.matcher(HttpMethod.GET, "/actuator/health"),
                 paths.matcher(HttpMethod.GET, "/actuator/health/**"),
                 paths.matcher("/internal"), paths.matcher("/internal/**"));

@@ -27,7 +27,7 @@ class TradeMigrationTests extends TradeInfrastructureTest {
         var authorities = jdbc.queryForList("SELECT * FROM upgrade_test.tradable_listings ORDER BY listing_id");
         var receipts = jdbc.queryForList("SELECT * FROM upgrade_test.tradability_commands");
         var flyway = Flyway.configure().dataSource(source).schemas(schema).load();
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(2);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(3);
         assertThat(jdbc.queryForList("SELECT * FROM upgrade_test.tradable_listings ORDER BY listing_id")).isEqualTo(authorities);
         assertThat(jdbc.queryForList("SELECT * FROM upgrade_test.tradability_commands")).isEqualTo(receipts);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM upgrade_test.outbox", Integer.class)).isZero();

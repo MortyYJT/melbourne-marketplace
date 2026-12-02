@@ -5,6 +5,9 @@ x-jvm: &jvm
   mem_limit: 256m
   networks: [backend]
   environment: &jvm-environment
+    MANAGEMENT_TRACING_ENABLED: 'false'
+    MANAGEMENT_OTLP_TRACING_EXPORT_ENABLED: 'false'
+    MANAGEMENT_TRACING_SAMPLING_PROBABILITY: '0'
     MALLOC_ARENA_MAX: '2'
     JAVA_TOOL_OPTIONS: -Xmx160m -XX:+UseSerialGC -XX:MaxMetaspaceSize=96m -XX:ReservedCodeCacheSize=48m -Xss512k
 

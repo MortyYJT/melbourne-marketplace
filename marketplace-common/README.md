@@ -80,3 +80,10 @@ private JWKS fetches with 1s connect / 2s read timeouts; startup needs no live u
 when servlet security is present. It writes a 400 VALIDATION_FAILED ProblemDetail in
 the original request/MDC scope rather than calling `sendError`, avoiding a second
 `/error` dispatch with missing correlation context. Applications can override the handler.
+
+Observability: Micrometer's OTel bridge and Prometheus registry are shared technical
+plumbing. Tracing/export defaults off; `TracingEnvironment` also excludes Boot's
+OTel tracing SDK configuration while disabled, avoiding its otherwise idle batch
+processor. `MessageTelemetry` scopes and restores both trace context and correlation
+MDC. W3C transport metadata stays outside business JSON. See
+[local observability](../docs/ops/OBSERVABILITY.md) and [JFR](../docs/ops/JFR.md).
