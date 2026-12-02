@@ -9,7 +9,16 @@
     </parent>
     <artifactId>marketplace-search</artifactId>
     <dependencies>
-        <dependency><groupId>com.melbournemarketplace</groupId><artifactId>marketplace-common</artifactId><version>${project.version}</version></dependency>
+        <dependency>
+            <groupId>io.debezium</groupId>
+            <artifactId>debezium-embedded</artifactId>
+            <version>3.2.4.Final</version>
+        </dependency>
+        <dependency>
+            <groupId>io.debezium</groupId>
+            <artifactId>debezium-connector-postgres</artifactId>
+            <version>3.2.4.Final</version>
+        </dependency>
         <dependency>
             <groupId>com.melbournemarketplace</groupId>
             <artifactId>marketplace-common</artifactId>

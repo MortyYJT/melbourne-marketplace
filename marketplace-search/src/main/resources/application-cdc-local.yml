@@ -1,0 +1,17 @@
+# Explicit local experiment only; no engine, connection or offset file in the default profile.
+server:
+  address: 127.0.0.1
+marketplace:
+  cdc:
+    enabled: true
+    generation: ${CDC_GENERATION}
+    host: ${CDC_DB_HOST:localhost}
+    port: ${CDC_DB_PORT:5432}
+    database: ${CDC_DB_NAME:listing_db}
+    username: ${CDC_DB_USERNAME:listing_search_cdc}
+    password: ${CDC_PASSWORD}
+    state-directory: ${CDC_STATE_DIRECTORY}
+    action: ${CDC_ACTION:follow}
+    rebuild-jdbc-url: ${CDC_REBUILD_JDBC_URL:}
+    rebuild-username: ${CDC_REBUILD_DB_USERNAME:postgres}
+    rebuild-password: ${CDC_REBUILD_DB_PASSWORD:}
