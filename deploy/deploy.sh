@@ -62,10 +62,26 @@ provision_service_databases() {
     fi
 }
 
+provision_mq() {
+    directory=$1
+    # Historical releases without MQ keep their original application-only behavior.
+    if grep -q '^  rocketmq-broker:' "$directory/deploy/compose.server-lite.yaml"; then
+        recreate=
+        if [ -n "$registered" ] && [ -n "$previous" ]; then recreate=--no-recreate; fi
+        compose_release "$directory" up -d --wait --wait-timeout 120 $recreate rocketmq-namesrv rocketmq-broker
+        for topic in trade_listing_tradability_v1 trade_lifecycle_v1 trade_expiration_v1; do
+            # mqadmin exits after each idempotent update; no extra resident JVM.
+            compose_release "$directory" exec -T rocketmq-broker env \
+                'JAVA_OPT_EXT=-Xms16m -Xmx32m -Xmn8m -XX:MaxDirectMemorySize=16m -XX:ActiveProcessorCount=1' \
+                sh mqadmin updateTopic -n rocketmq-namesrv:9876 -b rocketmq-broker:10911 -t "$topic" -r 1 -w 1
+        done
+    fi
+}
+
 image_name() {
     if [ "$2" = web ]; then
         sed -n 's/^    image: \(nginx:.*\)$/\1/p' "$1/deploy/compose.server-lite.yaml"
-    elif [ "$2" = postgres ] || [ "$2" = redis ] || [ "$2" = cache-redis ]; then
+    elif [ "$2" = postgres ] || [ "$2" = redis ] || [ "$2" = cache-redis ] || [ "$2" = rocketmq-namesrv ] || [ "$2" = rocketmq-broker ]; then
         sed -n "/^  $2:/,/^  [a-z]/s/^    image: \(.*\)$/\1/p" "$1/deploy/compose.server-lite.yaml"
     else
         printf 'marketplace/%s/%s:%s' "$(basename "$1")" "$2" "$(cut -c1-12 "$1/REVISION")"
@@ -74,7 +90,7 @@ image_name() {
 
 save_image_ids() {
     directory=$1
-    for service in gateway user listing trade web postgres redis cache-redis; do
+    for service in gateway user listing trade web postgres redis cache-redis rocketmq-namesrv rocketmq-broker; do
         reference=$(image_name "$directory" "$service")
         [ -n "$reference" ] || continue
         image=$(docker image inspect "$reference" --format '{{.Id}}') || return 1
@@ -92,7 +108,7 @@ verify_image_ids() {
 }
 
 ensure_web_image() {
-    for service in web postgres redis cache-redis; do
+    for service in web postgres redis cache-redis rocketmq-namesrv rocketmq-broker; do
         image=$(image_name "$1" "$service")
         if [ -n "$image" ] && ! docker image inspect "$image" >/dev/null 2>&1; then
             compose_release "$1" pull "$service"
@@ -104,7 +120,7 @@ verify_running_images() {
     directory=$1
     while read -r service expected; do
         if [ "${2:-all}" = applications ]; then
-            case "$service" in postgres|redis|cache-redis) continue ;; esac
+            case "$service" in postgres|redis|cache-redis|rocketmq-namesrv|rocketmq-broker) continue ;; esac
         fi
         container=$(compose_release "$directory" ps -q "$service") || return 1
         [ -n "$container" ] || return 1
@@ -225,6 +241,7 @@ if [ -n "$registered" ]; then
     if [ "$previous" = "$registered" ]; then
         live_touched=true
         provision_service_databases "$release"
+        provision_mq "$release"
         compose_release "$release" up -d --no-build --pull never --no-deps web gateway user listing trade
         healthy "$release"
         verify_running_images "$release" applications
@@ -244,6 +261,7 @@ else
 fi
 live_touched=true
 provision_service_databases "$release"
+provision_mq "$release"
 running_scope=all
 if [ -n "$registered" ] && [ -n "$previous" ]; then
     running_scope=applications

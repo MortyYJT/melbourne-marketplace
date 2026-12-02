@@ -1,6 +1,6 @@
 # Snapshot-based server-lite deployment
 
-The server runs nginx, gateway, user, listing, trade, PostgreSQL and Redis without
+The server runs nginx, gateway, user, listing, trade, PostgreSQL, Redis and RocketMQ without
 Maven, Git or private-repository access. User-service functionality is supplied by
 M1-02; search and the remaining business services are planned. The root
 multi-stage Dockerfile remains available for local/CI source builds; server-lite
@@ -203,8 +203,9 @@ market.mortyyjt.site {
 Back up, validate and gracefully reload Caddy when changing its configuration;
 verify existing sites too. Set the domain's DNS A record separately.
 
-Container limits total 1,472 MiB: gateway/user at 384 MiB, listing/trade at
-256 MiB, PostgreSQL at 128 MiB, and Redis/nginx at 32 MiB each. JVM
+Container limits total 2,288 MiB: four JVM services at 384 MiB each, PostgreSQL
+at 128 MiB, Redis/nginx at 32 MiB each, cache Redis at 16 MiB, RocketMQ
+NameServer at 160 MiB and broker at 384 MiB. JVM
 heap/GC/metaspace settings remain `-Xmx160m -XX:+UseSerialGC -XX:MaxMetaspaceSize=96m`.
 Compose caps code cache at 48 MiB and thread stacks at 512 KiB for all four JVMs,
 sets `MALLOC_ARENA_MAX=2`, and caps direct memory at 32 MiB for user / 64 MiB for
@@ -346,8 +347,9 @@ It does not reverse schema changes: Flyway migrations are forward-only,
 so application rollback is safe only while the previous application supports the
 new schema. Back up data separately before incompatible migrations. Named-volume
 names depend on the Compose project; keep the production project name stable.
-The combined hard memory limit is now 1,744 MiB, so measure the real shared host
-before adding more infrastructure. Rollback does not downgrade PG/Redis images.
+With RocketMQ, the combined hard memory limit is 2,288 MiB. Measure actual shared
+host usage at activation; container caps are not reserved memory. Rollback does
+not downgrade infrastructure images.
 
 Gateway routes are defined only in `marketplace-gateway/src/main/resources/application.yml`;
 there is no deploy-only route list override. Server-lite sets `USER_URL=http://user:8081`
@@ -368,8 +370,49 @@ and recovery leave it running and exclude it from running-image checks, as for
 Redis/PostgreSQL. Start or repair it separately when needed; restarting loses
 only cached snapshots and Listing continues through PostgreSQL while it is down.
 
-All JVM services have 384 MiB container limits. Listing and Trade copy the user
+All four application JVM services have 384 MiB container limits. Listing and Trade copy the user
 JVM settings, including the 32 MiB direct-memory cap; their heaps remain 160 MiB.
 The extra container space supports native buffers, code cache, threads and other
-non-heap memory. The replacement stack fits the owner's updated approximately
-2.0 GiB available budget; monitor the actual shared host after replacement.
+non-heap memory. RocketMQ adds 544 MiB of container caps; the earlier 2.0 GiB
+budget estimate predates it. Monitor the actual shared host after activation.
+
+
+## RocketMQ activation (D-05)
+
+Server-lite always includes NameServer and broker, without a Compose profile gate.
+Both use the `apache/rocketmq:5.3.2` multi-platform index digest
+`sha256:4a80ff5cd4b0a3d3ef6dc338ce2028a85bd995648cb3aa5c3e753746d2dbc587`,
+verified to contain linux/amd64 and linux/arm64 manifests. Only the internal
+backend network reaches remoting; no broker/NameServer ports are published.
+The [footprint measurement](rocketmq-footprint.md) records the local M3-04 probe;
+NameServer/broker caps remain 160/384 MiB.
+
+Shipping includes checksummed `rocketmq-broker.conf`. Activation pulls/records
+both infrastructure images in IMAGE_IDS, starts them with `up --wait` (bounded
+120-second wait), then idempotently provisions one read/write queue for each of
+`trade_listing_tradability_v1`, `trade_lifecycle_v1`, `trade_expiration_v1`.
+Each `mqadmin updateTopic` runs sequentially with a 32 MiB heap and exits; there
+is no resident admin JVM. Only then do the applications start. Readiness/topic
+failure fails activation before starting candidate apps. Full activation verifies
+the running MQ image IDs; app-only rollback excludes MQ along with PG/Redis.
+Registered-release recovery uses `--no-recreate` for MQ so it starts missing/stopped
+services without downgrading existing infrastructure containers.
+
+Listing and Trade set `MARKETPLACE_MQ_ENABLED=true` and
+`ROCKETMQ_NAMESRV=rocketmq-namesrv:9876`. Trade publishes pending events and Listing
+consumes authoritative snapshots. Expiry checks use exact deliver timestamps;
+the expiry consumer/fallback scan is a separate M3-05 task.
+
+After about 20 minutes of continuous broker outage, rows can reach the publisher's
+tenth failed attempt and become FAILED. This is approximate: jitter, poll cadence
+and broker timeouts affect timing. Recovery alone does not resend FAILED rows.
+Investigate the logged eventId, restore broker availability, then run
+`marketplace-trade/scripts/replay-outbox.sql` with an explicit event_id against
+trade_db, as described in `marketplace-trade/OUTBOX.md`. Replay preserves the original
+eventId/payload for inbox dedupe. The SQL is an operator tool in the source checkout,
+not part of the runtime bundle. Monitor broker retry/dead-letter queues as well.
+
+**Inbox and outbox have no retention yet.** Applied inbox IDs and SENT/FAILED outbox
+rows accumulate. Monitor PostgreSQL disk growth; cleanup/retention is a follow-up,
+not an automatic deletion during deployment or rollback. Broker store persists in
+`rocketmq-store`; application rollback does not delete it.

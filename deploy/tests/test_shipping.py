@@ -97,6 +97,15 @@ printf '{name}:%s\\n' "$*" >> "$COMMAND_LOG"
         checksum = hashlib.sha256(helper.read_bytes()).hexdigest()
         self.assertIn(checksum + '  deploy/provision-listing-db.sh', (bundle / 'SHA256SUMS').read_text().splitlines())
 
+    def test_bundle_includes_checksummed_rocketmq_broker_config(self):
+        result = self.ship('--prepare-only')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        bundle = Path(result.stdout.split('Prepared bundle: ', 1)[1].strip())
+        config = bundle / 'deploy/rocketmq-broker.conf'
+        self.assertEqual(config.read_bytes(), (SOURCE / 'rocketmq-broker.conf').read_bytes())
+        checksum = hashlib.sha256(config.read_bytes()).hexdigest()
+        self.assertIn(checksum + '  deploy/rocketmq-broker.conf', (bundle / 'SHA256SUMS').read_text())
+
     def test_interrupted_transfer_never_activates(self):
         self.env['RSYNC_RESULT'] = '23'
         result = self.ship()
@@ -197,9 +206,9 @@ if args[0]=='inspect':
  active=state.read_text(); service=args[-1].split(':')[-1]
  tag=(root/'releases'/active/'REVISION').read_text().strip()[:12]
  image='nginx:test-pin' if service=='web' else 'marketplace/'+active+'/'+service+':'+tag
- if service in ['postgres','redis','cache-redis']:
+ if service in ['postgres','redis','cache-redis','rocketmq-namesrv','rocketmq-broker']:
   version=(root/'data-version').read_text() if (root/'data-version').exists() else 'old'
-  image=('redis' if service=='cache-redis' else service)+':test-'+version
+  image=('apache/rocketmq' if service.startswith('rocketmq-') else 'redis' if service=='cache-redis' else service)+':test-'+version
  print('sha256:'+hashlib.sha256(image.encode()).hexdigest());sys.exit(0)
 if args[:2]==['network','ls']:
  if os.environ.get('UNMANAGED')=='network':print('unmanaged-network')
@@ -211,9 +220,10 @@ fail=release==os.environ.get('FAIL_RELEASE')
 if operation in ['build','ps'] and fail and os.environ.get('FAIL_PHASE')==operation:sys.exit(1)
 if operation=='ps':
  if os.environ.get('UNMANAGED')=='stopped' and '-aq' in args:print('stopped-container')
- elif state.exists():print(state.read_text()+':'+args[-1] if args[-1] in ['gateway','user','listing','trade','web','postgres','redis','cache-redis'] else 'owned-container')
+ elif state.exists():print(state.read_text()+':'+args[-1] if args[-1] in ['gateway','user','listing','trade','web','postgres','redis','cache-redis','rocketmq-namesrv','rocketmq-broker'] else 'owned-container')
 elif operation=='pull':(root/'nginx-ready').touch()
 elif operation=='up':
+ if args[-1]=='rocketmq-broker':sys.exit(1 if fail and os.environ.get('FAIL_PHASE')=='mq-ready' else 0)
  if args[-1]=='postgres':sys.exit(0)
  state.write_text(release)
  if fail and os.environ.get('FAIL_PHASE')=='up':sys.exit(1)
@@ -221,6 +231,7 @@ elif operation=='up':
 elif operation=='down':
  if state.exists():state.unlink()
 elif operation=='exec':
+ if 'updateTopic' in args:sys.exit(1 if fail and os.environ.get('FAIL_PHASE')=='mq-topic' else 0)
  if args[-3:]==['postgres','sh','-s']:
   (root/'provision-input').write_text(sys.stdin.read())
   if fail and os.environ.get('FAIL_PHASE')=='provision':sys.exit(1)
@@ -262,6 +273,60 @@ elif operation=='exec':
             (stage / 'deploy/provision-listing-db.sh').write_text('# fixture listing provisioning\n')
         self.manifest(stage)
         return stage
+
+    def mq_stage(self, name, revision=None, version='old'):
+        stage = self.data_stage(name, revision, version)
+        config = stage / 'deploy/compose.server-lite.yaml'
+        config.write_text(config.read_text() + f'  rocketmq-namesrv:\n    image: apache/rocketmq:test-{version}\n  rocketmq-broker:\n    image: apache/rocketmq:test-{version}\n')
+        (stage / 'deploy/rocketmq-broker.conf').write_text('timerWheelEnable=true\n')
+        self.manifest(stage)
+        return stage
+
+    def test_mq_inventory_readiness_and_topics_precede_apps_on_activation_and_retry(self):
+        for attempt in ['a', 'retry']:
+            log = self.root / 'docker-log'
+            before = len(log.read_text().splitlines()) if log.exists() else 0
+            result = self.activate(self.mq_stage(attempt))
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            new_calls = list(map(json.loads, log.read_text().splitlines()[before:]))
+            calls = [args for release, args in new_calls if release == 'a']
+            up = next(i for i,c in enumerate(calls) if 'up' in c and c[-1] == 'rocketmq-broker')
+            self.assertIn('--wait', calls[up])
+            topic_calls = [(i,c) for i,c in enumerate(calls) if 'updateTopic' in c]
+            self.assertEqual(len(topic_calls), 3)
+            self.assertEqual({c[c.index('-t')+1] for i,c in topic_calls}, {'trade_listing_tradability_v1','trade_lifecycle_v1','trade_expiration_v1'})
+            apps = next(i for i,c in enumerate(calls) if 'up' in c and (c[-1] == 'trade' or c[-1] == 'never'))
+            self.assertLess(up, min(i for i,c in topic_calls))
+            self.assertLess(max(i for i,c in topic_calls[:3]), apps)
+            images = dict(line.split() for line in (self.root / 'releases/a/IMAGE_IDS').read_text().splitlines())
+            self.assertIn('rocketmq-namesrv', images)
+            self.assertEqual(images['rocketmq-namesrv'], images['rocketmq-broker'])
+            for i, call in topic_calls:
+                self.assertTrue(any('-Xmx32m' in arg for arg in call))
+            if attempt == 'a':
+                for service in ['rocketmq-namesrv', 'rocketmq-broker']:
+                    self.assertTrue(any(c[0] == 'inspect' and c[-1] == 'a:' + service for release, c in new_calls))
+
+    def test_mq_startup_or_topic_failure_prevents_apps_and_restores_previous(self):
+        self.assertEqual(self.activate(self.mq_stage('a')).returncode, 0)
+        for phase in ['mq-ready', 'mq-topic']:
+            candidate = 'b-' + phase
+            self.env.update(FAIL_RELEASE=candidate, FAIL_PHASE=phase)
+            result = self.activate(self.mq_stage(candidate, ('b' if phase == 'mq-ready' else 'c') * 40))
+            self.assertNotEqual(result.returncode, 0)
+            self.assertEqual(os.readlink(self.root / 'current'), 'releases/a')
+            calls = [args for release,args in map(json.loads,(self.root / 'docker-log').read_text().splitlines()) if release == candidate]
+            self.assertFalse(any('up' in c and c[-1] == 'never' for c in calls))
+            self.assertIn('rollback=restored', (self.root / f'attempts/{candidate}.log').read_text())
+
+    def test_app_only_rollback_keeps_newer_mq_infrastructure(self):
+        self.assertEqual(self.activate(self.mq_stage('a')).returncode, 0)
+        (self.root / 'data-version').write_text('new')
+        self.assertEqual(self.activate(self.mq_stage('b', 'b'*40, 'new')).returncode, 0)
+        result = self.activate(self.mq_stage('rollback-a'))
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        calls = [args for release,args in map(json.loads,(self.root / 'docker-log').read_text().splitlines()) if release == 'a']
+        self.assertIn('--no-recreate', [c for c in calls if 'up' in c and c[-1]=='rocketmq-broker'][-1])
 
     def test_cache_redis_uses_the_pinned_redis_image_in_release_inventory(self):
         result = self.activate(self.data_stage('a'))
