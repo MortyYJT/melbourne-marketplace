@@ -46,6 +46,8 @@ class OfferListingRaceIT extends TradeInfrastructureTest {
                 .header("Content-Type","application/json").POST(HttpRequest.BodyPublishers.ofString(body)).build(),HttpResponse.BodyHandlers.ofString());
     }
     @Test void acceptRacesRealListingUnpublishThroughTheInternalHttpApi() throws Exception {
+        Path listingJar=Path.of("../marketplace-listing/target/marketplace-listing-"+System.getProperty("listing.version")+".jar");
+        assertThat(listingJar).as("Packaged Listing fixture is missing; run verify with -am to build it: %s",listingJar).isRegularFile();
         var generator=KeyPairGenerator.getInstance("RSA");generator.initialize(2048);var keys=generator.generateKeyPair();
         byte[] jwks=new JWKSet(new RSAKey.Builder((RSAPublicKey)keys.getPublic()).keyID("race-test").build()).toString().getBytes(java.nio.charset.StandardCharsets.UTF_8);
         var server=HttpServer.create(new InetSocketAddress("127.0.0.1",0),0);
@@ -54,7 +56,7 @@ class OfferListingRaceIT extends TradeInfrastructureTest {
         try(var pg=new PostgreSQLContainer<>("postgres:17");var redis=new GenericContainer<>("redis:7.4").withExposedPorts(6379)) {
             pg.start();redis.start();
             var process=new ProcessBuilder(Path.of(System.getProperty("java.home"),"bin","java").toString(),"-Xmx128m",
-                    "-XX:MaxDirectMemorySize=32m","-jar","../marketplace-listing/target/marketplace-listing-0.1.0-SNAPSHOT.jar",
+                    "-XX:MaxDirectMemorySize=32m","-jar",listingJar.toString(),
                     "--server.port=0","--spring.datasource.url="+pg.getJdbcUrl(),"--spring.datasource.username="+pg.getUsername(),
                     "--spring.datasource.password="+pg.getPassword(),"--marketplace.redis.address=redis://"+redis.getHost()+":"+redis.getMappedPort(6379),
                     "--marketplace.services.trade-url=http://127.0.0.1:"+tradePort,"--marketplace.internal-token=listing-race-test-only",

@@ -83,6 +83,9 @@
                 <artifactId>maven-failsafe-plugin</artifactId>
                 <configuration>
                     <classesDirectory>${project.build.outputDirectory}</classesDirectory>
+                    <systemPropertyVariables>
+                        <listing.version>${project.version}</listing.version>
+                    </systemPropertyVariables>
                 </configuration>
             </plugin>
             <plugin>
