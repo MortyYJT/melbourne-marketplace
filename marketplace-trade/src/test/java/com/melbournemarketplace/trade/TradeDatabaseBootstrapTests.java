@@ -52,7 +52,7 @@ class TradeDatabaseBootstrapTests {
             assertThat(role.getBoolean(1)).isFalse();
         }
         assertThat(Flyway.configure().dataSource(url, "trade_svc", TRADE_PASSWORD).load().info().current().getVersion().toString())
-                .isEqualTo("2");
+                .isEqualTo("3");
         assertThatThrownBy(() -> DriverManager.getConnection(url, "user_svc", "user-test-password").close())
                 .isInstanceOf(SQLException.class).hasMessageContaining("permission denied");
         String userUrl = url.replace("/trade_db", "/user_db");

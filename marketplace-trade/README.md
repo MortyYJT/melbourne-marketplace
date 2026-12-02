@@ -27,7 +27,7 @@ one OPEN offer per buyer/listing and one RESERVED/PAID_SIMULATED trade per listi
 Simulation records are unique per trade; a refund references that trade's payment.
 Application transactions must derive amounts from the immutable trade snapshot.
 No extra generic audit table or inbox is needed: Trade consumes no events yet.
-M3-05 adds the MQ expiry consumer/inbox. All trade mutations lock authority before
+The MQ expiry consumer/inbox is documented in INBOX.md. All trade mutations lock authority before
 the trade row.
 
 Live migration: V2 is additive and does not update existing authority versions,
@@ -132,7 +132,7 @@ back its inbox marker and RECONSUME_LATER for those two results, rather than ACK
 early/busy check. The method uses REQUIRED propagation so the caller's inbox and
 transition can share a transaction; exceptions roll back and must be retried or
 observably quarantined, never marked processed silently. Unknown IDs give NOT_FOUND.
-No consumer or MQ code is added here. A failed scan candidate is logged and does
+The MQ adapter is documented in INBOX.md. A failed scan candidate is logged and does
 not prevent the remaining candidates from committing; later scans retry it.
 
 Tests configure a two-minute reservation TTL and move deadlines with the DB clock,
