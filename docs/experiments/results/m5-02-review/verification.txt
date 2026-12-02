@@ -1,0 +1,34 @@
+M5-02 rework verification (2026-12-03)
+JAVA_HOME="$HOME/.local/jdks/temurin-21/Contents/Home" ./mvnw -B verify
+Preflight: no other Maven verify process, no listener on port 19876, no running Docker containers.
+Total tests=294; failures=0; errors=0; skipped=0.
+Common11, Gateway56, User51, Listing83, Trade73+2ITs, Search16, Compatibility2.
+[INFO] marketplace-parent ................................. SUCCESS [  0.001 s]
+[INFO] marketplace-common ................................. SUCCESS [  1.847 s]
+[INFO] marketplace-gateway ................................ SUCCESS [ 41.592 s]
+[INFO] marketplace-user ................................... SUCCESS [  8.641 s]
+[INFO] marketplace-listing ................................ SUCCESS [ 18.363 s]
+[INFO] marketplace-trade .................................. SUCCESS [01:29 min]
+[INFO] marketplace-search ................................. SUCCESS [ 12.594 s]
+[INFO] marketplace-compat ................................. SUCCESS [  4.097 s]
+[INFO] BUILD SUCCESS
+[INFO] Total time:  02:56 min
+[INFO] Finished at: 2026-12-03T06:37:54+08:00
+
+PAUSED REDIS: admissions=2048 failOpen=2048 queueRejections=1792
+Queue tests before fix: 2 failures (unbounded default 2147483647; zero queue rejections).
+After fix: both tests green, including actual docker-pause on an established Redis connection.
+
+python3 -m unittest discover -s deploy/tests
+----------------------------------------------------------------------
+Ran 41 tests in 82.313s
+
+OK
+Before deployment fixes: focused tests failed for missing CIDR guard/log controls.
+After fixes: focused tests passed, then complete suite above.
+
+SentinelLoggingProbe: two fresh local Docker containers, 100 blocked entries each, wait 3.2 s.
+Flush only: record/block/EagleEye file logs present; metric files absent.
+Deployed options: console record logs, no home-overlay logs; block67B + self142B in 1024KiB tmpfs (8KiB used).
+See sentinel-flush-only.txt / sentinel-bounded.txt and docs/experiments/m5-02-review.md for reproduction.
+No dependency versions, container counts, or memory caps changed. No shared-server access.

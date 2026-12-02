@@ -1,5 +1,9 @@
 # M5-02 startup memory
 
+These samples are the pre-review snapshot committed in `5f785b0`; later queue/log
+controls are verified in the [review checks](m5-02-review.md). These startup samples
+are not measurements of retained heap under a paused Redis.
+
 Sentinel 1.8.9 is retained. The measured startup increase is below 1 MiB each
 for used heap and metaspace in all three services. This is the combined change
 from the library and governance beans, not an isolated library allocation profile.

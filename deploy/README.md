@@ -436,10 +436,27 @@ nginx variables intact. Its real_ip module trusts that subnet and forwards one
 `X-Forwarded-For $remote_addr`; Gateway uses it only with `TRUST_PROXY=true` on the
 private backend. Do not broaden the trusted CIDR. When starting Compose manually,
 export `EDGE_CIDR=$(docker network inspect "$EDGE_NETWORK" --format '{{(index .IPAM.Config 0).Subnet}}')`
-as well; the loopback default intentionally trusts no edge peer.
+as well. Missing/empty EDGE_CIDR fails Compose rendering. Deployment validates
+that the inspected subnet is an IPv4 CIDR and fails before invoking Compose when
+it is invalid; there is no fallback or IPv6 subnet-selection logic.
 
 Gateway proxy calls have 500 ms connect / 3.5 s response timeouts, with a 10 s outer
 API deadline; nginx allows 12 s. Listing authority calls have 500 ms connect / 1.5 s
 read timeouts, bounded concurrency and a breaker; rejected/unavailable commands
 return 503, retaining the existing idempotent recovery path. Reads remain independent.
 No new HTTP retry is configured. 429 responses include problem+json and Retry-After.
+
+Both Gateway Lettuce connections cap pending commands at 256 and reject commands
+while disconnected. A request deadline alone does not remove commands retained by
+a hung Redis connection. Limiter saturation/failure still fails open; the denylist
+still fails closed. [The paused-Redis regression](../marketplace-gateway/src/test/java/com/melbournemarketplace/gateway/GatewayRedisQueueTests.java)
+uses an established connection, not a refused port.
+
+Gateway, Listing and Trade disable Sentinel metric file flushes with
+`-Dcsp.sentinel.metric.flush.interval=0`. Record logs go to the console. Sentinel
+1.8.9 still writes block logs and EagleEye self logs, so both `csp.sentinel.log.dir`
+and `JM.LOG.PATH` point into `/run/sentinel`, a disposable 1 MiB tmpfs per service,
+writable by UID/GID 10001. It counts against the existing 384 MiB container cap;
+there is no volume or cap increase. These optional diagnostic files may be lost
+when full or on restart; Micrometer counters remain the operational source.
+The [review checks](../docs/experiments/m5-02-review.md) record the real startup/blocking probe.

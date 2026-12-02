@@ -17,7 +17,11 @@ Use atomic Redis-TIME Lua token buckets on **cache-redis**, through a separate
 reactive connection/template; never use auth Redis's 12 MiB noeviction space.
 The latter must retain capacity for denylist writes. Cache Redis remains 8 MiB
 allkeys-lru: limiter keys may be evicted/reset, so this is best-effort admission,
-not a security/brute-force guarantee. Short bucket TTLs are twice refill-to-full
+not a security/brute-force guarantee. Both Gateway [Lettuce connections](https://github.com/redis/lettuce/wiki/Client-Options)
+use `requestQueueSize(256)` and
+`disconnectedBehavior(REJECT_COMMANDS)`: subscriber deadlines alone do not bound
+retained commands on a hung connection. Limiter errors still fail open; denylist
+errors still fail closed. Short bucket TTLs are twice refill-to-full
 (maximum 60 s); no key per raw URL. Existing auth-service protections remain.
 
 Check the IP, identity and (for auth) auth-route buckets atomically before debit. Rates are tokens/second; one
@@ -34,7 +38,9 @@ nginx -> gateway. Nginx trusts only the external edge network CIDR through its
 [real_ip module](https://nginx.org/en/docs/http/ngx_http_realip_module.html)
 (`set_real_ip_from`, `real_ip_header X-Forwarded-For`) and forwards
 `X-Forwarded-For $remote_addr` as one value. Deployment derives EDGE_CIDR from
-Docker's EDGE_NETWORK IPAM subnet; do not guess or trust every private network.
+Docker's EDGE_NETWORK IPAM subnet, validates it as an IPv4 CIDR, and fails on
+invalid values. Compose requires a nonempty EDGE_CIDR (`:?`); there is no fallback.
+Do not guess or trust every private network.
 `TRUST_PROXY=true` only on the private gateway consumes that single value;
 false by default, so direct callers cannot spoof identity with that header.
 Health/metrics/disabled search remain outside routed API limiting. Authentication
@@ -97,6 +103,12 @@ Cache Redis failure retains SQL fallback and its existing limits. Trade failure
 rejects authority writes with 503 while Listing reads/browse remain usable.
 Search stays optional and independent of existing trades. No memory cap increase;
 no shared-server experiment. New deployment changes are flags/addresses only.
+
+Disable Sentinel metric file flushes (`csp.sentinel.metric.flush.interval=0`).
+Send record logs to the console; block logs and EagleEye self logs still use files
+in 1.8.9. Bound both log roots (`csp.sentinel.log.dir` and `JM.LOG.PATH`) to a 1 MiB
+`/run/sentinel` tmpfs in each Gateway/Listing/Trade container, within existing caps.
+Micrometer remains the source of operational counters; these diagnostic files are disposable.
 
 ## Decisions for lead review
 

@@ -1,0 +1,38 @@
+INFO: Sentinel log output type is: console
+INFO: Sentinel log charset is: utf-8
+INFO: Sentinel log base directory is: /run/sentinel/
+INFO: Sentinel log name use pid is: false
+INFO: Sentinel log level is: INFO
+2026-12-02 22:32:22.545 INFO [FlowRuleManager] Flow rules loaded: {}
+2026-12-02 22:32:22.547 INFO App name resolved from default: com.melbournemarketplace.gateway.SentinelLoggingProbe
+2026-12-02 22:32:22.547 INFO [SentinelConfig] Application type resolved: 0
+2026-12-02 22:32:22.547 INFO [FlowRuleManager] The MetricTimerListener isn't started. If you want to start it, please change the value(current: 0) of config(csp.sentinel.metric.flush.interval) more than 0 to start it.
+2026-12-02 22:32:22.547 INFO [DynamicSentinelProperty] Config will be updated to: [FlowRule{resource=logging-probe, limitApp=default, grade=1, count=0.0, strategy=0, refResource=null, controlBehavior=0, warmUpPeriodSec=10, maxQueueingTimeMs=500, clusterMode=false, clusterConfig=null, controller=null}]
+2026-12-02 22:32:22.547 INFO [FlowRuleManager] Flow rules received: {logging-probe=[FlowRule{resource=logging-probe, limitApp=default, grade=1, count=0.0, strategy=0, refResource=null, controlBehavior=0, warmUpPeriodSec=10, maxQueueingTimeMs=500, clusterMode=false, clusterConfig=null, controller=com.alibaba.csp.sentinel.slots.block.flow.controller.DefaultController@5ce65a89}]}
+2026-12-02 22:32:22.551 INFO [SpiLoader] Found SPI implementation for SPI com.alibaba.csp.sentinel.init.InitFunc, provider=com.alibaba.csp.sentinel.metric.extension.MetricCallbackInit, aliasName=com.alibaba.csp.sentinel.metric.extension.MetricCallbackInit, isSingleton=true, isDefault=false, order=0
+2026-12-02 22:32:22.552 INFO [InitExecutor] Found init func: com.alibaba.csp.sentinel.metric.extension.MetricCallbackInit
+2026-12-02 22:32:22.553 INFO [InitExecutor] Executing com.alibaba.csp.sentinel.metric.extension.MetricCallbackInit with order 2147483647
+2026-12-02 22:32:22.556 INFO Add child <sentinel_default_context> to node <machine-root>
+2026-12-02 22:32:22.560 INFO [SpiLoader] Found SPI implementation for SPI com.alibaba.csp.sentinel.slotchain.SlotChainBuilder, provider=com.alibaba.csp.sentinel.slots.DefaultSlotChainBuilder, aliasName=com.alibaba.csp.sentinel.slots.DefaultSlotChainBuilder, isSingleton=true, isDefault=true, order=0
+2026-12-02 22:32:22.561 INFO [SlotChainProvider] Global slot chain builder resolved: com.alibaba.csp.sentinel.slots.DefaultSlotChainBuilder
+2026-12-02 22:32:22.562 INFO [SpiLoader] Found SPI implementation for SPI com.alibaba.csp.sentinel.slotchain.ProcessorSlot, provider=com.alibaba.csp.sentinel.slots.nodeselector.NodeSelectorSlot, aliasName=com.alibaba.csp.sentinel.slots.nodeselector.NodeSelectorSlot, isSingleton=false, isDefault=false, order=-10000
+2026-12-02 22:32:22.562 INFO [SpiLoader] Found SPI implementation for SPI com.alibaba.csp.sentinel.slotchain.ProcessorSlot, provider=com.alibaba.csp.sentinel.slots.clusterbuilder.ClusterBuilderSlot, aliasName=com.alibaba.csp.sentinel.slots.clusterbuilder.ClusterBuilderSlot, isSingleton=false, isDefault=false, order=-9000
+2026-12-02 22:32:22.562 INFO [SpiLoader] Found SPI implementation for SPI com.alibaba.csp.sentinel.slotchain.ProcessorSlot, provider=com.alibaba.csp.sentinel.slots.logger.LogSlot, aliasName=com.alibaba.csp.sentinel.slots.logger.LogSlot, isSingleton=true, isDefault=false, order=-8000
+2026-12-02 22:32:22.562 INFO [SpiLoader] Found SPI implementation for SPI com.alibaba.csp.sentinel.slotchain.ProcessorSlot, provider=com.alibaba.csp.sentinel.slots.statistic.StatisticSlot, aliasName=com.alibaba.csp.sentinel.slots.statistic.StatisticSlot, isSingleton=true, isDefault=false, order=-7000
+2026-12-02 22:32:22.563 INFO [SpiLoader] Found SPI implementation for SPI com.alibaba.csp.sentinel.slotchain.ProcessorSlot, provider=com.alibaba.csp.sentinel.slots.block.authority.AuthoritySlot, aliasName=com.alibaba.csp.sentinel.slots.block.authority.AuthoritySlot, isSingleton=true, isDefault=false, order=-6000
+2026-12-02 22:32:22.563 INFO [SpiLoader] Found SPI implementation for SPI com.alibaba.csp.sentinel.slotchain.ProcessorSlot, provider=com.alibaba.csp.sentinel.slots.system.SystemSlot, aliasName=com.alibaba.csp.sentinel.slots.system.SystemSlot, isSingleton=true, isDefault=false, order=-5000
+2026-12-02 22:32:22.563 INFO [SpiLoader] Found SPI implementation for SPI com.alibaba.csp.sentinel.slotchain.ProcessorSlot, provider=com.alibaba.csp.sentinel.slots.block.flow.FlowSlot, aliasName=com.alibaba.csp.sentinel.slots.block.flow.FlowSlot, isSingleton=true, isDefault=false, order=-2000
+2026-12-02 22:32:22.563 INFO [SpiLoader] Found SPI implementation for SPI com.alibaba.csp.sentinel.slotchain.ProcessorSlot, provider=com.alibaba.csp.sentinel.slots.block.degrade.DegradeSlot, aliasName=com.alibaba.csp.sentinel.slots.block.degrade.DegradeSlot, isSingleton=true, isDefault=false, order=-1000
+2026-12-02 22:32:22.564 INFO [SpiLoader] Found SPI implementation for SPI com.alibaba.csp.sentinel.slotchain.ProcessorSlot, provider=com.alibaba.csp.sentinel.slots.block.degrade.DefaultCircuitBreakerSlot, aliasName=com.alibaba.csp.sentinel.slots.block.degrade.DefaultCircuitBreakerSlot, isSingleton=true, isDefault=false, order=-1500
+2026-12-02 22:32:22.566 INFO Add child <logging-probe> to node <sentinel_default_context>
+2026-12-02 22:32:22.566 INFO [AuthorityRuleManager] Authority rules loaded: com.alibaba.csp.sentinel.slots.block.RuleManager@2d6d8735
+2026-12-02 22:32:22.571 INFO [SystemRuleManager] Current system check status: false, highestSystemLoad: 1.797693e+308, highestCpuUsage: 1.797693e+308, maxRt: 9223372036854775807, maxThread: 9223372036854775807, maxQps: 1.797693e+308
+2026-12-02 22:32:22.572 INFO [MetricExtensionProvider] No existing MetricExtension found
+blocked=100
+Filesystem     1K-blocks  Used Available Use% Mounted on
+tmpfs               1024     8      1016   1% /run/sentinel
+sentinel-block.log 67 bytes
+eagleeye/eagleeye-self.log 142 bytes
+overlay home logs absent
+Picked up JAVA_TOOL_OPTIONS: -Xmx160m -XX:+UseSerialGC -XX:MaxMetaspaceSize=96m -XX:MaxDirectMemorySize=64m -XX:ReservedCodeCacheSize=48m -Xss512k -Dcsp.sentinel.metric.flush.interval=0 -Dcsp.sentinel.log.output.type=console -Dcsp.sentinel.log.dir=/run/sentinel -DJM.LOG.PATH=/run/sentinel -Duser.home=/tmp/probe-home
+2026-12-02 22:32:22.572 WARNING No SPI configuration file,filename=META-INF/services/com.alibaba.csp.sentinel.metric.extension.MetricExtension,classloader=jdk.internal.loader.ClassLoaders$AppClassLoader@61a52fbd
