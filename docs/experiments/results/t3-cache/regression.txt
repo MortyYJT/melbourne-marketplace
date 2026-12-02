@@ -1,0 +1,19 @@
+command=./mvnw -B -pl marketplace-listing -am verify (JDK21)
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.118 s -- in com.melbournemarketplace.common.ServletResourceServerTests
+[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.041 s -- in com.melbournemarketplace.common.CommonComponentsTests
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.002 s -- in com.melbournemarketplace.common.MessageTelemetryTests
+[INFO] Tests run: 11, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 3.938 s -- in com.melbournemarketplace.listing.MetricsTests
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.337 s -- in com.melbournemarketplace.listing.ListingCacheUnavailableTests
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.305 s -- in com.melbournemarketplace.listing.TradabilityInboxTests
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.004 s -- in com.melbournemarketplace.listing.ListingApplicationTests
+[INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.666 s -- in com.melbournemarketplace.listing.ListingCacheTests
+[INFO] Tests run: 27, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.744 s -- in com.melbournemarketplace.listing.ListingCrudTests
+[INFO] Tests run: 20, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.549 s -- in com.melbournemarketplace.listing.ListingPublicationTests
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.004 s -- in com.melbournemarketplace.listing.TradeClientConfigurationTests
+[INFO] Tests run: 13, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 3.828 s -- in com.melbournemarketplace.listing.ListingCacheProtocolTests
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.204 s -- in com.melbournemarketplace.listing.ListingDatabaseBootstrapTests
+[INFO] Tests run: 75, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS
+[INFO] Total time:  17.001 s
+[INFO] Finished at: 2026-12-03T02:30:59+08:00

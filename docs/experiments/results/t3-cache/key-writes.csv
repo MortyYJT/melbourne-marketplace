@@ -1,0 +1,11 @@
+group,node,patch_db_guard,archive_db_guard
+A,0,PASS,PASS
+A,1,PASS,PASS
+B,0,PASS,PASS
+B,1,PASS,PASS
+C,0,PASS,PASS
+C,1,PASS,PASS
+D,0,PASS,PASS
+D,1,PASS,PASS
+E,0,PASS,PASS
+E,1,PASS,PASS

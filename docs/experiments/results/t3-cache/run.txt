@@ -1,0 +1,5 @@
+command=./mvnw -B -Pt3-cache -pl marketplace-listing -am verify 
+started_utc=2026-12-02T18:15:46Z
+finished_utc=2026-12-02T18:26:55Z
+elapsed_wall_seconds=669
+exit_code=0

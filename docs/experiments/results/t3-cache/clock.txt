@@ -1,0 +1,5 @@
+host_before_ms=1796235870782
+pg_clock_ms=1796235870857
+host_after_ms=1796235870866
+pg_minus_host_offset_bracket_ms=[-9,75]
+method=one read-only clock probe during the formal run; Docker exec overhead included; not continuous clock-drift monitoring
