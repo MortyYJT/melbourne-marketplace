@@ -6,6 +6,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import org.apache.rocketmq.client.producer.DefaultMQProducer;
 import org.apache.rocketmq.spring.core.RocketMQTemplate;
@@ -21,11 +22,14 @@ import org.testcontainers.utility.MountableFile;
 import static org.assertj.core.api.Assertions.*;
 import static org.awaitility.Awaitility.await;
 
-@SpringBootTest
+@SpringBootTest(properties="marketplace.trade.reservation-ttl=15s")
 class OutboxMqIT extends TradeInfrastructureTest {
     @Autowired JdbcTemplate jdbc;
     @Autowired PlatformTransactionManager transactions;
     @Autowired ObjectMapper json;
+    @Autowired ExpiryInbox expiryInbox;
+    @Autowired OfferService offers;
+    @Autowired TradeService trades;
 
     @Test void realOutboxReachesListingThroughRocketMqAndRetriesAfterBrokerFailure() throws Exception {
         jdbc.update("DELETE FROM outbox");
@@ -85,6 +89,41 @@ class OutboxMqIT extends TradeInfrastructureTest {
                 await().atMost(Duration.ofSeconds(60)).untilAsserted(() -> assertThat(listing.queryForObject("SELECT status FROM listings WHERE id=?",String.class,id)).isEqualTo("RESERVED"));
                 assertThat(listing.queryForObject("SELECT count(*) FROM inbox WHERE event_id=?",Integer.class,event)).isEqualTo(1);
                 System.out.println("MQ E2E PASS: broker failure -> retry -> SENT -> Listing RESERVED/inbox commit");
+                for(String topic:java.util.List.of("trade_expiration_v1","trade_lifecycle_v1")) {
+                    var topicResult=broker.execInContainer("env","JAVA_OPT_EXT=-Xms32m -Xmx64m","sh","mqadmin","updateTopic",
+                            "-n","namesrv:9876","-b","127.0.0.1:11911","-t",topic,"-r","1","-w","1");
+                    assertThat(topicResult.getExitCode()).as(topicResult.getStderr()).isZero();
+                    await().atMost(Duration.ofSeconds(30)).ignoreExceptions()
+                            .until(()->!producer.fetchPublishMessageQueues(topic).isEmpty());
+                }
+                var consumer=new ExpiryInboxConfiguration().expiryConsumer("127.0.0.1:19876",expiryInbox,json);
+                assertThat(consumer.getMaxReconsumeTimes()).isEqualTo(16);
+                consumer.start();
+                try {
+                    UUID listingId=Ids.newId(),owner=Ids.newId(),buyer=Ids.newId();
+                    jdbc.update("INSERT INTO tradable_listings VALUES (?,?,'ELIGIBLE',NULL,1,clock_timestamp())",listingId,owner);
+                    listing.update("INSERT INTO listings VALUES (?,?,'Chair','Chair','furniture','GOOD',1200,ARRAY['image'],'Carlton','AVAILABLE',1,1,false,clock_timestamp(),clock_timestamp())",listingId,owner);
+                    var offer=json.readValue(offers.execute(listingId,buyer,UUID.randomUUID(),OfferExecution.Operation.SUBMIT,1200L).body(),Offer.class);
+                    var trade=json.readValue(offers.execute(offer.id(),owner,UUID.randomUUID(),OfferExecution.Operation.ACCEPT,null).body(),TradeView.class);
+                    UUID expiryEvent=jdbc.queryForObject("SELECT event_id FROM outbox WHERE aggregate_id=? AND event_type='TradeExpirationCheckRequested'",UUID.class,trade.id());
+                    publisher.poll();
+                    assertThat(jdbc.queryForObject("SELECT status FROM outbox WHERE event_id=?",String.class,expiryEvent)).isEqualTo("SENT");
+                    assertThat(trades.get(trade.id(),buyer).status()).isEqualTo("RESERVED");
+                    assertThat(jdbc.queryForObject("SELECT count(*) FROM inbox WHERE event_id=?",Integer.class,expiryEvent)).isZero();
+                    await().atMost(Duration.ofSeconds(60)).untilAsserted(()-> {
+                        var cancelled=trades.get(trade.id(),buyer);
+                        assertThat(cancelled.cancellationReason()).isEqualTo("PAYMENT_TIMEOUT");
+                        assertThat(cancelled.cancelledAt()).isAfterOrEqualTo(trade.paymentDueAt());
+                        assertThat(jdbc.queryForObject("SELECT count(*) FROM inbox WHERE event_id=?",Integer.class,expiryEvent)).isEqualTo(1);
+                        assertThat(jdbc.queryForObject("SELECT status FROM tradable_listings WHERE listing_id=?",String.class,listingId)).isEqualTo("ELIGIBLE");
+                    });
+                    publisher.poll();
+                    await().atMost(Duration.ofSeconds(30)).untilAsserted(()-> {
+                        assertThat(listing.queryForObject("SELECT status FROM listings WHERE id=?",String.class,listingId)).isEqualTo("AVAILABLE");
+                        assertThat(listing.queryForObject("SELECT tradability_version FROM listings WHERE id=?",Long.class,listingId)).isEqualTo(3);
+                    });
+                    System.out.println("MQ EXPIRY PASS: accept -> exact dueAt timer -> Trade CANCELLED/PAYMENT_TIMEOUT + inbox -> Listing AVAILABLE v3");
+                } finally {consumer.shutdown();}
             } finally {template.destroy();process.destroy();if(!process.waitFor(10,TimeUnit.SECONDS))process.destroyForcibly();}
         }
     }
