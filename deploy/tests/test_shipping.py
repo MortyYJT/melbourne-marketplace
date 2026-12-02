@@ -210,11 +210,14 @@ if args[0]=='inspect':
   version=(root/'data-version').read_text() if (root/'data-version').exists() else 'old'
   image=('apache/rocketmq' if service.startswith('rocketmq-') else 'redis' if service=='cache-redis' else service)+':test-'+version
  print('sha256:'+hashlib.sha256(image.encode()).hexdigest());sys.exit(0)
+if args[:2]==['network','inspect']:
+ print(os.environ.get('TEST_EDGE_CIDR','172.18.0.0/16'));sys.exit(0)
 if args[:2]==['network','ls']:
  if os.environ.get('UNMANAGED')=='network':print('unmanaged-network')
  sys.exit(0)
 if args[0]!='compose':sys.exit(0)
 assert args[args.index('-p')+1]=='marketplace'
+assert os.environ['EDGE_CIDR']==os.environ.get('TEST_EDGE_CIDR','172.18.0.0/16')
 operation=args[args.index('-f')+2]
 fail=release==os.environ.get('FAIL_RELEASE')
 if operation in ['build','ps'] and fail and os.environ.get('FAIL_PHASE')==operation:sys.exit(1)
@@ -405,6 +408,16 @@ elif operation=='exec':
     def activate(self, stage):
         return subprocess.run(['sh', str(stage / 'deploy/deploy.sh')], env={**self.env, 'IMAGE_TAG': (stage / 'REVISION').read_text().strip()[:12]},
                               capture_output=True, text=True)
+
+    def test_invalid_edge_cidr_prevents_compose_activation(self):
+        for i, cidr in enumerate(['', 'fd00::/64', '999.18.0.0/16', '172.18.0.0/33']):
+            with self.subTest(cidr=cidr):
+                self.env['TEST_EDGE_CIDR'] = cidr
+                result = self.activate(self.stage('bad-cidr-' + str(i), str(i + 1) * 40))
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn('Edge network must have an IPv4 CIDR', result.stdout + result.stderr)
+        calls = [args for _, args in map(json.loads, (self.root / 'docker-log').read_text().splitlines())]
+        self.assertFalse(any(args[0] == 'compose' for args in calls))
 
     def test_success_promotes_immutable_release_after_health(self):
         self.env['COLD_NGINX']='1'

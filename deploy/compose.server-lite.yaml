@@ -20,7 +20,7 @@ services:
       - ../web:/usr/share/nginx/html:ro
       - ./nginx.conf:/etc/nginx/templates/nginx.conf.template:ro
     environment:
-      EDGE_CIDR: ${EDGE_CIDR:-127.0.0.1/32}
+      EDGE_CIDR: ${EDGE_CIDR:?Set EDGE_CIDR}
       NGINX_ENVSUBST_OUTPUT_DIR: /etc/nginx
       NGINX_ENVSUBST_FILTER: '^EDGE_CIDR$'
     depends_on: [gateway]
@@ -32,6 +32,7 @@ services:
   gateway:
     <<: *jvm
     mem_limit: 384m
+    tmpfs: ['/run/sentinel:rw,noexec,nosuid,size=1m,uid=10001,gid=10001,mode=0700']
     image: marketplace/${RELEASE_ID:-local}/gateway:${IMAGE_TAG:-local}
     build:
       context: .
@@ -40,7 +41,7 @@ services:
         MODULE: marketplace-gateway
     environment:
       <<: *jvm-environment
-      JAVA_TOOL_OPTIONS: -Xmx160m -XX:+UseSerialGC -XX:MaxMetaspaceSize=96m -XX:MaxDirectMemorySize=64m -XX:ReservedCodeCacheSize=48m -Xss512k
+      JAVA_TOOL_OPTIONS: -Xmx160m -XX:+UseSerialGC -XX:MaxMetaspaceSize=96m -XX:MaxDirectMemorySize=64m -XX:ReservedCodeCacheSize=48m -Xss512k -Dcsp.sentinel.metric.flush.interval=0 -Dcsp.sentinel.log.output.type=console -Dcsp.sentinel.log.dir=/run/sentinel -DJM.LOG.PATH=/run/sentinel
       USER_URL: http://user:8081
       LISTING_URL: http://listing:8082
       TRADE_URL: http://trade:8083
@@ -82,6 +83,7 @@ services:
   listing:
     <<: *jvm
     mem_limit: 384m
+    tmpfs: ['/run/sentinel:rw,noexec,nosuid,size=1m,uid=10001,gid=10001,mode=0700']
     image: marketplace/${RELEASE_ID:-local}/listing:${IMAGE_TAG:-local}
     build:
       context: .
@@ -93,7 +95,7 @@ services:
       - ${MARKETPLACE_SECRETS}/internal.env
     environment:
       <<: *jvm-environment
-      JAVA_TOOL_OPTIONS: -Xmx160m -XX:+UseSerialGC -XX:MaxMetaspaceSize=96m -XX:MaxDirectMemorySize=32m -XX:ReservedCodeCacheSize=48m -Xss512k
+      JAVA_TOOL_OPTIONS: -Xmx160m -XX:+UseSerialGC -XX:MaxMetaspaceSize=96m -XX:MaxDirectMemorySize=32m -XX:ReservedCodeCacheSize=48m -Xss512k -Dcsp.sentinel.metric.flush.interval=0 -Dcsp.sentinel.log.output.type=console -Dcsp.sentinel.log.dir=/run/sentinel -DJM.LOG.PATH=/run/sentinel
       MARKETPLACE_MQ_ENABLED: 'true'
       ROCKETMQ_NAMESRV: rocketmq-namesrv:9876
       USER_URL: http://user:8081
@@ -111,6 +113,7 @@ services:
   trade:
     <<: *jvm
     mem_limit: 384m
+    tmpfs: ['/run/sentinel:rw,noexec,nosuid,size=1m,uid=10001,gid=10001,mode=0700']
     image: marketplace/${RELEASE_ID:-local}/trade:${IMAGE_TAG:-local}
     build:
       context: .
@@ -122,7 +125,7 @@ services:
       - ${MARKETPLACE_SECRETS}/internal.env
     environment:
       <<: *jvm-environment
-      JAVA_TOOL_OPTIONS: -Xmx160m -XX:+UseSerialGC -XX:MaxMetaspaceSize=96m -XX:MaxDirectMemorySize=32m -XX:ReservedCodeCacheSize=48m -Xss512k
+      JAVA_TOOL_OPTIONS: -Xmx160m -XX:+UseSerialGC -XX:MaxMetaspaceSize=96m -XX:MaxDirectMemorySize=32m -XX:ReservedCodeCacheSize=48m -Xss512k -Dcsp.sentinel.metric.flush.interval=0 -Dcsp.sentinel.log.output.type=console -Dcsp.sentinel.log.dir=/run/sentinel -DJM.LOG.PATH=/run/sentinel
       MARKETPLACE_MQ_ENABLED: 'true'
       ROCKETMQ_NAMESRV: rocketmq-namesrv:9876
       USER_URL: http://user:8081

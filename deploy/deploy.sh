@@ -45,7 +45,11 @@ compose_release() {
     directory=$1
     shift
     release_edge=$(cat "$directory/EDGE_NETWORK")
-    release_edge_cidr=$(docker network inspect "$release_edge" --format '{{(index .IPAM.Config 0).Subnet}}')
+    release_edge_cidr=$(docker network inspect "$release_edge" --format '{{(index .IPAM.Config 0).Subnet}}') || return 1
+    printf '%s\n' "$release_edge_cidr" | awk -F '[./]' '
+        NF != 5 {exit 1}
+        {for (i=1; i<=5; i++) if ($i !~ /^[0-9]+$/ || $i > (i==5 ? 32 : 255)) exit 1}
+    ' || { echo 'Edge network must have an IPv4 CIDR.' >&2; return 1; }
     MARKETPLACE_SECRETS="$root/secrets" IMAGE_TAG=$(cut -c1-12 "$directory/REVISION") \
     RELEASE_ID=$(basename "$directory") EDGE_NETWORK="$release_edge" EDGE_CIDR="$release_edge_cidr" \
         docker compose -p "$project" -f "$directory/deploy/compose.server-lite.yaml" "$@"

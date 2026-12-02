@@ -12,7 +12,7 @@ class MqComposeTests(unittest.TestCase):
     def test_mq_is_always_enabled_private_pinned_and_bounded(self):
         result = subprocess.run(['docker', 'compose', '-f', str(DEPLOY / 'compose.server-lite.yaml'),
                                  'config', '--no-env-resolution', '--format', 'json'],
-                                env={**os.environ, 'MARKETPLACE_SECRETS': '/unused', 'EDGE_NETWORK': 'test-edge'},
+                                env={**os.environ, 'MARKETPLACE_SECRETS': '/unused', 'EDGE_NETWORK': 'test-edge', 'EDGE_CIDR': '172.18.0.0/16'},
                                 capture_output=True, text=True, check=True)
         services = json.loads(result.stdout)['services']
         image = 'apache/rocketmq:5.3.2@sha256:4a80ff5cd4b0a3d3ef6dc338ce2028a85bd995648cb3aa5c3e753746d2dbc587'

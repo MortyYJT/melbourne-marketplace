@@ -119,6 +119,7 @@ created_network = False
 try:
     command([docker, 'network', 'create', edge])
     created_network = True
+    env['EDGE_CIDR'] = command([docker, 'network', 'inspect', edge, '--format', '{{(index .IPAM.Config 0).Subnet}}']).stdout.strip()
     release = activate(args.bundle.resolve(), 'a')
     credentials = {'email': project + '@example.test', 'password': 'Test-password-42'}
     api(release, '/api/v1/auth/register', {**credentials, 'displayName': 'Local data test'})
