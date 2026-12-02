@@ -48,7 +48,7 @@ public class ServletResourceServerAutoConfiguration {
         return http.csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(routes -> routes
-                        .requestMatchers("/actuator/health", "/actuator/health/**", "/internal", "/internal/**").permitAll()
+                        .requestMatchers("/actuator/prometheus", "/actuator/health", "/actuator/health/**", "/internal", "/internal/**").permitAll()
                         .anyRequest().authenticated())
                 .exceptionHandling(errors -> errors
                         .authenticationEntryPoint((request, response, exception) ->

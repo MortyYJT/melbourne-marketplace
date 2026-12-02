@@ -89,7 +89,7 @@ class ExpiryTests extends TradeInfrastructureTest {
         var due=reserve();overdue(due);var future=reserve();var paid=reserve();command(paid,TradeExecution.Operation.PAY);overdue(paid);
         var cancelled=reserve();command(cancelled,TradeExecution.Operation.CANCEL);overdue(cancelled);
         assertThat(expiryMapper.candidates(expiryMapper.now())).extracting(ExpiryService.Trigger::tradeId).containsExactly(due.id());
-        var scan=new ExpiryScan(expiryMapper,expiry);var barrier=new CyclicBarrier(2);
+        var scan=new ExpiryScan(expiryMapper,expiry,new io.micrometer.core.instrument.simple.SimpleMeterRegistry());var barrier=new CyclicBarrier(2);
         try(var pool=Executors.newFixedThreadPool(2)) {
             var a=pool.submit(()->{barrier.await();return scan.scan();});
             var b=pool.submit(()->{barrier.await();return scan.scan();});
@@ -182,12 +182,12 @@ class ExpiryTests extends TradeInfrastructureTest {
                 statement.setObject(1,locked.listing());statement.executeQuery().close();
             }
             assertThat(expiry.expire(trigger(locked))).isEqualTo(ExpiryService.Outcome.BUSY);
-            assertThat(new ExpiryScan(expiryMapper,expiry).scan()).isEqualTo(1);
+            assertThat(new ExpiryScan(expiryMapper,expiry,new io.micrometer.core.instrument.simple.SimpleMeterRegistry()).scan()).isEqualTo(1);
             assertThat(view(locked).status()).isEqualTo("RESERVED");
             assertThat(view(free).status()).isEqualTo("CANCELLED");
             connection.commit();
         }
-        assertThat(new ExpiryScan(expiryMapper,expiry).scan()).isEqualTo(1);
+        assertThat(new ExpiryScan(expiryMapper,expiry,new io.micrometer.core.instrument.simple.SimpleMeterRegistry()).scan()).isEqualTo(1);
         assertThat(view(locked).status()).isEqualTo("CANCELLED");
     }
     @Test void failedOutboxRollsBackTheExpiryButDoesNotStarveOtherScanCandidates() throws Exception {
@@ -198,11 +198,11 @@ class ExpiryTests extends TradeInfrastructureTest {
             assertThat(view(failed).status()).isEqualTo("RESERVED");
             assertThat(view(failed).version()).isEqualTo(1);
             assertThat(jdbc.queryForObject("SELECT status FROM tradable_listings WHERE listing_id=?",String.class,failed.listing())).isEqualTo("RESERVED");
-            assertThat(new ExpiryScan(expiryMapper,expiry).scan()).isEqualTo(1);
+            assertThat(new ExpiryScan(expiryMapper,expiry,new io.micrometer.core.instrument.simple.SimpleMeterRegistry()).scan()).isEqualTo(1);
             assertThat(view(good).status()).isEqualTo("CANCELLED");
             assertThat(jdbc.queryForObject("SELECT count(*) FROM outbox WHERE aggregate_id=?",Integer.class,failed.listing())).isEqualTo(1);
         } finally {jdbc.execute("ALTER TABLE outbox DROP CONSTRAINT reject_expiry_test");}
-        assertThat(new ExpiryScan(expiryMapper,expiry).scan()).isEqualTo(1);
+        assertThat(new ExpiryScan(expiryMapper,expiry,new io.micrometer.core.instrument.simple.SimpleMeterRegistry()).scan()).isEqualTo(1);
     }
 
 }

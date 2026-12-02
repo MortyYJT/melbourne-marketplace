@@ -2,6 +2,8 @@ package com.melbournemarketplace.listing;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
+import com.melbournemarketplace.common.MessageTelemetry;
+import io.micrometer.tracing.Span;
 import org.apache.rocketmq.client.consumer.DefaultMQPushConsumer;
 import org.apache.rocketmq.client.consumer.listener.ConsumeConcurrentlyStatus;
 import org.apache.rocketmq.client.consumer.listener.MessageListenerConcurrently;
@@ -17,7 +19,7 @@ import org.springframework.context.annotation.Configuration;
 class InboxConfiguration {
     @Bean(initMethod="start",destroyMethod="shutdown")
     DefaultMQPushConsumer tradabilityConsumer(@Value("${marketplace.mq.name-server:localhost:9876}") String address,
-            TradabilityInbox inbox,ObjectMapper json) throws Exception {
+            TradabilityInbox inbox,ObjectMapper json,MessageTelemetry telemetry) throws Exception {
         var consumer=new DefaultMQPushConsumer("listing-tradability-v1");
         consumer.setNamesrvAddr(address);
         consumer.setConsumeThreadMin(1);
@@ -26,7 +28,11 @@ class InboxConfiguration {
         consumer.subscribe("trade_listing_tradability_v1","ListingTradabilityChanged");
         consumer.registerMessageListener((MessageListenerConcurrently)(messages,context) -> {
             try {
-                for(var message:messages) inbox.accept(json.readValue(message.getBody(),TradabilityEvent.class));
+                for(var message:messages) {
+                    try(var scope=telemetry.start("listing inbox",message.getProperties(),message.getUserProperty("correlationId"),Span.Kind.CONSUMER)) {
+                        inbox.accept(json.readValue(message.getBody(),TradabilityEvent.class));
+                    }
+                }
                 return ConsumeConcurrentlyStatus.CONSUME_SUCCESS;
             } catch(IOException | RuntimeException exception) {
                 LoggerFactory.getLogger(InboxConfiguration.class).error("Tradability delivery failed; broker will retry",exception);

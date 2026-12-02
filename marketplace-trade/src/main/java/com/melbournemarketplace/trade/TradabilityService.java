@@ -1,6 +1,7 @@
 package com.melbournemarketplace.trade;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.melbournemarketplace.common.MessageTelemetry;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.melbournemarketplace.common.BusinessException;
 import com.melbournemarketplace.common.ErrorCode;
@@ -27,7 +28,8 @@ class TradabilityService {
                  long version, Instant occurredAt, String correlationId) {}
     private final TradabilityMapper database;
     private final ObjectMapper json;
-    TradabilityService(TradabilityMapper database, ObjectMapper json) { this.database = database; this.json = json; }
+    private final MessageTelemetry telemetry;
+    TradabilityService(TradabilityMapper database, ObjectMapper json, MessageTelemetry telemetry) { this.telemetry=telemetry; this.database = database; this.json = json; }
 
     TradabilityState get(UUID id) {
         var state = database.find(id);
@@ -77,7 +79,7 @@ class TradabilityService {
         var event = new Event(Ids.newId(), "ListingTradabilityChanged", 1, "TradableListing",
                 state.listingId(), state.sellerId(), state.status(), state.activeTradeId(),
                 state.version(), state.updatedAt(), correlationId);
-        database.enqueue(event, json.writeValueAsString(event));
+        database.enqueue(event, json.writeValueAsString(event), json.writeValueAsString(telemetry.capture()));
         return Result.success(state);
     }
 }

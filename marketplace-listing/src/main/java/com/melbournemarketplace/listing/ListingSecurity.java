@@ -28,7 +28,7 @@ class ListingSecurity {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(routes -> routes
                         .requestMatchers(paths.matcher(HttpMethod.GET, "/api/v1/listings"), publicDetail).permitAll()
-                        .requestMatchers("/actuator/health", "/actuator/health/**", "/internal", "/internal/**").permitAll()
+                        .requestMatchers("/actuator/prometheus", "/actuator/health", "/actuator/health/**", "/internal", "/internal/**").permitAll()
                         .anyRequest().authenticated())
                 .exceptionHandling(errors -> errors
                         .authenticationEntryPoint((request, response, exception) -> problem(json, request, response, ErrorCode.UNAUTHENTICATED))

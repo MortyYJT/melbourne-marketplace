@@ -1,0 +1,10 @@
+# Attach only the local observability services to scripts/dev-up.sh's private app network.
+services:
+  prometheus:
+    networks: [default, marketplace]
+  jaeger:
+    networks: [default, marketplace]
+networks:
+  marketplace:
+    external: true
+    name: marketplace-dev_backend

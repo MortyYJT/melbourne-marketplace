@@ -20,7 +20,7 @@ public class T2PublisherWorker {
         producer.setRetryTimesWhenSendFailed(0);producer.setRetryTimesWhenSendAsyncFailed(0);
         var template=new RocketMQTemplate();template.setProducer(producer);template.afterPropertiesSet();
         Runtime.getRuntime().addShutdownHook(new Thread(template::destroy));
-        var sender=new RocketOutboxSender(template,context.getBean(ObjectMapper.class));
+        var sender=new RocketOutboxSender(template,context.getBean(ObjectMapper.class),context.getBean(com.melbournemarketplace.common.MessageTelemetry.class),context.getBean(io.micrometer.core.instrument.MeterRegistry.class));
         var losses=new AtomicInteger();
         var publisher=new OutboxPublisher(context.getBean(JdbcTemplate.class),context.getBean(PlatformTransactionManager.class),event->{
             sender.send(event);
