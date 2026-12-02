@@ -1,0 +1,8 @@
+# Host-only experiment; no PG connection is created without this profile.
+server:
+  address: 127.0.0.1
+marketplace:
+  baseline:
+    url: ${BASELINE_DB_URL:jdbc:postgresql://localhost:5432/listing_db}
+    username: ${BASELINE_DB_USERNAME:listing_search_baseline}
+    password: ${BASELINE_DB_PASSWORD}

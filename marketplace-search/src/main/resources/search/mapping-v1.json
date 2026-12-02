@@ -1,0 +1,78 @@
+{
+  "settings": {
+    "number_of_shards": 1,
+    "number_of_replicas": 0,
+    "index.translog.durability": "request"
+  },
+  "mappings": {
+    "dynamic": "strict",
+    "properties": {
+      "id": {
+        "type": "keyword"
+      },
+      "sellerId": {
+        "type": "keyword"
+      },
+      "category": {
+        "type": "keyword"
+      },
+      "condition": {
+        "type": "keyword"
+      },
+      "status": {
+        "type": "keyword"
+      },
+      "suburb": {
+        "type": "keyword"
+      },
+      "imageRefs": {
+        "type": "keyword"
+      },
+      "title": {
+        "type": "text",
+        "analyzer": "english",
+        "fields": {
+          "keyword": {
+            "type": "keyword",
+            "ignore_above": 256
+          }
+        }
+      },
+      "description": {
+        "type": "text",
+        "analyzer": "english"
+      },
+      "location": {
+        "type": "geo_point"
+      },
+      "priceCents": {
+        "type": "long",
+        "coerce": false
+      },
+      "readVersion": {
+        "type": "long",
+        "coerce": false
+      },
+      "contentVersion": {
+        "type": "long",
+        "coerce": false
+      },
+      "tradabilityVersion": {
+        "type": "long",
+        "coerce": false
+      },
+      "createdAt": {
+        "type": "date"
+      },
+      "updatedAt": {
+        "type": "date"
+      },
+      "visible": {
+        "type": "boolean"
+      },
+      "deleted": {
+        "type": "boolean"
+      }
+    }
+  }
+}

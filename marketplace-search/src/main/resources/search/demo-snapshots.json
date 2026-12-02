@@ -1,0 +1,65 @@
+[
+  {
+    "id": "01950000-0000-7000-8000-000000000001",
+    "sellerId": "01950000-0000-7000-8000-000000000999",
+    "title": "Garden chairs",
+    "description": "Local experiment fixture; no real transaction.",
+    "category": "furniture",
+    "condition": "GOOD",
+    "status": "AVAILABLE",
+    "suburb": "Carlton",
+    "priceCents": 2500,
+    "readVersion": 1,
+    "contentVersion": 1,
+    "tradabilityVersion": 1,
+    "createdAt": "2026-12-01T00:00:00Z",
+    "updatedAt": "2026-12-01T00:00:00Z",
+    "visible": true,
+    "deleted": false,
+    "imageRefs": [
+      "demo/item.jpg"
+    ]
+  },
+  {
+    "id": "01950000-0000-7000-8000-000000000002",
+    "sellerId": "01950000-0000-7000-8000-000000000999",
+    "title": "Study desk",
+    "description": "Local experiment fixture; no real transaction.",
+    "category": "furniture",
+    "condition": "GOOD",
+    "status": "AVAILABLE",
+    "suburb": "Fitzroy",
+    "priceCents": 5000,
+    "readVersion": 1,
+    "contentVersion": 1,
+    "tradabilityVersion": 1,
+    "createdAt": "2026-12-01T00:00:00Z",
+    "updatedAt": "2026-12-01T00:00:00Z",
+    "visible": true,
+    "deleted": false,
+    "imageRefs": [
+      "demo/item.jpg"
+    ]
+  },
+  {
+    "id": "01950000-0000-7000-8000-000000000003",
+    "sellerId": "01950000-0000-7000-8000-000000000999",
+    "title": "Coffee table",
+    "description": "Local experiment fixture; no real transaction.",
+    "category": "furniture",
+    "condition": "GOOD",
+    "status": "AVAILABLE",
+    "suburb": "Richmond",
+    "priceCents": 7500,
+    "readVersion": 1,
+    "contentVersion": 1,
+    "tradabilityVersion": 1,
+    "createdAt": "2026-12-01T00:00:00Z",
+    "updatedAt": "2026-12-01T00:00:00Z",
+    "visible": true,
+    "deleted": false,
+    "imageRefs": [
+      "demo/item.jpg"
+    ]
+  }
+]
