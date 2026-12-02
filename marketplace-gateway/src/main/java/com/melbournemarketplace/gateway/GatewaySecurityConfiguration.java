@@ -100,7 +100,8 @@ class GatewaySecurityConfiguration {
         var publicRequests = new OrServerWebExchangeMatcher(profile,
                 ServerWebExchangeMatchers.pathMatchers(HttpMethod.POST, "/api/v1/auth/register",
                         "/api/v1/auth/login", "/api/v1/auth/refresh"),
-                ServerWebExchangeMatchers.pathMatchers(HttpMethod.GET, "/actuator/prometheus", "/api/v1/health",
+                ServerWebExchangeMatchers.pathMatchers(HttpMethod.GET, "/api/v1/search/listings",
+                        "/actuator/prometheus", "/api/v1/health",
                         "/actuator/health", "/actuator/health/**"));
         // Permit anonymous listing reads without bypassing bearer authentication when supplied.
         var listingReads = new OrServerWebExchangeMatcher(

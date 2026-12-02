@@ -1,8 +1,22 @@
 spring:
+  jackson:
+    deserialization:
+      accept-float-as-int: false
+      fail-on-unknown-properties: true
+    mapper:
+      allow-coercion-of-scalars: false
   application:
     name: marketplace-search
 server:
   port: 8084
+marketplace:
+  search:
+    es-uri: ${SEARCH_ES_URI:http://localhost:9200}
+    cursor-key: ${SEARCH_CURSOR_KEY:}
+logging:
+  structured:
+    format:
+      console: ecs
 
 management:
   endpoints:

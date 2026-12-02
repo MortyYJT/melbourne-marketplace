@@ -4,6 +4,7 @@
 | --- | --- |
 | [user-api.yaml](user-api.yaml) | OpenAPI 3.1 user registration, login, refresh, logout, profiles and internal JWKS |
 | [listing-api.yaml](listing-api.yaml) | Owned draft CRUD/archive, public browse and idempotent publish/unpublish |
+| [search-api.yaml](search-api.yaml) | Optional public English full-text/filter/centroid search with 60-second PIT cursors |
 | [tradable-listings-api.yaml](tradable-listings-api.yaml) | Trade-owned eligibility commands and current state; all `/internal/**` require X-Internal-Token |
 | [listing-tradability-changed.schema.json](listing-tradability-changed.schema.json) | Trade outbox -> Listing inbox full-snapshot event, schema version 1 |
 | [trade-api.yaml](trade-api.yaml) | M3-00 draft: private offers, reservation/trade history and simulated payment/handover/cancel |

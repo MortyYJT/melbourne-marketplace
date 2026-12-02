@@ -1,0 +1,112 @@
+openapi: 3.1.0
+info:
+  title: Marketplace public search
+  version: 1.0.0
+  description: |
+    Optional local/experimental, eventually consistent read model, never trading authority.
+    GET /api/v1/search/listings searches English title/description (title boosted), with AND terms.
+    No keyword query means all matching public documents. Filters combine with AND.
+    Only visible=true AND deleted=false documents in the PIT snapshot are returned.
+    A PIT freezes visibility/version at its opening: a later archive/change may remain in that
+    snapshot until its cursor expires. Start a fresh search for current indexed state; Trade
+    still authorizes acceptance. No owner-only results, address, email, or precise-location inputs.
+    Geo uses only named suburb centroids from the pinned ABS 2021 subset (see search README).
+    Unknown document centroids are omitted from every geo query. Distances are area-level
+    approximations, rounded to 0.1 km; origin accepts no latitude/longitude/address parameters.
+    Sort is relevance descending, distance ascending, or createdAt descending; explicit id ASC
+    breaks ties (PIT adds its internal shard tie-breaker). Forward-only PIT/search_after cursors
+    are signed, opaque and bound to every original query parameter and page size. Repeat those
+    parameters with the next cursor. Absolute lifetime is 60 seconds from the first page,
+    not extended by pagination. Restart after expiry, process restart, or invalid PIT. Configure
+    a shared cursor signing key for multiple instances; it is random per process by default.
+    Abandoned PITs expire automatically; the service closes a PIT after the final page. No totals
+    or offsets, no SQL fallback, no retries. This read API needs no Idempotency-Key or bearer.
+    Gateway search routing is opt-in; disabled is 404, enabled backend failure/timeout is 503.
+servers:
+  - url: /
+paths:
+  /api/v1/search/listings:
+    get:
+      operationId: searchListings
+      summary: Search public listing snapshots
+      security: []
+      parameters:
+        - {$ref: 'user-api.yaml#/components/parameters/CorrelationId'}
+        - {name: q, in: query, schema: {type: string, maxLength: 200}, description: English text; blank is treated as absent.}
+        - {name: category, in: query, schema: {type: string, maxLength: 40, pattern: '^[a-z][a-z0-9-]*$'}}
+        - {name: minPriceCents, in: query, schema: {type: integer, minimum: 0, maximum: 9007199254740991}}
+        - {name: maxPriceCents, in: query, schema: {type: integer, minimum: 0, maximum: 9007199254740991}, description: Must not be less than minPriceCents.}
+        - {name: condition, in: query, schema: {type: string, enum: [NEW, LIKE_NEW, GOOD, FAIR, POOR]}}
+        - {name: status, in: query, schema: {type: string, enum: [AVAILABLE, RESERVED, SOLD]}, description: Absent means all public statuses.}
+        - name: originSuburb
+          in: query
+          description: Case-insensitive Carlton, Fitzroy, Brunswick, Melbourne, Southbank or Richmond. Required iff radiusKm is set or sort=DISTANCE.
+          schema: {type: string, maxLength: 100}
+        - {name: radiusKm, in: query, schema: {type: number, minimum: 0.1, maximum: 100}}
+        - {name: sort, in: query, schema: {type: string, enum: [RELEVANCE, DISTANCE, NEWEST], default: RELEVANCE}}
+        - {name: size, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 20}}
+        - {name: cursor, in: query, schema: {type: string, maxLength: 16384}, description: Opaque nextCursor from the preceding page.}
+      responses:
+        '200':
+          description: Snapshot page, no-store. Null nextCursor means no more results; no exact total is computed.
+          headers:
+            Cache-Control: {schema: {type: string, const: no-store}}
+            X-Correlation-Id: {$ref: 'user-api.yaml#/components/headers/CorrelationId'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SearchPage'}
+        '400': {$ref: '#/components/responses/InvalidQuery'}
+        '404': {$ref: '#/components/responses/NotConfigured'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+        default: {$ref: '#/components/responses/Unexpected'}
+components:
+  responses:
+    InvalidQuery:
+      description: VALIDATION_FAILED, including invalid/expired/mismatched cursor, missing geo origin, unknown centroid or invalid filter.
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+    NotConfigured:
+      description: NOT_FOUND at the gateway when search is not configured.
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+    Unavailable:
+      description: UPSTREAM_UNAVAILABLE; no SQL browse fallback.
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+    Unexpected:
+      description: Generic INTERNAL_ERROR without stack trace or exception text.
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+  schemas:
+    Problem:
+      $ref: 'user-api.yaml#/components/schemas/Problem'
+    SearchPage:
+      type: object
+      additionalProperties: false
+      required: [items, nextCursor, cursorExpiresAt]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/SearchItem'}}
+        nextCursor: {type: [string, 'null']}
+        cursorExpiresAt: {type: [string, 'null'], format: date-time, description: Absolute UTC expiry; null on final page.}
+    SearchItem:
+      type: object
+      additionalProperties: false
+      required: [id, sellerId, title, description, category, condition, status, suburb, priceCents, imageRefs, createdAt, updatedAt, distanceKm]
+      properties:
+        id: {type: string, format: uuid}
+        sellerId: {type: string, format: uuid}
+        title: {type: string}
+        description: {type: string}
+        category: {type: string}
+        condition: {type: string, enum: [NEW, LIKE_NEW, GOOD, FAIR, POOR]}
+        status: {type: string, enum: [AVAILABLE, RESERVED, SOLD]}
+        suburb: {type: string}
+        priceCents: {type: integer, minimum: 0, maximum: 9007199254740991, description: AUD cents.}
+        imageRefs: {type: array, items: {type: string}}
+        createdAt: {type: string, format: date-time}
+        updatedAt: {type: string, format: date-time}
+        distanceKm: {type: [number, 'null'], minimum: 0, description: Approximate centroid distance; null without a geo query.}
