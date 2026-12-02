@@ -6,6 +6,25 @@ of the Maven artifact version. See the [release steps](deploy/README.md#release-
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-03
+
+### Added
+- Traffic governance ([ADR-012](docs/adr/ADR-012-traffic-governance.md)): gateway token buckets
+  per client IP, per user and for login/register, answering 429 with `Retry-After`; local
+  per-gateway caps for auth, reads and writes; per-listing limits on hot detail reads and offer
+  submissions.
+- Listing→Trade calls run behind a concurrency limit and a circuit breaker. When Trade is slow
+  or down, publish/unpublish answer 503 and a retry with the same idempotency key resends the
+  identical command.
+
+### Changed
+- The gateway sees the real client IP: nginx trusts `X-Forwarded-For` only from the edge proxy
+  network and forwards a single value.
+- Every upstream call has a timeout inside a 10 s request budget; no new HTTP retries.
+- If the limiter Redis is down or hung, requests are admitted; the gateway's Redis command
+  queues are bounded so a hung Redis cannot exhaust its memory.
+- JVM container logs on the server rotate at 3 × 10 MB.
+
 ## [0.7.0] - 2026-12-03
 
 ### Added
@@ -74,7 +93,8 @@ of the Maven artifact version. See the [release steps](deploy/README.md#release-
 - First server deployment and correlated firewall errors.
 - Deployed commit: `71c7b16`.
 
-[Unreleased]: https://github.com/MortyYJT/melbourne-marketplace/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/MortyYJT/melbourne-marketplace/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/MortyYJT/melbourne-marketplace/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/MortyYJT/melbourne-marketplace/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/MortyYJT/melbourne-marketplace/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/MortyYJT/melbourne-marketplace/compare/v0.4.0...v0.5.0
