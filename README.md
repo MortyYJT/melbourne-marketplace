@@ -2,14 +2,14 @@
 
 [![CI](https://github.com/MortyYJT/melbourne-marketplace/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/MortyYJT/melbourne-marketplace/actions/workflows/ci.yml)
 
-Melbourne Marketplace is a learning-oriented Java backend for a local C2C second-hand marketplace serving Melbourne residents and students. Five services separate gateway routing, users, listings, trades and search; the engineering roadmap focuses on explainable concurrency, reliable events, caching, search and service governance. This skeleton provides independent application startup and health checks; business features follow the [roadmap](docs/ROADMAP.md).
+Melbourne Marketplace is a learning-oriented Java backend for a local C2C second-hand marketplace serving Melbourne residents and students. Five services separate gateway routing, users, listings, trades and search; the engineering roadmap focuses on explainable concurrency, reliable events, caching, search and service governance. The working demo supports accounts, listings, offers and the simulated trade loop; further work follows the [roadmap](docs/ROADMAP.md).
 
 ## Prerequisites
 
 - JDK 21 (Eclipse Temurin recommended).
 - A POSIX shell with `curl` or `wget` and `unzip` on macOS/Linux; PowerShell on Windows.
 - Internet access for the first Maven Wrapper build. Global Maven is not required.
-- No database, Redis, Nacos or other infrastructure is required for the skeleton.
+- Docker with Compose for PostgreSQL, Redis, RocketMQ and Testcontainers; the local demo script starts its own stack. Python 3 and OpenSSL are also needed for that script.
 
 Install Temurin locally on Apple Silicon macOS without changing system Java:
 
@@ -28,17 +28,18 @@ On other systems, point `JAVA_HOME` at your JDK 21 installation. Reapply these e
 
 ```sh
 ./mvnw -B verify
-java -jar marketplace-user/target/marketplace-user-0.1.0-SNAPSHOT.jar
+scripts/dev-up.sh
+# Open http://localhost:8088/demo.html
 ```
 
 In another terminal:
 
 ```sh
-curl --fail http://localhost:8081/actuator/health
-# {"status":"UP"}
+curl --fail http://localhost:8088/api/v1/health
+# Aggregate status UP with user/listing/trade readings.
 ```
 
-Use `./mvnw -pl marketplace-user -am verify` to build one service and its reactor dependencies. Stop a running service with Ctrl+C. On Windows use `mvnw.cmd -B verify`.
+Use `./mvnw -pl marketplace-user -am verify` to build one service and its reactor dependencies. Stop the local stack with `scripts/dev-compose.sh down`. On Windows use `mvnw.cmd -B verify`.
 
 ## Modules
 
@@ -51,8 +52,72 @@ Use `./mvnw -pl marketplace-user -am verify` to build one service and its reacto
 | `marketplace-trade` | Authoritative tradability and trades | 8083 / MVC (Tomcat) |
 | `marketplace-search` | Derived search index | 8084 / MVC (Tomcat) |
 
-Each application exposes `/actuator/health`. Context-load tests run without external infrastructure. The parent POM manages versions, while each module declares the libraries it actually uses; see [ADR-001](docs/adr/ADR-001-version-matrix.md) for the selected versions and remaining compatibility work.
+Each application exposes `/actuator/health`. Service tests use isolated Testcontainers; Docker must be running. The parent POM manages versions, while each module declares the libraries it actually uses; see [ADR-001](docs/adr/ADR-001-version-matrix.md) for the selected versions and remaining compatibility work.
 
 ## Public demo deployment
 
-The [server-lite deployment guide](deploy/README.md) describes the static landing page, nginx ingress through the existing Caddy network, four bounded-memory JVM containers, health verification and rollback. It is a single-node demonstration with simulated payments; marketplace features remain planned. Build images on the target server using `deploy/deploy.sh`; no database or messaging infrastructure is required for the current skeleton.
+The [server-lite deployment guide](deploy/README.md) describes the static landing page, nginx ingress through the existing Caddy network, four bounded-memory JVM containers, health verification and rollback. It is a single-node demonstration with simulated payments, PostgreSQL, Redis and RocketMQ. Releases are built from committed snapshots with `deploy/ship.sh`; see that guide for activation, health checks and rollback.
+
+## Run the working demo locally
+
+Requirements: Docker with Compose, JDK 21 (`JAVA_HOME`), Python 3, curl and OpenSSL.
+On the project's macOS setup, the script also finds the existing Temurin 21 under
+`$HOME/.local/jdks/temurin-21/Contents/Home`. No Node, frontend build or Nacos is needed.
+
+```sh
+scripts/dev-up.sh
+# Open http://localhost:8088/demo.html
+```
+
+This builds the backend JARs and runtime images, generates local-only signing keys
+and credentials, starts PostgreSQL/Redis/RocketMQ, provisions databases/topics,
+and waits for the aggregate health check. Only nginx is published, on loopback;
+the isolated `marketplace-dev` project can coexist with dev core/Testcontainers.
+Use `DEV_PORT=8090 scripts/dev-up.sh` to choose another browser port. Generated
+configuration, secrets and JARs stay in git-ignored `scripts/target/`; keep that
+folder with its credentials while keeping the database volumes.
+
+```sh
+scripts/dev-compose.sh logs --tail=80
+scripts/dev-compose.sh down       # Stop; preserve local data and credentials.
+scripts/dev-up.sh                 # Rebuild/restart; reuse the same data.
+```
+
+The landing page links to the vanilla demo. Use two browser profiles/private
+windows for a seller and buyer: register, list/publish, offer/accept, then simulate
+payment and confirm handover from both accounts. The demo also supports editing,
+unpublish, withdraw/reject and cancellation. Public search uses the existing
+category/suburb/condition/price/status filters, sorting and pagination; there is
+no keyword/full-text search API yet. Images are opaque references with no upload
+or preview endpoint. Access/refresh tokens live only in tab sessionStorage; access
+expires after 15 minutes and requires sign-in again (no automatic refresh).
+
+Every mutation includes a UUID Idempotency-Key. Auth and listing PATCH still have
+the unkeyed semantics documented in their contracts. On an uncertain keyed result,
+retry the unchanged action in the same page: the client retains the original key.
+There are no automatic mutation retries. Navigation and retries use live snapshots;
+listing state may briefly lag Trade while MQ updates its projection. Payments and
+refunds are simulations; don't enter real payment or address details.
+
+## End-to-end verification
+
+```sh
+scripts/e2e.sh                    # Default http://localhost:8088
+scripts/e2e.sh https://market.mortyyjt.site
+node --test scripts/tests/demo-api.test.mjs  # Optional Node check for the UI client.
+```
+
+The curl + Python E2E creates unique demo seller/buyer accounts and two listings.
+It completes register/login → create/publish → offer/accept → RESERVED → simulated
+payment → both handovers → SOLD, then cancels a paid trade and checks the full
+simulated refund and AVAILABLE projection. It polls only GETs, fails non-zero on
+an unexpected response, and does not print credentials/tokens. It leaves these
+demo records in the target environment; the public URL command is an explicit
+write to that environment, not a read-only health check.
+
+If Playwright and Chromium are already installed, the optional
+`node scripts/tests/browser-smoke.mjs [base-url]` check exercises the visible UI
+with separate seller/buyer sessions and desktop/mobile viewports. It creates demo
+records too. `PLAYWRIGHT_MODULE` and `PLAYWRIGHT_EXECUTABLE` can select existing
+installations; there is no browser dependency for normal startup or the curl E2E.
+Screenshots are written under ignored `scripts/target/screenshots/`.
