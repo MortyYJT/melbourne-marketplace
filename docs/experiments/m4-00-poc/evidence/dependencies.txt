@@ -18,10 +18,11 @@
 [INFO] +- co.elastic.clients:elasticsearch-java:jar:8.17.4:test
 [INFO] |  \- org.elasticsearch.client:elasticsearch-rest-client:jar:8.17.4:test
 [INFO] +- com.fasterxml.jackson.core:jackson-databind:jar:2.20.0:test
+[INFO] +- org.awaitility:awaitility:jar:4.3.0:test
 [INFO] \- org.slf4j:slf4j-api:jar:2.0.17:test
 [INFO] ------------------------------------------------------------------------
 [INFO] BUILD SUCCESS
 [INFO] ------------------------------------------------------------------------
-[INFO] Total time:  0.385 s
-[INFO] Finished at: 2026-12-02T18:03:01+08:00
+[INFO] Total time:  0.471 s
+[INFO] Finished at: 2026-12-02T18:16:33+08:00
 [INFO] ------------------------------------------------------------------------

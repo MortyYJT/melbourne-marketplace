@@ -1,6 +1,7 @@
 package com.melbournemarketplace.poc;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.awaitility.Awaitility.await;
 
 import co.elastic.clients.elasticsearch.ElasticsearchClient;
 import org.elasticsearch.client.ResponseException;
@@ -23,6 +24,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.apache.http.HttpHost;
 import org.elasticsearch.client.RestClient;
 import org.junit.jupiter.api.Test;
@@ -65,6 +67,7 @@ class CdcSearchTest {
                 }
                 var delivered = new LinkedBlockingQueue<JsonNode>();
                 var failure = new AtomicReference<Throwable>();
+                var heartbeats = new AtomicInteger();
                 ObjectMapper json = new ObjectMapper();
                 Properties config = new Properties();
                 config.setProperty("name", "m4-poc");
@@ -84,15 +87,23 @@ class CdcSearchTest {
                 config.setProperty("offset.storage", "org.apache.kafka.connect.storage.FileOffsetBackingStore");
                 config.setProperty("offset.storage.file.filename", storage.resolve("offsets.dat").toString());
                 config.setProperty("offset.flush.interval.ms", "100");
+                config.setProperty("status.update.interval.ms", "100");
+                config.setProperty("heartbeat.interval.ms", "100");
                 config.setProperty("converter.schemas.enable", "false");
                 config.setProperty("record.processing.threads", "1");
                 config.setProperty("record.processing.order", "ORDERED");
+                long v4Lsn;
                 try (var executor = Executors.newSingleThreadExecutor();
                      var engine = DebeziumEngine.create(Json.class).using(config)
                         .using((success, message, error) -> { if (!success) failure.set(error == null ? new IllegalStateException(message) : error); })
                         .notifying((java.util.List<ChangeEvent<String, String>> batch, DebeziumEngine.RecordCommitter<ChangeEvent<String, String>> committer) -> {
                             for (var event : batch) {
                                 try {
+                                    if (event.destination().equals("__debezium-heartbeat.m4")) {
+                                        committer.markProcessed(event);
+                                        heartbeats.incrementAndGet();
+                                        continue;
+                                    }
                                     JsonNode envelope = json.readTree(event.value());
                                     JsonNode after = envelope.path("after");
                                     elastic.index(i -> i.index("listing-poc").id(after.path("id").asText())
@@ -111,7 +122,7 @@ class CdcSearchTest {
                     try (var sql = db.createStatement()) { sql.execute("UPDATE listings SET status='RESERVED' WHERE id='" + id + "'"); }
                     check(delivered, failure, 3, "u", description);
                     try (var sql = db.createStatement()) { sql.execute("UPDATE listings SET archived=true WHERE id='" + id + "'"); }
-                    check(delivered, failure, 4, "u", description);
+                    v4Lsn = check(delivered, failure, 4, "u", description);
                     var old = assertThrows(ResponseException.class, () -> elastic.index(i -> i.index("listing-poc").id(id)
                             .version(2L).versionType(VersionType.External).document(java.util.Map.of("title", "old"))));
                     assertEquals(409, old.getResponse().getStatusLine().getStatusCode());
@@ -119,23 +130,36 @@ class CdcSearchTest {
                     assertEquals(4L, stored.version());
                     assertEquals(true, stored.source().get("archived"));
                     assertNull(failure.get());
+                    long targetLsn = v4Lsn;
+                    await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> confirmedLsn(db, targetLsn));
                 }
                 assertTrue(Files.size(storage.resolve("offsets.dat")) > 0);
-                try (var sql = db.createStatement(); var result = sql.executeQuery("SELECT plugin, confirmed_flush_lsn IS NOT NULL FROM pg_replication_slots WHERE slot_name='m4_listing_poc'")) {
-                    assertTrue(result.next()); assertEquals("pgoutput", result.getString(1)); assertTrue(result.getBoolean(2));
-                    System.out.println("POC PASS PostgreSQL " + db.getMetaData().getDatabaseProductVersion() + " / Debezium 3.2.4.Final: snapshot r:v1, updates u:v2,v3,v4, unchanged TOAST retained, pgoutput slot confirmed, offset file persisted");
-                }
+                String confirmed = confirmedLsn(db, v4Lsn);
+                assertTrue(heartbeats.get() > 0);
+                System.out.println("POC PASS PostgreSQL " + db.getMetaData().getDatabaseProductVersion() + " / Debezium 3.2.4.Final: snapshot r:v1, updates u:v2,v3,v4, unchanged TOAST retained, pgoutput confirmed_flush_lsn=" + confirmed + " >= v4 source.lsn=" + v4Lsn + " after engine close, offset file persisted, heartbeats ACKed without ES writes");
                 System.out.println("POC PASS Elasticsearch " + elastic.info().version().number() + " / Java client 8.17.4: CDC writes acknowledged, v2 rejected after v4 (409), archived v4 retained");
             }
         }
     }
-    private void check(LinkedBlockingQueue<JsonNode> queue, AtomicReference<Throwable> failure, int version, String op, String description) throws Exception {
+    private String confirmedLsn(Connection db, long targetLsn) throws Exception {
+        try (var sql = db.prepareStatement("SELECT plugin, confirmed_flush_lsn::text, pg_wal_lsn_diff(confirmed_flush_lsn,'0/0') >= ? FROM pg_replication_slots WHERE slot_name='m4_listing_poc'")) {
+            sql.setLong(1, targetLsn);
+            try (var result = sql.executeQuery()) {
+                assertTrue(result.next()); assertEquals("pgoutput", result.getString(1));
+                assertTrue(result.getBoolean(3), "confirmed LSN " + result.getString(2) + " must cover v4 source LSN " + targetLsn);
+                return result.getString(2);
+            }
+        }
+    }
+    private long check(LinkedBlockingQueue<JsonNode> queue, AtomicReference<Throwable> failure, int version, String op, String description) throws Exception {
         JsonNode event = queue.poll(40, TimeUnit.SECONDS);
         assertNull(failure.get(), () -> "Engine failure: " + failure.get());
         assertNotNull(event, "CDC event did not arrive");
         assertEquals(op, event.path("op").asText());
         assertEquals(version, event.path("after").path("read_version").asLong());
         assertEquals(description, event.path("after").path("description").asText());
-        assertTrue(event.path("source").path("lsn").asLong() > 0);
+        long lsn = event.path("source").path("lsn").asLong();
+        assertTrue(lsn > 0);
+        return lsn;
     }
 }

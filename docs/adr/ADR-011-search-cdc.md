@@ -60,9 +60,6 @@ means durable acknowledgement; refresh/PIT governs search visibility separately.
 | location | `geo_point`, derived only from a pinned suburb-centroid dataset, omitted if no centroid exists; no street address or inferred precise location |
 | imageRefs | non-analyzed keyword values; no binary image contents |
 
-Do not enable arbitrary dynamic fields. If the later search contract introduces
-attributes, use a single `flattened` field for its bounded key/value vocabulary,
-not a field per user key. No new business attributes are invented by this ADR.
 Visible means nonarchived and status AVAILABLE/RESERVED/SOLD, matching public
 Listing rules. Owner-only search is out of scope. Private fields are excluded even
 if CDC contains them. Geography is area-level approximation, not exact distance
@@ -83,7 +80,12 @@ single-node experiment, not automatic failover. PostgreSQL needs no Kafka-backed
 schema history. Kafka Connect libraries are engine dependencies, not a Kafka
 cluster requirement.
 
-For each ordered batch:
+For each ordered batch, identify control-table and connector heartbeat records
+explicitly and `markProcessed` them in order without an ES write. They are not
+listing snapshots and do not trigger the listing mapping/validation error rule.
+Never acknowledge them past an earlier unprocessed listing record.
+
+For listing records:
 
 1. Convert complete snapshots and issue Bulk index operations with `_id=id`,
    `version=readVersion`, `version_type=external`.
@@ -116,6 +118,8 @@ ES version/tombstone protocol. Do not add a second CDC platform now.
 Local PG17 uses `wal_level=logical`; allow two slots/senders for a temporary rebuild
 alongside the current connector. A dedicated local CDC role has LOGIN, REPLICATION,
 CONNECT to listing_db and SELECT on captured tables; no access to user/trade DBs.
+Grant UPDATE on the heartbeat control table only, plus INSERT on that table only
+if the connector seeds the row (otherwise the admin seeds it).
 An admin creates a publication for `public.listings` and a small CDC heartbeat
 control table only, not all service tables. Configure `publication.autocreate.mode=disabled`,
 `plugin.name=pgoutput`, unique `slot.name`, `slot.drop.on.stop=false`, snapshot=initial.
@@ -150,13 +154,8 @@ tombstone at its committed readVersion, never an ES DELETE. Retain that version
 for the index generation's lifetime, so an arbitrarily late older update cannot
 resurrect a public result after ES's delete-version retention expires.
 
-There is no public hard delete. If an administrative physical DELETE occurs, use
-its FULL before-image revision + 1 for a nonvisible tombstone (UUIDs are never
-reused). A following null Debezium tombstone contains no newer business state;
-acknowledge it after the preceding delete is durable, without deleting the ES
-version guard. An absent before-image/version is an error, not permission to
-advance. Rebuilds can omit physically absent IDs because the new slot/snapshot
-stream must never ingest the retired generation's old queue.
+Physical DELETE on listings is unsupported; the consumer fails visibly and the
+index is rebuilt. Do not derive a new tombstone version from a deleted row.
 
 Rebuild into a **new** physical index with a **new** slot and offset file, retaining
 the old connector/index until cutover:
@@ -191,9 +190,11 @@ acceptance work; M4-00 does not claim to have run this rebuild.
 Search/ES/CDC run locally and for experiments only. No shared-server deployment,
 DB replication change, new always-on JVM or memory-cap increase in this task.
 Search startup, its CDC profile and gateway routing are off by default in server-lite.
-In M4-03 the optional search route has a short bounded timeout; when absent or
-unavailable return 503 UPSTREAM_UNAVAILABLE and let the caller use existing SQL
-browse. Do not silently translate full-text/geo/PIT queries into weaker SQL results.
+In M4-03 an enabled search route has a short bounded timeout and returns
+503 UPSTREAM_UNAVAILABLE when its backend is down. When search is not deployed,
+return 404: this is the server-lite default, with **no search gateway route**.
+The caller can use existing SQL browse. Do not silently translate full-text/geo/PIT
+queries into weaker SQL results.
 SQL browse, detail and the full trade loop keep working. Search results never
 substitute for Trade's authoritative acceptance checks.
 
@@ -202,7 +203,9 @@ substitute for Trade's authoritative acceptance checks.
 [PoC source, reproduction and output](../experiments/m4-00-poc/README.md) capture
 an initial row plus metadata, projection and archive updates through a real PG17
 slot into ES. An unchanged TOASTed description survives, offsets are persisted on
-engine close, and an older ES external version is rejected. This is four source
+engine close, the slot's confirmed_flush_lsn is asserted >= the v4 event's
+source.lsn after close, and an older ES external version is rejected. Ordered
+connector heartbeats are acknowledged without ES writes. This is four source
 snapshots, not a throughput, restart, partial-Bulk, rebuild or full Boot compatibility
 benchmark. Only docs and an isolated test module change; M4-03/04 implement the design.
 
@@ -218,4 +221,5 @@ benchmark. Only docs and an isolated test module change; M4-03/04 implement the 
    or superseded; no Kafka and no silent skipping of bad records.
 4. Rebuild via a new slot/consistent snapshot, explicit catch-up heartbeat and
    alias switch after reconciliation (short final fixture-write pause); keep search
-   local/optional and return a clear 503 when unavailable, preserving SQL browse.
+   local/optional: an enabled route returns 503 on backend failure; an undeployed
+   search route returns 404. Preserve SQL browse.
