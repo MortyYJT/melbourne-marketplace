@@ -416,3 +416,30 @@ not part of the runtime bundle. Monitor broker retry/dead-letter queues as well.
 rows accumulate. Monitor PostgreSQL disk growth; cleanup/retention is a follow-up,
 not an automatic deletion during deployment or rollback. Broker store persists in
 `rocketmq-store`; application rollback does not delete it.
+
+
+## Traffic governance (M5-02)
+
+`GOVERNANCE_ENABLED` defaults to true for Gateway, Listing and Trade in server-lite;
+set it false to disable admission/hot-key/isolation rules without changing the existing
+DB authority or auth denylist. Defaults and budgets are in
+[ADR-012](../docs/adr/ADR-012-traffic-governance.md). No memory cap or container is added.
+Gateway's separate `LIMITER_REDIS_ADDRESS=redis://cache-redis:6379` uses short-lived,
+best-effort buckets on the existing evictable cache. Redis errors fail open even for
+login, while the per-gateway Sentinel auth/read/write caps remain. The denylist still
+uses the original private Redis, and remains fail-closed.
+
+The edge chain is Caddy -> nginx -> Gateway. `deploy.sh` inspects the recorded
+`EDGE_NETWORK` IPAM subnet and passes `EDGE_CIDR` when rendering Compose. nginx's
+image entrypoint substitutes only that variable into its config template, leaving
+nginx variables intact. Its real_ip module trusts that subnet and forwards one
+`X-Forwarded-For $remote_addr`; Gateway uses it only with `TRUST_PROXY=true` on the
+private backend. Do not broaden the trusted CIDR. When starting Compose manually,
+export `EDGE_CIDR=$(docker network inspect "$EDGE_NETWORK" --format '{{(index .IPAM.Config 0).Subnet}}')`
+as well; the loopback default intentionally trusts no edge peer.
+
+Gateway proxy calls have 500 ms connect / 3.5 s response timeouts, with a 10 s outer
+API deadline; nginx allows 12 s. Listing authority calls have 500 ms connect / 1.5 s
+read timeouts, bounded concurrency and a breaker; rejected/unavailable commands
+return 503, retaining the existing idempotent recovery path. Reads remain independent.
+No new HTTP retry is configured. 429 responses include problem+json and Retry-After.

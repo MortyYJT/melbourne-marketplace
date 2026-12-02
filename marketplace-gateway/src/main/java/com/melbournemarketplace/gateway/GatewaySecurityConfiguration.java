@@ -11,8 +11,11 @@ import org.springframework.data.redis.connection.lettuce.LettuceClientConfigurat
 import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
 import java.time.Duration;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.actuate.autoconfigure.health.ConditionalOnEnabledHealthIndicator;
+import org.springframework.boot.actuate.data.redis.RedisReactiveHealthIndicator;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Primary;
 import org.springframework.dao.DataAccessException;
 import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
 import org.springframework.http.HttpMethod;
@@ -38,7 +41,7 @@ import reactor.netty.http.client.HttpClient;
 
 @Configuration(proxyBeanMethods = false)
 class GatewaySecurityConfiguration {
-    @Bean
+    @Bean @Primary
     LettuceConnectionFactory redisConnectionFactory(
             @Value("${marketplace.redis.address}") String address,
             @Value("${marketplace.redis.password:}") String password) {
@@ -51,10 +54,24 @@ class GatewaySecurityConfiguration {
         return new LettuceConnectionFactory(server, client.build());
     }
 
+    @Bean @Primary
+    ReactiveStringRedisTemplate reactiveStringRedisTemplate(
+            @org.springframework.beans.factory.annotation.Qualifier("redisConnectionFactory") LettuceConnectionFactory factory) {
+        return new ReactiveStringRedisTemplate(factory);
+    }
+
+    // The optional limiter Redis must not turn healthy auth/proxy traffic into a failed readiness check.
+    @Bean(name = "redisHealthContributor")
+    @ConditionalOnEnabledHealthIndicator("redis")
+    RedisReactiveHealthIndicator denylistHealth(
+            @org.springframework.beans.factory.annotation.Qualifier("redisConnectionFactory") LettuceConnectionFactory factory) {
+        return new RedisReactiveHealthIndicator(factory);
+    }
+
     @Bean
     ReactiveJwtDecoder jwtDecoder(@Value("${marketplace.auth.jwk-set-uri}") String uri,
                                   @Value("${marketplace.auth.jwks-refresh-interval:30s}") Duration refreshInterval) {
-        var transport = HttpClient.create().option(ChannelOption.CONNECT_TIMEOUT_MILLIS, 1000)
+        var transport = HttpClient.create().disableRetry(true).option(ChannelOption.CONNECT_TIMEOUT_MILLIS, 1000)
                 .responseTimeout(Duration.ofSeconds(2));
         var client = WebClient.builder().clientConnector(new ReactorClientHttpConnector(transport)).build();
         // Cache one endpoint response, not attacker-controlled kid entries; concurrent misses share the fetch.

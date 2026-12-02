@@ -1,6 +1,9 @@
 package com.melbournemarketplace.gateway;
 
 import java.time.Duration;
+import io.netty.channel.ChannelOption;
+import reactor.netty.http.client.HttpClient;
+import org.springframework.http.client.reactive.ReactorClientHttpConnector;
 import java.util.Map;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -21,7 +24,9 @@ public class PublicHealthController {
             @Value("${marketplace.health.user-url}") String userUrl,
             @Value("${marketplace.health.listing-url}") String listingUrl,
             @Value("${marketplace.health.trade-url}") String tradeUrl) {
-        this.client = builder.build();
+        this.client = builder.clone().clientConnector(new ReactorClientHttpConnector(HttpClient.create()
+                .disableRetry(true).option(ChannelOption.CONNECT_TIMEOUT_MILLIS, 250)
+                .responseTimeout(Duration.ofMillis(750)))).build();
         this.userUrl = userUrl;
         this.listingUrl = listingUrl;
         this.tradeUrl = tradeUrl;

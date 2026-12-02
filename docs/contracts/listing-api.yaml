@@ -47,6 +47,7 @@ paths:
           application/json:
             schema: {$ref: '#/components/schemas/CreateListing'}
       responses:
+        '429': {$ref: 'user-api.yaml#/components/responses/RateLimited'}
         '201':
           description: Draft created; contentVersion=1, tradabilityVersion=0. Location points to /api/v1/listings/{id}.
           headers:
@@ -92,6 +93,7 @@ paths:
       - {$ref: '#/components/parameters/maxPriceCentsQuery'}
       - {$ref: '#/components/parameters/statusQuery'}
       responses:
+        '429': {$ref: 'user-api.yaml#/components/responses/RateLimited'}
         '200':
           description: Public page; no drafts/offline/archived records.
           headers:
@@ -133,6 +135,7 @@ paths:
           enum: [DRAFT, AVAILABLE, RESERVED, SOLD, OFFLINE]
       - {$ref: '#/components/parameters/includeArchivedQuery'}
       responses:
+        '429': {$ref: 'user-api.yaml#/components/responses/RateLimited'}
         '200':
           description: Owner page, including draft/offline; archived only when requested.
           headers:
@@ -164,6 +167,7 @@ paths:
       - {$ref: user-api.yaml#/components/parameters/CorrelationId}
       - {$ref: '#/components/parameters/idPath'}
       responses:
+        '429': {$ref: 'user-api.yaml#/components/responses/RateLimited'}
         '200':
           description: 'Listing view; Cache-Control: no-store because visibility depends on caller.'
           headers:
@@ -199,6 +203,7 @@ paths:
           application/json:
             schema: {$ref: '#/components/schemas/UpdateListing'}
       responses:
+        '429': {$ref: 'user-api.yaml#/components/responses/RateLimited'}
         '200':
           description: Updated owner view; contentVersion increases once.
           headers:
@@ -233,6 +238,7 @@ paths:
       - {$ref: '#/components/parameters/idPath'}
       - {$ref: '#/components/parameters/expectedContentVersionQuery'}
       responses:
+        '429': {$ref: 'user-api.yaml#/components/responses/RateLimited'}
         '204':
           description: Archived, or already archived by this owner.
           headers:
@@ -273,6 +279,7 @@ paths:
           application/json:
             schema: {$ref: '#/components/schemas/VersionRequest'}
       responses:
+        '429': {$ref: 'user-api.yaml#/components/responses/RateLimited'}
         '200':
           description: Confirmed authoritative command snapshot; complete and store the public response. Publish
             in RESERVED may return unchanged RESERVED; this is not a promise of AVAILABLE.
@@ -327,6 +334,7 @@ paths:
           application/json:
             schema: {$ref: '#/components/schemas/VersionRequest'}
       responses:
+        '429': {$ref: 'user-api.yaml#/components/responses/RateLimited'}
         '200':
           description: Confirmed authoritative command snapshot; complete and store the public response. Publish
             in RESERVED may return unchanged RESERVED; this is not a promise of AVAILABLE.

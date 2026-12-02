@@ -64,6 +64,7 @@ paths:
             schema:
               $ref: '#/components/schemas/RegisterRequest'
       responses:
+        '429': {$ref: '#/components/responses/RateLimited'}
         '201':
           description: User created; private profile returned
           headers:
@@ -107,6 +108,7 @@ paths:
             schema:
               $ref: '#/components/schemas/LoginRequest'
       responses:
+        '429': {$ref: '#/components/responses/RateLimited'}
         '200':
           $ref: '#/components/responses/TokenPair'
         '400':
@@ -143,6 +145,7 @@ paths:
       requestBody:
         $ref: '#/components/requestBodies/RefreshToken'
       responses:
+        '429': {$ref: '#/components/responses/RateLimited'}
         '200':
           $ref: '#/components/responses/TokenPair'
         '400':
@@ -177,6 +180,7 @@ paths:
       requestBody:
         $ref: '#/components/requestBodies/RefreshToken'
       responses:
+        '429': {$ref: '#/components/responses/RateLimited'}
         '204':
           description: Family revoked and current access jti denylisted; no response body
           headers:
@@ -197,6 +201,7 @@ paths:
       parameters:
         - $ref: '#/components/parameters/CorrelationId'
       responses:
+        '429': {$ref: '#/components/responses/RateLimited'}
         '200':
           $ref: '#/components/responses/PrivateProfile'
         '401':
@@ -224,6 +229,7 @@ paths:
             schema:
               $ref: '#/components/schemas/ProfilePatch'
       responses:
+        '429': {$ref: '#/components/responses/RateLimited'}
         '200':
           $ref: '#/components/responses/PrivateProfile'
         '400':
@@ -253,6 +259,7 @@ paths:
             format: uuid
         - $ref: '#/components/parameters/CorrelationId'
       responses:
+        '429': {$ref: '#/components/responses/RateLimited'}
         '200':
           description: Public profile without email
           headers:
@@ -329,6 +336,17 @@ components:
           schema:
             $ref: '#/components/schemas/RefreshRequest'
   responses:
+    RateLimited:
+      description: RATE_LIMITED — gateway admission or a local hot-listing limit; no mutation was started at the rejecting layer.
+      headers:
+        Retry-After:
+          description: Advisory integer seconds before retry; reuse the same Idempotency-Key for an unchanged command.
+          schema: {type: integer, minimum: 1}
+        X-Correlation-Id:
+          $ref: '#/components/headers/CorrelationId'
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
     TokenPair:
       description: Access token and a new opaque refresh token; do not cache
       headers:

@@ -1,0 +1,163 @@
+package com.melbournemarketplace.gateway;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
+import org.springframework.mock.http.server.reactive.MockServerHttpRequest;
+import org.springframework.mock.web.server.MockServerWebExchange;
+import org.testcontainers.containers.GenericContainer;
+
+import reactor.core.publisher.Mono;
+
+import java.net.InetSocketAddress;
+import java.time.Duration;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
+
+class GatewayGovernanceTests {
+    final GatewayProblems problems = new GatewayProblems(new ObjectMapper());
+
+    MockServerWebExchange request(String ip) {
+        return MockServerWebExchange.from(
+                MockServerHttpRequest.post("/api/v1/auth/register")
+                        .remoteAddress(new InetSocketAddress(ip, 12345)));
+    }
+
+    @Test
+    void authBurstReturnsProblemAndRetryAfterAndIdentitiesAreIsolated() {
+        try (var redis = new GenericContainer<>("redis:7.4").withExposedPorts(6379)) {
+            redis.start();
+            var configuration = new GatewayGovernance();
+            var factory =
+                    configuration.limiterConnectionFactory(
+                            "redis://" + redis.getHost() + ":" + redis.getMappedPort(6379), "");
+            factory.afterPropertiesSet();
+            factory.start();
+            var meters = new SimpleMeterRegistry();
+            try {
+                var bucket = new GatewayTokenBucket(new ReactiveStringRedisTemplate(factory));
+                var admission = configuration.admission(bucket, problems, meters, false);
+                var forwarded = new AtomicInteger();
+                for (int i = 0; i < 3; i++)
+                    admission
+                            .filter(
+                                    request("192.0.2.1"),
+                                    exchange -> {
+                                        forwarded.incrementAndGet();
+                                        return Mono.empty();
+                                    })
+                            .block();
+                var rejected = request("192.0.2.1");
+                admission
+                        .filter(
+                                rejected,
+                                exchange -> Mono.error(new AssertionError("must not proxy")))
+                        .block();
+                assertThat(rejected.getResponse().getStatusCode().value()).isEqualTo(429);
+                assertThat(
+                                Long.parseLong(
+                                        rejected.getResponse()
+                                                .getHeaders()
+                                                .getFirst("Retry-After")))
+                        .isBetween(9L, 10L);
+                assertThat(rejected.getResponse().getHeaders().getContentType().toString())
+                        .isEqualTo("application/problem+json");
+                assertThat(rejected.getResponse().getBodyAsString().block())
+                        .contains("RATE_LIMITED");
+                admission
+                        .filter(
+                                request("192.0.2.2"),
+                                exchange -> {
+                                    forwarded.incrementAndGet();
+                                    return Mono.empty();
+                                })
+                        .block();
+                for (int i = 0; i < 2; i++) {
+                    var authenticated =
+                            request("192.0.2.1")
+                                    .mutate()
+                                    .principal(Mono.just(() -> UUID.randomUUID().toString()))
+                                    .build();
+                    admission
+                            .filter(
+                                    authenticated,
+                                    exchange -> {
+                                        forwarded.incrementAndGet();
+                                        return Mono.empty();
+                                    })
+                            .block();
+                }
+                assertThat(forwarded).hasValue(6);
+                assertThat(meters.get("marketplace.limiter.rejected").counter().count())
+                        .isEqualTo(1);
+            } finally {
+                meters.close();
+                factory.destroy();
+            }
+        }
+    }
+
+    @Test
+    void redisUnavailableFailsOpenForAuthAndCountsUnavailableSeparately() {
+        var configuration = new GatewayGovernance();
+        // Port 1 refuses connections; use the production connection/command/deadline settings.
+        var factory = configuration.limiterConnectionFactory("redis://127.0.0.1:1", "");
+        factory.afterPropertiesSet();
+        factory.start();
+        var meters = new SimpleMeterRegistry();
+        try {
+            var admission =
+                    configuration.admission(
+                            new GatewayTokenBucket(new ReactiveStringRedisTemplate(factory)),
+                            problems,
+                            meters,
+                            false);
+            var forwarded = new AtomicInteger();
+            admission
+                    .filter(
+                            request("192.0.2.3"),
+                            exchange -> {
+                                forwarded.incrementAndGet();
+                                return Mono.empty();
+                            })
+                    .block(Duration.ofSeconds(1));
+            assertThat(forwarded).hasValue(1);
+            assertThat(meters.get("marketplace.limiter.unavailable").counter().count())
+                    .isEqualTo(1);
+            assertThat(meters.find("marketplace.limiter.rejected").counter()).isNull();
+        } finally {
+            meters.close();
+            factory.destroy();
+        }
+    }
+
+    @Test
+    void forwardedIpIsUsedOnlyOnTrustedProxyDeployment() {
+        var exchange =
+                MockServerWebExchange.from(
+                        MockServerHttpRequest.get("/api/v1/listings")
+                                .remoteAddress(new InetSocketAddress("192.0.2.20", 1234))
+                                .header("X-Forwarded-For", "198.51.100.8"));
+        assertThat(GatewayGovernance.clientIp(exchange, false)).isEqualTo("192.0.2.20");
+        assertThat(GatewayGovernance.clientIp(exchange, true)).isEqualTo("198.51.100.8");
+    }
+
+    @Test
+    void upstreamTransportFailureMapsTo503RatherThan500() {
+        var exchange = request("192.0.2.30");
+        new GatewayBudgets()
+                .apiBudget(problems)
+                .filter(
+                        exchange,
+                        ignored -> Mono.error(new java.net.ConnectException("connection refused")))
+                .block();
+        assertThat(exchange.getResponse().getStatusCode().value()).isEqualTo(503);
+        assertThat(exchange.getResponse().getBodyAsString().block())
+                .contains("UPSTREAM_UNAVAILABLE");
+    }
+}

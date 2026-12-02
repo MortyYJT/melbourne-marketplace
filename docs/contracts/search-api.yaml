@@ -47,6 +47,7 @@ paths:
         - {name: size, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 20}}
         - {name: cursor, in: query, schema: {type: string, maxLength: 16384}, description: Opaque nextCursor from the preceding page.}
       responses:
+        '429': {$ref: 'user-api.yaml#/components/responses/RateLimited'}
         '200':
           description: Snapshot page, no-store. Null nextCursor means no more results; no exact total is computed.
           headers:

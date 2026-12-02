@@ -44,8 +44,10 @@ export COMPOSE_PARALLEL_LIMIT=1
 compose_release() {
     directory=$1
     shift
+    release_edge=$(cat "$directory/EDGE_NETWORK")
+    release_edge_cidr=$(docker network inspect "$release_edge" --format '{{(index .IPAM.Config 0).Subnet}}')
     MARKETPLACE_SECRETS="$root/secrets" IMAGE_TAG=$(cut -c1-12 "$directory/REVISION") \
-    RELEASE_ID=$(basename "$directory") EDGE_NETWORK=$(cat "$directory/EDGE_NETWORK") \
+    RELEASE_ID=$(basename "$directory") EDGE_NETWORK="$release_edge" EDGE_CIDR="$release_edge_cidr" \
         docker compose -p "$project" -f "$directory/deploy/compose.server-lite.yaml" "$@"
 }
 
