@@ -1,0 +1,99 @@
+# ADR-012 Traffic governance
+
+Status: proposed (2026-12-03), M5-02 / PRD T5
+
+## Decisions
+
+Enable with `GOVERNANCE_ENABLED` (off by default locally, on in server-lite).
+Use Sentinel core + parameter-flow extension, without its Spring starter/dashboard,
+for local admission, hot parameters, bulkhead and breaker. Do not add Resilience4j,
+threads around blocking HTTP, a dashboard, or containers. Measure added startup
+heap/metaspace with the same JDK21/-Xmx160m settings before retaining the libraries.
+
+### Gateway admission
+
+Use atomic Redis-TIME Lua token buckets on **cache-redis**, through a separate
+reactive connection/template; never use auth Redis's 12 MiB noeviction space.
+The latter must retain capacity for denylist writes. Cache Redis remains 8 MiB
+allkeys-lru: limiter keys may be evicted/reset, so this is best-effort admission,
+not a security/brute-force guarantee. Short bucket TTLs are twice refill-to-full
+(maximum 60 s); no key per raw URL. Existing auth-service protections remain.
+
+Check all three buckets atomically before debit. Rates are tokens/second; one
+request costs one token. A blocked bucket does not debit the others.
+
+| Bucket | Rate / capacity | Scope |
+| --- | --- | --- |
+| Client IP | 60 / 120 | Across public routed API calls |
+| Authenticated user | 30 / 60 | Across routes; anonymous fallback IP 15 / 30 |
+| Identity + auth route | register 0.1 / 3; login 0.2 / 5; refresh 1 / 5 | Auth routes override the ordinary identity bucket |
+| Route category, global | auth 20 / 40; reads 200 / 400; writes 50 / 100 | Shared Redis buckets across gateways |
+
+Use authenticated JWT sub; otherwise socket IP. `TRUST_PROXY=true` in the private
+server-lite gateway permits the rightmost X-Forwarded-For added by its ingress;
+false by default, so direct callers cannot spoof identity with that header.
+Health/metrics/disabled search remain outside routed API limiting. Authentication
+and denylist validation still run; login/register/refresh still ignore stale bearer.
+
+Add per-gateway Sentinel QPS safety caps auth=20, reads=200, writes=50. These
+remain local when Redis keys evict/reset. Redis errors/timeouts fail **open** for
+ordinary routes, **closed with 503** for auth routes; never call Redis failure a
+429. Count rejected and unavailable outcomes separately, with bounded route-tier
+labels and no user/IP/listing IDs in metric labels.
+
+429 uses the existing RATE_LIMITED problem+json body and integer Retry-After
+seconds (ceil of the largest token deficit / refill rate, minimum 1). Local
+admission/hot-key rejection uses 1 s. No idempotency claim is created for a hot-key
+rejection before an offer command. Retry-After is advisory, not a reservation.
+
+### Hot keys and authority isolation
+
+Sentinel parameter index 0 is listing UUID: Listing public detail=40 reads/s/ID;
+Trade offer submit=5 submissions/s/ID. Thresholds are **per service instance**, not
+a fleet/global quota. Cache hits count too. No global per-listing Redis lock/rate
+protocol is added; gateway Redis limits identities/categories, not listing IDs.
+
+Listing->Trade uses one Sentinel resource around the actual authority HTTP call:
+8 concurrent calls, no queue. Open for 5 s after >=5 samples/10 s with either
+>=50% failures or >=50% calls slower than 1 s; allow the normal half-open probe.
+Business 4xx responses are not breaker failures. 5xx/transport errors are failures.
+Blocked/open calls map to existing 503 UPSTREAM_UNAVAILABLE, retaining the frozen
+ADR-006 command and UNCERTAIN retry semantics. No success fallback or projection
+inference. Reads/browse do not enter this resource.
+
+### Synchronous budgets and retries
+
+| Call | Connect | Read/response | Total budget / behaviour |
+| --- | ---: | ---: | --- |
+| External gateway API request | — | — | 10 s including security/admission/proxy; 503 on budget exhaustion |
+| Gateway -> user/listing/trade | 500 ms | 3.5 s | <=4 s; transport/timeouts ->503 |
+| Gateway -> JWKS | existing 1 s | existing 2 s | <=3 s; auth failure behaviour unchanged |
+| Gateway -> denylist Redis | existing 1 s | existing 2 s | <=3 s; remains fail-closed |
+| Gateway -> limiter Redis | 100 ms | 150 ms | 200 ms reactor deadline; tier-specific degradation above |
+| Listing -> Trade authority | 500 ms | 1.5 s | <=2 s network budget; no DB transaction spans HTTP |
+| Services -> JWKS | 1 s | 2 s | <=3 s; JWT rejection/unavailability stays explicit |
+| Gateway health probes | 250 ms | 750 ms | Existing 1 s total, parallel; failed probe DOWN |
+| Optional search | 250 ms | 750 ms | Existing 1 s total; enabled/down=503, undeployed=404 |
+
+Nested maxima fit the 10 s outer budget (cold JWKS <=3 s + denylist <=3 s +
+limiter <=0.2 s + proxy <=4 s can consume the boundary; the outer deadline wins).
+No HTTP retries are added, including client-library automatic reconnect retries.
+Any future retry belongs to one calling layer, bounded by its remaining budget,
+for idempotent or idempotency-keyed requests only. Existing outbox retries remain
+asynchronous with their original event IDs; owner retries reuse the same key.
+
+Cache Redis failure retains SQL fallback and its existing limits. Trade failure
+rejects authority writes with 503 while Listing reads/browse remain usable.
+Search stays optional and independent of existing trades. No memory cap increase;
+no shared-server experiment. New deployment changes are flags/addresses only.
+
+## Decisions for lead review
+
+1. Use cache-redis with short TTL/best-effort eviction semantics, local category
+   caps and auth-closed/ordinary-open degradation; protect denylist memory.
+2. Adopt the explicit identity/IP/category rates and 429/Retry-After contract;
+   trust only the configured private ingress's rightmost forwarded IP.
+3. Retain Sentinel alone for per-instance hot keys and authority bulkhead/breaker;
+   local hot thresholds are not global limits and never replace DB authority.
+4. Adopt the timeout table/10 s outer deadline and no new HTTP retry layers;
+   retain the frozen authority command/503 mapping under rejection or failure.
