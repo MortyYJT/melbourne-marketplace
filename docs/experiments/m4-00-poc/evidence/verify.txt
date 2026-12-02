@@ -1,0 +1,11 @@
+Final run excerpt (unmodified matching output lines)
+Command: ./mvnw -B -f docs/experiments/m4-00-poc/pom.xml verify
+POC PASS Redis Redis server v=7.4.12 sha=00000000:0 malloc=jemalloc-5.3.0 bits=64 build=41e69bfad3e13021: invalidation, version floor, eviction, ABA, load deadline
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.488 s -- in com.melbournemarketplace.poc.CacheFenceTest
+POC PASS PostgreSQL 17.12 (Debian 17.12-1.pgdg13+1) / Debezium 3.2.4.Final: snapshot r:v1, updates u:v2,v3,v4, unchanged TOAST retained, pgoutput slot confirmed, offset file persisted
+POC PASS Elasticsearch 8.17.4 / Java client 8.17.4: CDC writes acknowledged, v2 rejected after v4 (409), archived v4 retained
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 9.333 s -- in com.melbournemarketplace.poc.CdcSearchTest
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS
+[INFO] Total time:  11.955 s
+[INFO] Finished at: 2026-12-02T18:01:45+08:00

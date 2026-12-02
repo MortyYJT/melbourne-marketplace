@@ -1,0 +1,27 @@
+[INFO] com.melbournemarketplace:m4-design-poc:jar:0.1.0-SNAPSHOT
+[INFO] +- io.debezium:debezium-embedded:jar:3.2.4.Final:test
+[INFO] |  +- io.debezium:debezium-core:jar:3.2.4.Final:test
+[INFO] |  |  +- io.debezium:debezium-api:jar:3.2.4.Final:test
+[INFO] |  |  |  \- io.debezium:debezium-common:jar:3.2.4.Final:test
+[INFO] |  |  \- io.debezium:debezium-openlineage-api:jar:3.2.4.Final:test
+[INFO] |  +- org.apache.kafka:connect-api:jar:3.9.1:test
+[INFO] |  |  \- org.apache.kafka:kafka-clients:jar:3.9.1:test
+[INFO] |  +- org.apache.kafka:connect-runtime:jar:3.9.1:test
+[INFO] |  |  \- org.apache.kafka:connect-transforms:jar:3.9.1:test
+[INFO] |  +- org.apache.kafka:connect-json:jar:3.9.1:test
+[INFO] |  \- org.apache.kafka:connect-file:jar:3.9.1:test
+[INFO] +- io.debezium:debezium-connector-postgres:jar:3.2.4.Final:test
+[INFO] +- org.postgresql:postgresql:jar:42.7.11:test
+[INFO] +- org.redisson:redisson:jar:3.52.0:test
+[INFO] |  +- com.fasterxml.jackson.core:jackson-annotations:jar:2.20:test
+[INFO] |  \- com.fasterxml.jackson.core:jackson-core:jar:2.20.0:test
+[INFO] +- co.elastic.clients:elasticsearch-java:jar:8.17.4:test
+[INFO] |  \- org.elasticsearch.client:elasticsearch-rest-client:jar:8.17.4:test
+[INFO] +- com.fasterxml.jackson.core:jackson-databind:jar:2.20.0:test
+[INFO] \- org.slf4j:slf4j-api:jar:2.0.17:test
+[INFO] ------------------------------------------------------------------------
+[INFO] BUILD SUCCESS
+[INFO] ------------------------------------------------------------------------
+[INFO] Total time:  0.385 s
+[INFO] Finished at: 2026-12-02T18:03:01+08:00
+[INFO] ------------------------------------------------------------------------
