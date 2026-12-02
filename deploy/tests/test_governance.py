@@ -44,5 +44,6 @@ class GovernanceTests(unittest.TestCase):
             self.assertIn('-Dcsp.sentinel.log.output.type=console', options)
             self.assertIn('-Dcsp.sentinel.log.dir=/run/sentinel', options)
             self.assertIn('-DJM.LOG.PATH=/run/sentinel', options)
-            self.assertIn('/run/sentinel:rw,noexec,nosuid,size=1m,uid=10001,gid=10001,mode=0700',
+            self.assertIn('/run/sentinel:rw,noexec,nosuid,size=1m,uid=10001,mode=0700',
                           services[name]['tmpfs'])
+            self.assertEqual({'max-size': '10m', 'max-file': '3'}, services[name]['logging']['options'])

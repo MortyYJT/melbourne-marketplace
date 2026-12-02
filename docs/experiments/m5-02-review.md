@@ -64,7 +64,7 @@ The deployed Gateway/Listing/Trade options are:
 -DJM.LOG.PATH=/run/sentinel
 ```
 
-Each service mounts `/run/sentinel:rw,noexec,nosuid,size=1m,uid=10001,gid=10001,mode=0700`.
+Each service mounts `/run/sentinel:rw,noexec,nosuid,size=1m,uid=10001,mode=0700` (the image user is uid 10001, gid 999; the probe below used gid 10001, review re-ran it as 10001:999).
 `JM.LOG.PATH` also contains EagleEye's self log; changing only Sentinel's log directory
 would leave that file outside the bound. Diagnostic files may be lost when the tmpfs
 fills or on restart; Micrometer counters are independent and remain the operational
