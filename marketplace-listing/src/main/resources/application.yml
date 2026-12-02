@@ -19,6 +19,9 @@ spring:
 server:
   port: 8082
 marketplace:
+  mq:
+    enabled: ${MARKETPLACE_MQ_ENABLED:false}
+    name-server: ${ROCKETMQ_NAMESRV:localhost:9876}
   redis:
     address: ${REDIS_ADDRESS:redis://localhost:6380}
     password: ${REDIS_PASSWORD:}
