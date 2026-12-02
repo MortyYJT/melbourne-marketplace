@@ -22,7 +22,7 @@ import org.testcontainers.utility.MountableFile;
 import static org.assertj.core.api.Assertions.*;
 import static org.awaitility.Awaitility.await;
 
-@SpringBootTest(properties="marketplace.trade.reservation-ttl=15s")
+@SpringBootTest(properties="marketplace.trade.reservation-ttl=${concurrency.mq.ttl:15s}")
 class OutboxMqIT extends TradeInfrastructureTest {
     @Autowired JdbcTemplate jdbc;
     @Autowired PlatformTransactionManager transactions;
@@ -106,8 +106,28 @@ class OutboxMqIT extends TradeInfrastructureTest {
                     var offer=json.readValue(offers.execute(listingId,buyer,UUID.randomUUID(),OfferExecution.Operation.SUBMIT,1200L).body(),Offer.class);
                     var trade=json.readValue(offers.execute(offer.id(),owner,UUID.randomUUID(),OfferExecution.Operation.ACCEPT,null).body(),TradeView.class);
                     UUID expiryEvent=jdbc.queryForObject("SELECT event_id FROM outbox WHERE aggregate_id=? AND event_type='TradeExpirationCheckRequested'",UUID.class,trade.id());
-                    publisher.poll();
-                    assertThat(jdbc.queryForObject("SELECT status FROM outbox WHERE event_id=?",String.class,expiryEvent)).isEqualTo("SENT");
+                    boolean recovery=Boolean.getBoolean("concurrency.mq");
+                    UUID reservationEvent=jdbc.queryForObject("SELECT event_id FROM outbox WHERE aggregate_id=?",UUID.class,listingId);
+                    if(recovery) {
+                        // Projection cannot apply yet; the Trade reservation must remain committed and recoverable.
+                        listing.update("DELETE FROM listings WHERE id=?",listingId);
+                        var lostAck=new java.util.concurrent.atomic.AtomicBoolean(true);
+                        var sender=new RocketOutboxSender(template,json);
+                        new OutboxPublisher(jdbc,transactions,message->{
+                            sender.send(message);
+                            if(message.eventId().equals(reservationEvent) && lostAck.getAndSet(false))
+                                throw new IllegalStateException("test: broker accepted send, acknowledgement lost");
+                        }).poll();
+                        await().atMost(Duration.ofSeconds(10)).until(()->java.nio.file.Files.readString(log).contains("Unknown listing or mismatched seller"));
+                        assertThat(jdbc.queryForObject("SELECT status FROM outbox WHERE event_id=?",String.class,reservationEvent)).isEqualTo("PENDING");
+                        assertThat(listing.queryForObject("SELECT count(*) FROM inbox WHERE event_id=?",Integer.class,reservationEvent)).isZero();
+                        TradeInvariants.check(jdbc,json,listingId,1,"TradeReserved");
+                        listing.update("INSERT INTO listings VALUES (?,?,'Chair','Chair','furniture','GOOD',9999,ARRAY['image'],'Carlton','AVAILABLE',1,1,false,clock_timestamp(),clock_timestamp())",listingId,owner);
+                        jdbc.update("UPDATE outbox SET next_attempt_at=clock_timestamp() WHERE event_id=?",reservationEvent);
+                        publisher.poll();
+                        assertThat(jdbc.queryForObject("SELECT status FROM outbox WHERE event_id=?",String.class,reservationEvent)).isEqualTo("SENT");
+                        assertThat(jdbc.queryForObject("SELECT status FROM outbox WHERE event_id=?",String.class,expiryEvent)).isEqualTo("SENT");
+                    } else {publisher.poll();}
                     assertThat(trades.get(trade.id(),buyer).status()).isEqualTo("RESERVED");
                     assertThat(jdbc.queryForObject("SELECT count(*) FROM inbox WHERE event_id=?",Integer.class,expiryEvent)).isZero();
                     await().atMost(Duration.ofSeconds(60)).untilAsserted(()-> {
@@ -122,6 +142,11 @@ class OutboxMqIT extends TradeInfrastructureTest {
                         assertThat(listing.queryForObject("SELECT status FROM listings WHERE id=?",String.class,listingId)).isEqualTo("AVAILABLE");
                         assertThat(listing.queryForObject("SELECT tradability_version FROM listings WHERE id=?",Long.class,listingId)).isEqualTo(3);
                     });
+                    assertThat(listing.queryForObject("SELECT count(*) FROM inbox WHERE event_id=?",Integer.class,reservationEvent)).isEqualTo(1);
+                    // Redelivery after a lost consumer ACK uses the same event ID and creates no second release.
+                    if(recovery) expiryInbox.accept(json.readValue(jdbc.queryForObject("SELECT payload::text FROM outbox WHERE event_id=?",String.class,expiryEvent),ExpiryEvent.class));
+                    TradeInvariants.check(jdbc,json,listingId,2,"TradeReserved","TradeCancelled");
+                    if(recovery) System.out.println("MQ RECOVERY PASS: committed reservation survives projection failure and lost send/consumer ACKs");
                     System.out.println("MQ EXPIRY PASS: accept -> exact dueAt timer -> Trade CANCELLED/PAYMENT_TIMEOUT + inbox -> Listing AVAILABLE v3");
                 } finally {consumer.shutdown();}
             } finally {template.destroy();process.destroy();if(!process.waitFor(10,TimeUnit.SECONDS))process.destroyForcibly();}

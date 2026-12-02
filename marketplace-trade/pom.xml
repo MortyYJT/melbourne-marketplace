@@ -8,6 +8,10 @@
         <version>0.1.0-SNAPSHOT</version>
     </parent>
     <artifactId>marketplace-trade</artifactId>
+    <properties>
+        <concurrency.mq>false</concurrency.mq>
+        <concurrency.mq.ttl>15s</concurrency.mq.ttl>
+    </properties>
     <dependencies>
         <dependency>
             <groupId>org.apache.rocketmq</groupId>
@@ -90,6 +94,8 @@
                     <classesDirectory>${project.build.outputDirectory}</classesDirectory>
                     <systemPropertyVariables>
                         <listing.version>${project.version}</listing.version>
+                        <concurrency.mq>${concurrency.mq}</concurrency.mq>
+                        <concurrency.mq.ttl>${concurrency.mq.ttl}</concurrency.mq.ttl>
                     </systemPropertyVariables>
                 </configuration>
             </plugin>
@@ -99,4 +105,13 @@
             </plugin>
         </plugins>
     </build>
+    <profiles>
+        <profile>
+            <id>concurrency-mq</id>
+            <properties>
+                <concurrency.mq>true</concurrency.mq>
+                <concurrency.mq.ttl>30s</concurrency.mq.ttl>
+            </properties>
+        </profile>
+    </profiles>
 </project>
