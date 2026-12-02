@@ -1,0 +1,79 @@
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.194 s -- in com.melbournemarketplace.common.ServletResourceServerTests
+[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.045 s -- in com.melbournemarketplace.common.CommonComponentsTests
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.003 s -- in com.melbournemarketplace.common.MessageTelemetryTests
+[INFO] Tests run: 11, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 4.376 s -- in com.melbournemarketplace.listing.MetricsTests
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.390 s -- in com.melbournemarketplace.listing.ListingCacheUnavailableTests
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.368 s -- in com.melbournemarketplace.listing.TradabilityInboxTests
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.004 s -- in com.melbournemarketplace.listing.ListingApplicationTests
+[INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.705 s -- in com.melbournemarketplace.listing.ListingCacheTests
+[INFO] Tests run: 27, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.847 s -- in com.melbournemarketplace.listing.ListingCrudTests
+[INFO] Tests run: 20, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.703 s -- in com.melbournemarketplace.listing.ListingPublicationTests
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.004 s -- in com.melbournemarketplace.listing.TradeClientConfigurationTests
+[INFO] Tests run: 13, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 4.058 s -- in com.melbournemarketplace.listing.ListingCacheProtocolTests
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.162 s -- in com.melbournemarketplace.listing.ListingDatabaseBootstrapTests
+[INFO] Tests run: 75, Failures: 0, Errors: 0, Skipped: 0
+T3 A-uniform-baseline-1,A,uniform,baseline,1,1062,0,0,0,1062,0,1.236,2.373,3.785,174.98,178,0,0,0,0,0,0,0,57
+T3 A-uniform-baseline-2,A,uniform,baseline,2,1042,0,0,0,1042,0,1.287,2.480,3.108,172.35,175,0,0,0,0,0,0,0,57
+T3 A-uniform-backfill-1,A,uniform,backfill,1,2434,0,0,0,2434,1,1.160,2.155,2.653,173.00,177,3,8015,11,1,0,1,0,133
+T3 A-uniform-lost-invalidation-1,A,uniform,lost-invalidation,1,2097,0,0,0,2097,6,1.006,1.773,2.148,173.67,177,1,1,1,0,0,0,0,113
+T3 A-uniform-avalanche-1,A,uniform,avalanche,1,2099,0,0,0,2099,1,1.069,1.891,2.347,173.83,176,0,0,0,0,0,0,0,113
+T3 A-uniform-redis-paused-1,A,uniform,redis-paused,1,2088,0,0,0,2088,6,1.035,1.811,2.227,172.70,177,0,0,0,0,0,0,0,113
+T3 A-zipf-baseline-1,A,zipf,baseline,1,1044,0,0,0,1044,0,1.027,1.839,2.444,171.32,176,1,2,2,0,0,0,0,57
+T3 A-zipf-baseline-2,A,zipf,baseline,2,1046,0,0,0,1046,0,1.049,1.754,2.331,173.11,176,2,1,1,0,0,0,0,57
+T3 A-zipf-backfill-1,A,zipf,backfill,1,2447,0,0,0,2447,7,1.025,1.821,2.491,174.13,178,2,8022,8022,1,1,0,0,133
+T3 A-zipf-lost-invalidation-1,A,zipf,lost-invalidation,1,2097,0,0,0,2097,0,1.040,1.787,2.329,173.19,178,0,0,0,0,0,0,0,113
+T3 A-zipf-avalanche-1,A,zipf,avalanche,1,2105,0,0,0,2105,1,1.038,1.767,2.197,174.29,181,1,1,0,0,0,0,0,113
+T3 A-zipf-redis-paused-1,A,zipf,redis-paused,1,2094,0,0,0,2094,6,1.021,1.793,2.436,172.98,178,2,2,2,0,0,0,0,114
+T3 B-uniform-baseline-1,B,uniform,baseline,1,1063,0,922,0,141,1336,0.919,2.763,3.855,175.03,69,0,0,0,0,0,0,0,57
+T3 B-uniform-baseline-2,B,uniform,baseline,2,1046,0,907,0,139,1299,1.127,2.582,3.379,172.47,77,0,0,0,0,0,0,0,57
+T3 B-uniform-backfill-1,B,uniform,backfill,1,2448,0,1988,0,460,3177,1.142,2.907,3.612,174.00,87,8,12496,12496,8,7,1,0,133
+T3 B-uniform-lost-invalidation-1,B,uniform,lost-invalidation,1,2096,0,1787,0,309,2645,1.016,2.457,3.382,173.76,74,1,2,2,0,0,0,0,113
+T3 B-uniform-avalanche-1,B,uniform,avalanche,1,2103,0,1770,0,333,2666,0.992,2.536,3.380,174.18,84,0,0,0,0,0,0,0,113
+T3 B-uniform-redis-paused-1,B,uniform,redis-paused,1,1800,0,1475,0,325,2305,0.976,2.969,365.685,149.28,91,9,2663,2663,0,0,0,0,100
+T3 B-zipf-baseline-1,B,zipf,baseline,1,1051,0,961,0,90,1256,0.876,2.154,2.986,172.98,31,2,7,7,0,0,0,0,57
+T3 B-zipf-baseline-2,B,zipf,baseline,2,1060,0,975,0,85,1259,0.822,1.960,2.814,174.09,24,0,0,0,0,0,0,0,57
+T3 B-zipf-backfill-1,B,zipf,backfill,1,2436,0,2072,0,364,3078,1.027,2.792,3.714,172.84,55,239,13004,13004,239,239,0,0,133
+T3 B-zipf-lost-invalidation-1,B,zipf,lost-invalidation,1,2093,0,1870,0,223,2554,0.936,2.426,3.157,173.28,39,3,3,3,0,0,0,0,114
+T3 B-zipf-avalanche-1,B,zipf,avalanche,1,2089,0,1819,0,270,2589,0.924,2.369,3.088,173.43,37,1,1,1,0,0,0,0,113
+T3 B-zipf-redis-paused-1,B,zipf,redis-paused,1,1795,0,1537,0,258,2224,0.912,2.868,365.484,149.05,35,3,2,2,0,0,0,0,101
+T3 C-uniform-baseline-1,C,uniform,baseline,1,1053,503,426,0,124,792,0.450,2.561,3.401,173.50,48,0,0,0,0,0,0,0,57
+T3 C-uniform-baseline-2,C,uniform,baseline,2,1051,490,434,0,127,806,0.442,2.486,3.331,173.48,73,0,0,0,0,0,0,0,57
+T3 C-uniform-backfill-1,C,uniform,backfill,1,2439,929,1062,0,448,2237,0.708,2.656,3.332,173.60,84,8,12459,12459,8,7,1,0,133
+T3 C-uniform-lost-invalidation-1,C,uniform,lost-invalidation,1,2094,897,913,0,284,1713,0.561,2.470,3.189,173.62,58,9,737,737,0,0,0,0,113
+T3 C-uniform-avalanche-1,C,uniform,avalanche,1,2079,857,889,0,333,1789,0.582,2.499,3.300,172.28,77,2,2,2,0,0,0,0,113
+T3 C-uniform-redis-paused-1,C,uniform,redis-paused,1,1801,752,741,0,308,1527,0.563,2.831,347.485,149.37,75,9,2589,2589,0,0,0,0,100
+T3 C-zipf-baseline-1,C,zipf,baseline,1,1046,738,222,0,86,508,0.033,2.206,3.079,171.23,30,1,1,1,0,0,0,0,57
+T3 C-zipf-baseline-2,C,zipf,baseline,2,1048,734,225,0,89,518,0.042,2.125,2.874,172.27,25,0,0,0,0,0,0,0,57
+T3 C-zipf-backfill-1,C,zipf,backfill,1,2436,1564,515,0,357,1513,0.043,2.590,3.191,173.11,62,258,13522,13522,258,257,1,0,133
+T3 C-zipf-lost-invalidation-1,C,zipf,lost-invalidation,1,2093,1419,449,0,225,1126,0.040,2.314,3.138,173.39,33,54,926,926,0,0,0,0,113
+T3 C-zipf-avalanche-1,C,zipf,avalanche,1,2084,1386,425,0,273,1206,0.041,2.611,3.263,172.75,37,1,3,3,0,0,0,0,113
+T3 C-zipf-redis-paused-1,C,zipf,redis-paused,1,1828,1210,380,0,238,1024,0.042,2.799,350.624,151.47,36,24,2841,2841,0,0,0,0,100
+T3 D-uniform-baseline-1,D,uniform,baseline,1,1054,503,425,1,125,2543,0.407,3.967,4.706,173.55,52,0,0,0,0,0,0,0,57
+T3 D-uniform-baseline-2,D,uniform,baseline,2,1051,493,431,1,126,2561,0.463,3.696,4.587,172.20,77,0,0,0,0,0,0,0,57
+T3 D-uniform-backfill-1,D,uniform,backfill,1,2156,770,938,16,432,8135,0.738,4.085,4.799,152.80,70,14,13338,13338,13,12,1,0,133
+T3 D-uniform-lost-invalidation-1,D,uniform,lost-invalidation,1,2097,895,911,1,290,5783,0.556,3.813,4.507,173.82,71,10,823,823,0,0,0,0,113
+T3 D-uniform-avalanche-1,D,uniform,avalanche,1,2095,872,892,2,329,6393,0.581,3.768,4.594,172.94,87,2,3,3,0,0,0,0,114
+T3 D-uniform-redis-paused-1,D,uniform,redis-paused,1,1796,743,746,2,305,5246,0.554,4.518,387.281,148.82,53,5,2695,2695,0,0,0,0,100
+T3 D-zipf-baseline-1,D,zipf,baseline,1,1046,736,219,2,89,1829,0.034,3.656,4.515,172.51,37,2,1,1,0,0,0,0,57
+T3 D-zipf-baseline-2,D,zipf,baseline,2,1047,733,226,1,87,1739,0.037,3.632,4.266,172.95,36,0,0,0,0,0,0,0,57
+T3 D-zipf-backfill-1,D,zipf,backfill,1,1128,706,201,23,198,3614,0.043,4.173,108.049,80.22,43,272,13142,13142,175,175,0,0,133
+T3 D-zipf-lost-invalidation-1,D,zipf,lost-invalidation,1,2083,1413,443,7,220,4239,0.041,3.717,4.357,172.52,36,47,720,720,0,0,0,0,113
+T3 D-zipf-avalanche-1,D,zipf,avalanche,1,2090,1385,433,6,266,4966,0.044,3.856,4.624,173.13,41,0,0,0,0,0,0,0,113
+T3 D-zipf-redis-paused-1,D,zipf,redis-paused,1,1822,1205,371,10,236,3909,0.046,4.224,361.258,151.04,33,19,2765,2765,0,0,0,0,100
+T3 E-uniform-baseline-1,E,uniform,baseline,1,1051,472,434,0,145,6683,0.549,4.217,4.775,173.81,71,0,0,0,0,0,0,0,57
+T3 E-uniform-baseline-2,E,uniform,baseline,2,1046,469,427,1,149,6820,0.669,4.353,5.261,171.95,61,0,0,0,0,0,0,0,57
+T3 E-uniform-backfill-1,E,uniform,backfill,1,2426,880,1075,8,463,19551,0.801,4.530,5.892,171.88,76,2,8016,1,1,0,1,0,133
+T3 E-uniform-lost-invalidation-1,E,uniform,lost-invalidation,1,2082,842,926,1,313,14348,0.685,4.373,5.197,172.62,61,14,848,848,0,0,0,0,113
+T3 E-uniform-avalanche-1,E,uniform,avalanche,1,2100,836,911,2,351,15192,0.669,4.181,4.963,174.08,75,0,0,0,0,0,0,0,113
+T3 E-uniform-redis-paused-1,E,uniform,redis-paused,1,1808,717,750,2,339,13267,0.609,4.545,346.105,149.56,69,10,2908,2908,0,0,0,0,101
+T3 E-zipf-baseline-1,E,zipf,baseline,1,1055,729,226,4,96,4198,0.037,4.527,5.600,173.65,29,0,0,0,0,0,0,0,57
+T3 E-zipf-baseline-2,E,zipf,baseline,2,1054,724,232,4,94,4169,0.039,4.376,5.828,173.84,31,0,0,0,0,0,0,0,57
+T3 E-zipf-backfill-1,E,zipf,backfill,1,2353,1391,482,87,393,14122,0.045,6.568,110.106,167.38,57,1,8010,0,1,0,1,0,133
+T3 E-zipf-lost-invalidation-1,E,zipf,lost-invalidation,1,2102,1404,458,5,235,9902,0.035,5.038,6.068,174.16,32,44,805,805,0,0,0,0,113
+T3 E-zipf-avalanche-1,E,zipf,avalanche,1,2104,1385,440,4,275,10855,0.038,4.973,6.063,173.75,36,0,0,0,0,0,0,0,114
+T3 E-zipf-redis-paused-1,E,zipf,redis-paused,1,1826,1192,363,19,252,9033,0.038,5.699,342.926,151.53,36,15,2444,2444,0,0,0,0,100
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 649.0 s -- in com.melbournemarketplace.listing.T3CacheExperimentIT
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS
+[INFO] Total time:  11:08 min

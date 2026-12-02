@@ -1,0 +1,5 @@
+placement,pattern,reads,db_selects,redis_commands,retained_redis_keys,elapsed_ms
+L1,repeat,200,2,0,0,2.278958
+L1,random,200,200,0,0,38.001583
+L2,repeat,200,1,201,1,23.897708
+L2,random,200,200,400,200,72.210667

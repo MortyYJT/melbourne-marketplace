@@ -1,0 +1,11 @@
+java=21.0.13.1+2-LTS
+os=Mac OS X 26.7.3 arch=aarch64
+processors=4
+max_heap_bytes=805306368
+layout=two independent Listing Spring/Tomcat contexts, one JVM; service-layer calls, no HTTP/JWT load
+PG cap=512MiB; Redis cap=16MiB/maxmemory8mb/allkeys-lru; client JVM heap=768MiB shared
+keys=128 clients=8 read_cap_rps=200 write_target_rps=10 zipf_exponent=1.2
+postgres=postgres (PostgreSQL) 17.12 (Debian 17.12-1.pgdg13+1)
+redis=Redis server v=7.4.12 sha=00000000:0 malloc=jemalloc-5.3.0 bits=64 build=41e69bfad3e13021
+docker_server=29.6.1 vm_cpus=10 vm_memory_bytes=8321515520
+arm64
