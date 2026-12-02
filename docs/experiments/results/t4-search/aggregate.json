@@ -1,0 +1,326 @@
+[
+  {
+    "endedAt": "2026-12-02T22:58:02.207929Z",
+    "errors": 0,
+    "overall": {
+      "p50Millis": 2.631542,
+      "maxMillis": 84.9415,
+      "throughputPerSecond": 1250.2055279047029,
+      "samples": 25008,
+      "elapsedSeconds": 20.003111042,
+      "p95Millis": 55.764166,
+      "p99Millis": 65.671167
+    },
+    "rows": 10000,
+    "queries": {
+      "geo-distance": {
+        "p50Millis": 2.664208,
+        "maxMillis": 84.655792,
+        "throughputPerSecond": 416.7351759682343,
+        "samples": 8336,
+        "elapsedSeconds": 20.003111042,
+        "p95Millis": 55.835542,
+        "p99Millis": 66.172542
+      },
+      "filters-newest": {
+        "p50Millis": 2.400166,
+        "maxMillis": 84.08675,
+        "throughputPerSecond": 416.7351759682343,
+        "samples": 8336,
+        "elapsedSeconds": 20.003111042,
+        "p95Millis": 53.281625,
+        "p99Millis": 65.007417
+      },
+      "text-newest": {
+        "p50Millis": 2.812292,
+        "maxMillis": 84.9415,
+        "throughputPerSecond": 416.7351759682343,
+        "samples": 8336,
+        "elapsedSeconds": 20.003111042,
+        "p95Millis": 57.099291,
+        "p99Millis": 66.119292
+      }
+    },
+    "firstError": "",
+    "startedAt": "2026-12-02T22:57:42.199115Z",
+    "backend": "es",
+    "concurrency": 8,
+    "resourceSamples": 3,
+    "cpuMeanPercentOfOneCore": 202.59666666666666,
+    "peakRssMiB": 1011.35546875,
+    "peakPssMiB": 988.0771484375,
+    "oomKills": 0,
+    "driverCpuPercentOfOneCore": 61.74056022833706,
+    "driverPeakRssMiB": 414.46875
+  },
+  {
+    "endedAt": "2026-12-02T22:57:37.193994Z",
+    "errors": 0,
+    "overall": {
+      "p50Millis": 2.366833,
+      "maxMillis": 85.468334,
+      "throughputPerSecond": 1163.450172579909,
+      "samples": 23293,
+      "elapsedSeconds": 20.020625334,
+      "p95Millis": 65.656542,
+      "p99Millis": 74.452708
+    },
+    "rows": 10000,
+    "queries": {
+      "geo-distance": {
+        "p50Millis": 3.095833,
+        "maxMillis": 85.468334,
+        "throughputPerSecond": 387.8000746967077,
+        "samples": 7764,
+        "elapsedSeconds": 20.020625334,
+        "p95Millis": 69.49075,
+        "p99Millis": 76.580542
+      },
+      "filters-newest": {
+        "p50Millis": 1.317583,
+        "maxMillis": 76.896875,
+        "throughputPerSecond": 387.8000746967077,
+        "samples": 7764,
+        "elapsedSeconds": 20.020625334,
+        "p95Millis": 1.967167,
+        "p99Millis": 66.758083
+      },
+      "text-newest": {
+        "p50Millis": 2.349708,
+        "maxMillis": 80.630708,
+        "throughputPerSecond": 387.8500231864935,
+        "samples": 7765,
+        "elapsedSeconds": 20.020625334,
+        "p95Millis": 67.205125,
+        "p99Millis": 74.834875
+      }
+    },
+    "firstError": "",
+    "startedAt": "2026-12-02T22:57:17.163574Z",
+    "backend": "pg",
+    "concurrency": 8,
+    "resourceSamples": 3,
+    "cpuMeanPercentOfOneCore": 200.72333333333333,
+    "peakRssMiB": 431.390625,
+    "peakPssMiB": 81.650390625,
+    "oomKills": 0,
+    "driverCpuPercentOfOneCore": 16.04515348471751,
+    "driverPeakRssMiB": 396.65625
+  },
+  {
+    "endedAt": "2026-12-02T23:01:14.108837Z",
+    "errors": 0,
+    "overall": {
+      "p50Millis": 2.433584,
+      "maxMillis": 67.239209,
+      "throughputPerSecond": 1659.209485105458,
+      "samples": 33259,
+      "elapsedSeconds": 20.045087916,
+      "p95Millis": 8.828208,
+      "p99Millis": 53.865334
+    },
+    "rows": 100000,
+    "queries": {
+      "geo-distance": {
+        "p50Millis": 2.779167,
+        "maxMillis": 67.239209,
+        "throughputPerSecond": 553.0531991905682,
+        "samples": 11086,
+        "elapsedSeconds": 20.045087916,
+        "p95Millis": 42.396792,
+        "p99Millis": 55.217791
+      },
+      "filters-newest": {
+        "p50Millis": 2.111208,
+        "maxMillis": 66.488417,
+        "throughputPerSecond": 553.0531991905682,
+        "samples": 11086,
+        "elapsedSeconds": 20.045087916,
+        "p95Millis": 5.063875,
+        "p99Millis": 52.849166
+      },
+      "text-newest": {
+        "p50Millis": 2.348333,
+        "maxMillis": 66.917375,
+        "throughputPerSecond": 553.1030867243217,
+        "samples": 11087,
+        "elapsedSeconds": 20.045087916,
+        "p95Millis": 6.194,
+        "p99Millis": 53.239125
+      }
+    },
+    "firstError": "",
+    "startedAt": "2026-12-02T23:00:54.053786Z",
+    "backend": "es",
+    "concurrency": 8,
+    "resourceSamples": 4,
+    "cpuMeanPercentOfOneCore": 204.68,
+    "peakRssMiB": 1060.35546875,
+    "peakPssMiB": 1037.181640625,
+    "oomKills": 0,
+    "driverCpuPercentOfOneCore": 76.27903355652512,
+    "driverPeakRssMiB": 438.125
+  },
+  {
+    "endedAt": "2026-12-02T23:01:39.198499Z",
+    "errors": 0,
+    "overall": {
+      "p50Millis": 8.805167,
+      "maxMillis": 189.562042,
+      "throughputPerSecond": 180.4288761487542,
+      "samples": 3623,
+      "elapsedSeconds": 20.079934417,
+      "p95Millis": 103.36,
+      "p99Millis": 111.228458
+    },
+    "rows": 100000,
+    "queries": {
+      "geo-distance": {
+        "p50Millis": 96.786917,
+        "maxMillis": 189.562042,
+        "throughputPerSecond": 60.10975807660677,
+        "samples": 1207,
+        "elapsedSeconds": 20.079934417,
+        "p95Millis": 108.070042,
+        "p99Millis": 178.253791
+      },
+      "filters-newest": {
+        "p50Millis": 8.007458,
+        "maxMillis": 93.782375,
+        "throughputPerSecond": 60.159559036073716,
+        "samples": 1208,
+        "elapsedSeconds": 20.079934417,
+        "p95Millis": 86.493459,
+        "p99Millis": 91.143958
+      },
+      "text-newest": {
+        "p50Millis": 3.705458,
+        "maxMillis": 93.049917,
+        "throughputPerSecond": 60.159559036073716,
+        "samples": 1208,
+        "elapsedSeconds": 20.079934417,
+        "p95Millis": 80.258,
+        "p99Millis": 85.460458
+      }
+    },
+    "firstError": "",
+    "startedAt": "2026-12-02T23:01:19.116797Z",
+    "backend": "pg",
+    "concurrency": 8,
+    "resourceSamples": 4,
+    "cpuMeanPercentOfOneCore": 201.91,
+    "peakRssMiB": 979.75,
+    "peakPssMiB": 159.1435546875,
+    "oomKills": 0,
+    "driverCpuPercentOfOneCore": 5.563389111203259,
+    "driverPeakRssMiB": 439.1875
+  },
+  {
+    "endedAt": "2026-12-02T23:06:06.787067Z",
+    "errors": 0,
+    "overall": {
+      "p50Millis": 4.581625,
+      "maxMillis": 74.43625,
+      "throughputPerSecond": 741.4852471127895,
+      "samples": 14838,
+      "elapsedSeconds": 20.011187084,
+      "p95Millis": 58.644,
+      "p99Millis": 67.253292
+    },
+    "rows": 1000000,
+    "queries": {
+      "geo-distance": {
+        "p50Millis": 8.445667,
+        "maxMillis": 74.43625,
+        "throughputPerSecond": 247.16174903759648,
+        "samples": 4946,
+        "elapsedSeconds": 20.011187084,
+        "p95Millis": 64.398792,
+        "p99Millis": 70.107208
+      },
+      "filters-newest": {
+        "p50Millis": 3.45375,
+        "maxMillis": 69.386125,
+        "throughputPerSecond": 247.16174903759648,
+        "samples": 4946,
+        "elapsedSeconds": 20.011187084,
+        "p95Millis": 52.406959,
+        "p99Millis": 63.050416
+      },
+      "text-newest": {
+        "p50Millis": 3.457375,
+        "maxMillis": 69.629833,
+        "throughputPerSecond": 247.16174903759648,
+        "samples": 4946,
+        "elapsedSeconds": 20.011187084,
+        "p95Millis": 52.814583,
+        "p99Millis": 63.004625
+      }
+    },
+    "firstError": "",
+    "startedAt": "2026-12-02T23:05:46.772766Z",
+    "backend": "es",
+    "concurrency": 8,
+    "resourceSamples": 3,
+    "cpuMeanPercentOfOneCore": 201.08,
+    "peakRssMiB": 1183.44921875,
+    "peakPssMiB": 1160.2880859375,
+    "oomKills": 0,
+    "driverCpuPercentOfOneCore": 32.727610974542856,
+    "driverPeakRssMiB": 590.984375
+  },
+  {
+    "endedAt": "2026-12-02T23:05:41.767667Z",
+    "errors": 0,
+    "overall": {
+      "p50Millis": 1419.512917,
+      "maxMillis": 2015.090417,
+      "throughputPerSecond": 7.268249054416418,
+      "samples": 156,
+      "elapsedSeconds": 21.463216083,
+      "p95Millis": 1913.810958,
+      "p99Millis": 1995.770667
+    },
+    "rows": 1000000,
+    "queries": {
+      "geo-distance": {
+        "p50Millis": 1798.333209,
+        "maxMillis": 2015.090417,
+        "throughputPerSecond": 2.422749684805473,
+        "samples": 52,
+        "elapsedSeconds": 21.463216083,
+        "p95Millis": 1981.507,
+        "p99Millis": 2015.090417
+      },
+      "filters-newest": {
+        "p50Millis": 1759.800541,
+        "maxMillis": 1913.810958,
+        "throughputPerSecond": 2.422749684805473,
+        "samples": 52,
+        "elapsedSeconds": 21.463216083,
+        "p95Millis": 1898.934125,
+        "p99Millis": 1913.810958
+      },
+      "text-newest": {
+        "p50Millis": 16.82825,
+        "maxMillis": 85.510084,
+        "throughputPerSecond": 2.422749684805473,
+        "samples": 52,
+        "elapsedSeconds": 21.463216083,
+        "p95Millis": 80.151625,
+        "p99Millis": 85.510084
+      }
+    },
+    "firstError": "",
+    "startedAt": "2026-12-02T23:05:20.304512Z",
+    "backend": "pg",
+    "concurrency": 8,
+    "resourceSamples": 4,
+    "cpuMeanPercentOfOneCore": 216.1975,
+    "peakRssMiB": 2349.83984375,
+    "peakPssMiB": 324.13671875,
+    "oomKills": 0,
+    "driverCpuPercentOfOneCore": 0.7205857624239466,
+    "driverPeakRssMiB": 590.96875
+  }
+]

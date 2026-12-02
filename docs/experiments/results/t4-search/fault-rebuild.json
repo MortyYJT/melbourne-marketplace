@@ -1,0 +1,21 @@
+{
+  "rows" : 10000,
+  "writesDuringRebuild" : 21,
+  "audit" : {
+    "index" : "listings-v1-gdcfecbb3d42f457a98ec",
+    "slot" : "marketplace_search_gdcfecbb3d42f457a98ec",
+    "catchupTargetLsn" : 46023472,
+    "flushedCheckpointLsn" : 46023472,
+    "checkpointLsn" : 46033104,
+    "reconciledAt" : "2026-12-02T23:00:26.703565Z",
+    "snapshotSourceLsn" : 45999160
+  },
+  "oldIndexRetainedBeforeRetirement" : true,
+  "shareLockMillis" : 518,
+  "rebuildMillis" : 10041.448459,
+  "reconciliation" : {
+    "missing" : 0,
+    "changed" : 0,
+    "extra" : 0
+  }
+}

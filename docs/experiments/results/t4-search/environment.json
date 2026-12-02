@@ -1,0 +1,55 @@
+{
+  "java" : "21.0.13.1",
+  "os" : "Mac OS X 26.7.3 aarch64",
+  "host" : "Apple M5\n25769803776\n10",
+  "docker" : "29.6.1 8321515520 10",
+  "pgVersion" : "PostgreSQL 17.12 (Debian 17.12-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "esVersion" : "8.17.4",
+  "pgImageId" : "sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9",
+  "esImageId" : "sha256:413d8df69823e9f41f6008f025fcbaf31a5849ab9c74894731d7ded65543cd56",
+  "limits" : {
+    "esMiB" : 1280,
+    "esHeapMiB" : 512,
+    "driverActiveProcessors" : 4,
+    "eachContainerCpu" : 2,
+    "driverHeapMiB" : 768,
+    "pgMiB" : 768
+  },
+  "coResidentContainersAtStart" : "xenodochial_mclean postgres:17\ngreat_ritchie docker.elastic.co/elasticsearch/elasticsearch:8.17.4\ntestcontainers-ryuk-866a0811-ed04-4dca-aff8-ca3f5789edd6 testcontainers/ryuk:0.12.0",
+  "concurrency" : 8,
+  "measureSeconds" : 20,
+  "publishSamples" : 60,
+  "publishJitter" : "seed=20261203+rows; uniform 0..999ms after previous observation",
+  "cache" : "warm; no host/VM page-cache eviction",
+  "clockProbes" : [ {
+    "rttNanos" : 3793000,
+    "dbMinusHostMidpointNanos" : 788500
+  }, {
+    "rttNanos" : 2827000,
+    "dbMinusHostMidpointNanos" : 582500
+  }, {
+    "rttNanos" : 2854000,
+    "dbMinusHostMidpointNanos" : 584000
+  }, {
+    "rttNanos" : 3149000,
+    "dbMinusHostMidpointNanos" : 721500
+  }, {
+    "rttNanos" : 2656000,
+    "dbMinusHostMidpointNanos" : 495000
+  }, {
+    "rttNanos" : 3013000,
+    "dbMinusHostMidpointNanos" : 659500
+  }, {
+    "rttNanos" : 2673000,
+    "dbMinusHostMidpointNanos" : 503500
+  }, {
+    "rttNanos" : 2608000,
+    "dbMinusHostMidpointNanos" : 474000
+  }, {
+    "rttNanos" : 2731000,
+    "dbMinusHostMidpointNanos" : 529500
+  }, {
+    "rttNanos" : 2508000,
+    "dbMinusHostMidpointNanos" : 424000
+  } ]
+}

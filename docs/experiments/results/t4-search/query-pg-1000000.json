@@ -1,0 +1,47 @@
+{
+  "endedAt" : "2026-12-02T23:05:41.767667Z",
+  "errors" : 0,
+  "overall" : {
+    "p50Millis" : 1419.512917,
+    "maxMillis" : 2015.090417,
+    "throughputPerSecond" : 7.268249054416418,
+    "samples" : 156,
+    "elapsedSeconds" : 21.463216083,
+    "p95Millis" : 1913.810958,
+    "p99Millis" : 1995.770667
+  },
+  "rows" : 1000000,
+  "queries" : {
+    "geo-distance" : {
+      "p50Millis" : 1798.333209,
+      "maxMillis" : 2015.090417,
+      "throughputPerSecond" : 2.422749684805473,
+      "samples" : 52,
+      "elapsedSeconds" : 21.463216083,
+      "p95Millis" : 1981.507,
+      "p99Millis" : 2015.090417
+    },
+    "filters-newest" : {
+      "p50Millis" : 1759.800541,
+      "maxMillis" : 1913.810958,
+      "throughputPerSecond" : 2.422749684805473,
+      "samples" : 52,
+      "elapsedSeconds" : 21.463216083,
+      "p95Millis" : 1898.934125,
+      "p99Millis" : 1913.810958
+    },
+    "text-newest" : {
+      "p50Millis" : 16.82825,
+      "maxMillis" : 85.510084,
+      "throughputPerSecond" : 2.422749684805473,
+      "samples" : 52,
+      "elapsedSeconds" : 21.463216083,
+      "p95Millis" : 80.151625,
+      "p99Millis" : 85.510084
+    }
+  },
+  "firstError" : "",
+  "startedAt" : "2026-12-02T23:05:20.304512Z",
+  "backend" : "pg",
+  "concurrency" : 8
+}
