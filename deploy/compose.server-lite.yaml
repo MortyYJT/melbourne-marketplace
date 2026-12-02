@@ -84,6 +84,8 @@ services:
     environment:
       <<: *jvm-environment
       JAVA_TOOL_OPTIONS: -Xmx160m -XX:+UseSerialGC -XX:MaxMetaspaceSize=96m -XX:MaxDirectMemorySize=32m -XX:ReservedCodeCacheSize=48m -Xss512k
+      MARKETPLACE_MQ_ENABLED: 'true'
+      ROCKETMQ_NAMESRV: rocketmq-namesrv:9876
       USER_URL: http://user:8081
       LISTING_DB_URL: jdbc:postgresql://postgres:5432/listing_db
       LISTING_DB_USERNAME: listing_svc
@@ -93,6 +95,7 @@ services:
       SERVER_TOMCAT_THREADS_MAX: '50'
     depends_on:
       postgres: {condition: service_healthy}
+      rocketmq-broker: {condition: service_healthy}
 
   trade:
     <<: *jvm
@@ -109,6 +112,8 @@ services:
     environment:
       <<: *jvm-environment
       JAVA_TOOL_OPTIONS: -Xmx160m -XX:+UseSerialGC -XX:MaxMetaspaceSize=96m -XX:MaxDirectMemorySize=32m -XX:ReservedCodeCacheSize=48m -Xss512k
+      MARKETPLACE_MQ_ENABLED: 'true'
+      ROCKETMQ_NAMESRV: rocketmq-namesrv:9876
       USER_URL: http://user:8081
       TRADE_DB_URL: jdbc:postgresql://postgres:5432/trade_db
       TRADE_DB_USERNAME: trade_svc
@@ -116,6 +121,7 @@ services:
       SERVER_TOMCAT_THREADS_MAX: '50'
     depends_on:
       postgres: {condition: service_healthy}
+      rocketmq-broker: {condition: service_healthy}
 
   postgres:
     image: postgres:17-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
@@ -163,20 +169,24 @@ services:
       timeout: 3s
       retries: 20
 
-  # Opt-in candidate: measured separately before enabling in shipping.
+  # Measured at 544 MiB total caps; internal remoting only.
   rocketmq-namesrv:
-    image: apache/rocketmq:5.3.2
-    profiles: [mq]
+    image: apache/rocketmq:5.3.2@sha256:4a80ff5cd4b0a3d3ef6dc338ce2028a85bd995648cb3aa5c3e753746d2dbc587
     mem_limit: 160m
     networks: [backend]
     environment:
       JAVA_OPT_EXT: '-Xms32m -Xmx48m -Xmn16m -XX:-UseG1GC -XX:-UseConcMarkSweepGC -XX:+UseSerialGC -XX:MaxDirectMemorySize=16m -XX:ActiveProcessorCount=2'
+    restart: unless-stopped
     command: [sh, mqnamesrv]
+    healthcheck:
+      test: [CMD-SHELL, 'bash -c "echo > /dev/tcp/127.0.0.1/9876"']
+      interval: 5s
+      timeout: 3s
+      retries: 24
 
   rocketmq-broker:
-    image: apache/rocketmq:5.3.2
+    image: apache/rocketmq:5.3.2@sha256:4a80ff5cd4b0a3d3ef6dc338ce2028a85bd995648cb3aa5c3e753746d2dbc587
     user: "0:0"
-    profiles: [mq]
     mem_limit: 384m
     networks: [backend]
     environment:
@@ -186,7 +196,14 @@ services:
     volumes:
       - ./rocketmq-broker.conf:/home/rocketmq/broker.conf:ro
       - rocketmq-store:/home/rocketmq/store
-    depends_on: [rocketmq-namesrv]
+    restart: unless-stopped
+    depends_on:
+      rocketmq-namesrv: {condition: service_healthy}
+    healthcheck:
+      test: [CMD-SHELL, 'bash -c "echo > /dev/tcp/127.0.0.1/10911"']
+      interval: 5s
+      timeout: 3s
+      retries: 24
 
 volumes:
   postgres-data:

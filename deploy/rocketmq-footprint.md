@@ -1,8 +1,8 @@
 # RocketMQ server-lite candidate (M3-04)
 
-Decision pending: the `mq` Compose profile is opt-in. Shipping and application
-activation are unchanged. Do not enable it on the shared host without the lead's
-approval. The candidate has no Proxy/Controller, host ports or edge network;
+Historical measurement from M3-04. D-05 now activates this setup without a
+profile gate; see README.md for the current activation procedure. The measured
+setup has no Proxy/Controller, host ports or edge network;
 NameServer and broker use only the internal backend network. Broker storage is a
 persistent named volume. Create the three contract topics before enabling workers.
 
@@ -40,4 +40,5 @@ amd64 server. Its existing caps plus this candidate total 2288 MiB; available ho
 memory, page cache and transient startup/admin-tool JVMs still need observation.
 Repeat on amd64 and watch cgroup memory/events under realistic load before shipping.
 `mqadmin` itself starts another JVM: run administrative clients separately or budget
-for that transient memory. Nothing in deploy.sh is changed or automatically shipped.
+for that transient memory. D-05 budgets a short-lived admin JVM and now includes
+MQ startup/topic provisioning in deploy.sh; the measurements above are unchanged.
