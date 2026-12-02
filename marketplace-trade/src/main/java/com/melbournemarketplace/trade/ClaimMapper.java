@@ -4,7 +4,7 @@ import java.util.UUID;
 import org.apache.ibatis.annotations.*;
 
 @Mapper
-interface OfferClaimMapper {
+interface ClaimMapper {
     @Delete("""
             DELETE FROM idempotency_keys WHERE user_id=#{user} AND route=#{route} AND request_key=#{key}
             AND status='COMPLETED' AND completed_at < clock_timestamp()-interval '24 hours'
@@ -29,5 +29,5 @@ interface OfferClaimMapper {
             UPDATE idempotency_keys SET status='COMPLETED',response_status=#{result.status},response_body=CAST(#{result.body} AS jsonb),
                    response_location=#{result.location},completed_at=clock_timestamp()
             WHERE user_id=#{claim.userId} AND route=#{claim.route} AND request_key=#{claim.requestKey} AND claim_token=#{claim.claimToken}
-            """) int complete(@Param("claim") OfferClaim claim,@Param("result") OfferExecution.Result result);
+            """) int complete(@Param("claim") OfferClaim claim,@Param("result") CommandResult result);
 }

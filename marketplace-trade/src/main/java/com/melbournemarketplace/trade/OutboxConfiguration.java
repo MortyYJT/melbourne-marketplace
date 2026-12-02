@@ -8,11 +8,9 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.transaction.PlatformTransactionManager;
 
 @Configuration(proxyBeanMethods=false)
-@EnableScheduling
 @ConditionalOnProperty(name="marketplace.mq.enabled",havingValue="true")
 class OutboxConfiguration {
     @Bean RocketMQTemplate outboxRocket(@Value("${marketplace.mq.name-server:localhost:9876}") String address) {

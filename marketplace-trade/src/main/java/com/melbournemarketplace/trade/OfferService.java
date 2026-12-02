@@ -17,13 +17,13 @@ class OfferService {
     record Input(UUID targetId,Long amountCents) {}
     private final OfferMapper offers;
     private final TradabilityService authority;
-    private final OfferClaims claims;
+    private final Claims claims;
     private final OfferExecution execution;
     private final ObjectMapper json;
-    OfferService(OfferMapper offers,TradabilityService authority,OfferClaims claims,OfferExecution execution,ObjectMapper json) {
+    OfferService(OfferMapper offers,TradabilityService authority,Claims claims,OfferExecution execution,ObjectMapper json) {
         this.offers=offers;this.authority=authority;this.claims=claims;this.execution=execution;this.json=json;
     }
-    OfferExecution.Result execute(UUID id,UUID user,UUID key,OfferExecution.Operation operation,Long amount) throws JsonProcessingException {
+    CommandResult execute(UUID id,UUID user,UUID key,OfferExecution.Operation operation,Long amount) throws JsonProcessingException {
         // Immutable ownership is checked before keyed replay, current state only after replay.
         if (operation==OfferExecution.Operation.SUBMIT) {
             if (authority.get(id).sellerId().equals(user)) throw new BusinessException(ErrorCode.FORBIDDEN,"Cannot offer on your own listing.");
@@ -42,7 +42,7 @@ class OfferService {
             hash=HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(json.writeValueAsBytes(new Input(id,amount))));
         } catch(NoSuchAlgorithmException exception) { throw new IllegalStateException("SHA-256 is required by the JDK",exception); }
         var claim=claims.claim(user,route,key,hash);
-        return claim.status().equals("COMPLETED") ? new OfferExecution.Result(claim.responseStatus(),claim.responseBody(),claim.responseLocation())
+        return claim.status().equals("COMPLETED") ? new CommandResult(claim.responseStatus(),claim.responseBody(),claim.responseLocation())
                 : execution.execute(claim,operation,id,amount);
     }
     Page mine(UUID user,OfferQuery query) {
