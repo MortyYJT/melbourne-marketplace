@@ -187,6 +187,11 @@ acceptance work; M4-00 does not claim to have run this rebuild.
 
 ### Deployment and query availability
 
+Before any public exposure, enforce an open-PIT budget together with M5-02 rate
+limiting; `search.max_open_pit_context` is an [OpenSearch setting](https://docs.opensearch.org/latest/search-plugins/searching-data/point-in-time/),
+so the pinned Elasticsearch 8.17.4 needs a separately enforced admission limit
+rather than that knob.
+
 Search/ES/CDC run locally and for experiments only. No shared-server deployment,
 DB replication change, new always-on JVM or memory-cap increase in this task.
 Search startup, its CDC profile and gateway routing are off by default in server-lite.

@@ -55,6 +55,11 @@ page closes the PIT; abandoned PITs expire. A frozen PIT can still contain a row
 archived after page one; a fresh search reflects the refreshed index. There is
 no offset pagination or exact total count.
 
+Before any public exposure, enforce an open-PIT budget together with M5-02 rate
+limiting; `search.max_open_pit_context` is an [OpenSearch setting](https://docs.opensearch.org/latest/search-plugins/searching-data/point-in-time/),
+so the pinned Elasticsearch 8.17.4 needs a separately enforced admission limit
+rather than that knob.
+
 The default signing key is random per process, so restart invalidates cursors.
 For multiple instances or stable restarts, configure the same `SEARCH_CURSOR_KEY`
 (base64 of at least 32 random bytes) on each. Invalid, expired, mismatched or
