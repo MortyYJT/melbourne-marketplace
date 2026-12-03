@@ -7,7 +7,8 @@ Status: **first half of M5-05**, written from merged evidence on main e47c06b.
 - This report contains no resume bullets; those are drafted for the owner in M5-05 after T1/T2.
 
 Every number below is copied from the linked report. Where a report gives a range or
-a qualifier, it is kept. All experiments are local (laptop, Docker Desktop) unless stated.
+a qualifier, it is kept. Ranges marked "across uniform and Zipf" are the union of the
+report's per-distribution ranges. All experiments are local (laptop, Docker Desktop) unless stated.
 None is a capacity claim for the public server.
 
 System overview: [ARCHITECTURE.md](ARCHITECTURE.md). Learning notes: [`docs/learning/`](learning/).
@@ -18,7 +19,7 @@ System overview: [ARCHITECTURE.md](ARCHITECTURE.md). Learning notes: [`docs/lear
 | T2 | Do Trade's events reach Listing exactly in effect, through faults? | [t2-round1.md](experiments/t2-round1.md) | round 1 merged; round 2 pending (M5-04) |
 | T3 | What does a two-level cache buy, and at what staleness? | [t3-cache.md](experiments/t3-cache.md) | merged |
 | T4 | PostgreSQL vs Elasticsearch search, and CDC correctness | [t4-search.md](experiments/t4-search.md) | merged (local only) |
-| T5 | Does traffic governance protect normal traffic under faults? | [t5-governance.md](experiments/t5-governance.md), [m5-02f-remeasure.md](experiments/m5-02f-remeasure.md) | T5 merged; M5-02F fixes pending review |
+| T5 | Does traffic governance protect normal traffic under faults? | [t5-governance.md](experiments/t5-governance.md), [m5-02f-remeasure.md](experiments/m5-02f-remeasure.md) (pending M5-02F merge) | T5 merged; M5-02F fixes pending review |
 
 ---
 
@@ -43,7 +44,7 @@ steal the reservation, to show that the database, not a lock, arbitrates.
 
 **Evidence (correctness, not throughput).** [m3-06-concurrency.md](testing/m3-06-concurrency.md):
 - `OrderedRace` forces each ordering deterministically, using a held authority row and
-  observed lock waits; there are no sleeps or random repetitions.
+  observed lock waits. "No sleeps or random repetitions choose the winner."
 - The suite covers every PRD §3.4 race, including real Listing HTTP and RocketMQ
   send/consumer-ACK uncertainty.
 - Default command: PASS, 137 tests, zero failures/errors/skips, 116.22 seconds.
@@ -133,11 +134,11 @@ key writes.
 | E | production (ADR-010) |
 
 **Evidence.** [t3-cache.md](experiments/t3-cache.md): 60 cases, 104,259 reads, 5,762
-committed fixture writes, two independent Listing instances.
+committed fixture writes, two Listing application contexts in one JVM.
 - **Hit rate:** E baseline combined L1/L2 hit fractions were **85.9% uniform** and
   **90.6% Zipf**. **The PRD's 95% hotspot reference was not reached.**
-- **No speedup was measured.** Achieved rates were 171.2–175.0 reads/s in every
-  group, because pacing capped them. E baseline Zipf P99 was **5.600–5.828 ms**, versus A's
+- **No speedup was measured.** Achieved rates stayed within 171.2–175.0 reads/s (range
+  across all groups, uniform and Zipf), because pacing capped them. E baseline Zipf P99 was **5.600–5.828 ms**, versus A's
   **2.331–2.444 ms**: "low median latency is not a tail-latency win".
 - **Staleness:** E recorded zero post-start regressions beyond 7 s. Its largest post-start
   stale window was **2,908 ms** during a Redis pause; loss of one subscriber reached
@@ -149,7 +150,7 @@ committed fixture writes, two independent Listing instances.
   earlier AVAILABLE view.
 
 **Cost.**
-- Redis commands per run: B 1256–1336, E 4169–6820.
+- Redis commands per run (range across uniform and Zipf): B 1256–1336, E 4169–6820.
 - A Redis pause raised E P99 to 342.926–346.105 ms.
 - D's mutex and E's protocol cost more Redis commands and do not improve capped throughput.
 
@@ -242,7 +243,7 @@ had 0 violations.
 
 | Fault | Finding (governance on vs off) |
 | --- | --- |
-| baseline | no measurable latency difference (P99 66 vs 67 ms); gateway CPU rose 8% (5.74 → 6.21 s per window) |
+| baseline | no measurable latency difference (P99 66 ms off vs 67 ms on); gateway CPU rose 8% (5.74 → 6.21 s per window) |
 | hot listing | rejected 33% of hot reads and 59% of hot offers with 429; "bought nothing measurable for non-hot traffic" (L1 absorbed the hot ID) |
 | slow Trade 1.2 s | governance made publishing **worse**: breaker + bulkhead failed most publishes fast (publish 18.8%, storm 14% success) instead of succeeding in 1.2 s |
 | Trade timeout 2 s | both arms failed every publish; governance turned 1.5 s failures into 12 ms failures (P50) |
@@ -254,22 +255,25 @@ had 0 violations.
 - **Rate-limit algorithms:** fixed window admitted 2× the limit within 100 ms at a window
   edge (100 in 1 s). The sliding log never exceeded 50 but used 840–848 bytes per key. The
   token bucket admitted 99 in the first second of `steady-2x` (its burst on top of the rate).
-- **Threads (400 ms Trade delay):** at 160/s, 2 × 20 platform threads completed only
+- **Threads (400 ms Trade delay; 20 threads per instance chosen to reach the ceiling,
+  production uses 50; governance off):** at 160/s, 2 × 20 platform threads completed only
   **32% (766/2400)**, because Listing kept executing requests the gateway had already
-  abandoned. Virtual threads completed 2400/2400, but peak concurrent Trade calls rose to
-  70–84: the limit moved downstream.
+  abandoned. The source calls this overload collapse without admission control, not a
+  thread-model property alone. Virtual threads completed 2400/2400, but peak concurrent
+  Trade calls rose to 70–84: the limit moved downstream.
 - **Diagnosis case: located, fix measured worse, reverted.**
   - Located with thread dumps, JFR (205–252 s of Tomcat park time per run in Hikari
     acquisition), `pg_stat_activity` and EXPLAIN: under an 8 s table lock, DB-bound requests
     waited (Hikari default 30 s) far beyond the gateway's 3.5 s budget, exhausting Tomcat.
   - Bounding pool acquisition to 1 s kept Tomcat under half busy but cut non-hot success
     from 87.0 ± 0.6% to 78.5 ± 0.1%. A 3 s variant scored 85.0 ± 0.4%.
-  - The change was reverted (0194feb): **no pool-acquire value improved user outcomes.**
+  - The change was reverted (0194feb): **neither shorter bound tested (1 s, 3 s) improved user outcomes; the 30 s default was
+    best of the three.**
 - **Metaspace (operations).** Locally, Listing reached 91.4–93.6 MiB of the 96 MiB cap, and
   JFR caused Metaspace OOM in 2 of 3 governed environments. In production Listing used
   90.1 MiB after 4 h. Main commit 262c500 raised the cap to 128m.
 
-**M5-02F fixes (pending review; [m5-02f-remeasure.md](experiments/m5-02f-remeasure.md)).**
+**M5-02F fixes (pending review; [m5-02f-remeasure.md](experiments/m5-02f-remeasure.md), pending M5-02F merge).**
 These lie on the M5-02F branch until it merges. Changes:
 - breaker on failures only;
 - DB unavailable → 503 with `Retry-After`;

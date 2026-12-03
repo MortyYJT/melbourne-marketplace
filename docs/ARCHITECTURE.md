@@ -10,12 +10,14 @@ requirements in [`docs/PRD.md`](PRD.md); measured evidence in [`docs/REPORT.md`]
 | Edge | Existing Caddy → `web` (nginx: static pages + `/api` proxy, real client IP) → gateway | `scripts/dev-up.sh` publishes nginx on loopback |
 | Services | gateway, user, listing, trade (4 JVMs) | + search (`marketplace-search`) |
 | Data | PostgreSQL 17 (`user_db`, `listing_db`, `trade_db`), auth `redis`, `cache-redis`, RocketMQ 5.3.2 namesrv + broker | + Elasticsearch 8.17.4, embedded Debezium CDC (`cdc-local` profile) |
-| Governance | On (`GOVERNANCE_ENABLED=true`, [ADR-012](adr/ADR-012-traffic-governance.md)) | Off by default |
+| Governance | On (`GOVERNANCE_ENABLED=true`, [ADR-012](adr/ADR-012-traffic-governance.md)) | `scripts/dev-up.sh`: on (it renders compose.server-lite.yaml); bare jar and tests: off (code default) |
 | Observability | Actuator health/Prometheus endpoints on the private network only; tracing off | `scripts/obs-up.sh`: Prometheus, Grafana, Jaeger ([OBSERVABILITY.md](ops/OBSERVABILITY.md)) |
 
 The gateway's search route is off unless `marketplace.search.enabled=true`; on the server
-`/api/v1/search/**` returns 404. Service discovery (Nacos) exists only as an optional
-`discovery` Spring profile; no deployment uses it. Services call each other by configured URL.
+`/api/v1/search/**` returns 404. The Nacos discovery starter is on the gateway, user,
+listing and trade classpaths, but discovery is disabled unless the `discovery` Spring profile
+is active. The local core stack (`infrastructure/compose.yaml`) starts a Nacos 2.5.1 server;
+server-lite and `dev-up.sh` do not use it. Services call each other by configured URL.
 
 Server limits ([compose.server-lite.yaml](../deploy/compose.server-lite.yaml),
 [deploy/README.md](../deploy/README.md), [ADR-009](adr/ADR-009-deployment.md)):
