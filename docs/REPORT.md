@@ -273,20 +273,26 @@ had 0 violations.
 These lie on the M5-02F branch until it merges. Changes:
 - breaker on failures only;
 - DB unavailable → 503 with `Retry-After`;
-- 1 s limiter skip after a failure.
+- 1 s limiter skip after a failure, then a single-request re-probe (added after review).
 
 Same harness, 3 repetitions, 30 audits with 0 violations:
 - Slow Trade, governance on: normal publish success during the fault 18.8% → 67.7%, storm
   14% → 49%, recovery 3,670 ± 3,200 ms → 0. The remaining failures are bulkhead 503s.
 - Trade timeout: protection kept (publish P50 14 / 17 ms).
-- Limiter hung: P50 175–191 ms → 12–19 ms; whole-run P99 830 ± 19 ms → 223 ± 2 ms.
+- Limiter hung, measured on the pre-CAS version: P50 175–191 ms → 12–19 ms; whole-run P99
+  830 ± 19 ms → 223 ± 2 ms. That version still sent every request arriving when the skip
+  window expired to Redis: 132 of 864 single-call operations (15.3%) took over 150 ms
+  (0 of 864 with governance off), and 14 of 96 trade flows. The single-request re-probe
+  that replaced it is test-verified, not load-measured.
 - Table lock: the Listing 500s (22 / 30) became 0; success unchanged.
 
 **Cost.**
 - Governance rejects real hot-key traffic.
 - The breaker extends outages by its 5 s open window.
 - The bulkhead still rejects publishes when Trade is slow but healthy.
-- A hung limiter Redis still costs one 200 ms probe per second per gateway (after M5-02F).
+- A hung limiter Redis still costs a 200 ms deadline on the requests that reach it: measured
+  as 15.3% of single-call operations in the pre-CAS version. With the single-request
+  re-probe, at most one request per window should pay it; this is unmeasured under load.
 
 **Limits.**
 - One host and a co-located generator, at a modest 40 ops/s.
