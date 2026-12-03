@@ -1,4 +1,4 @@
-# T1 benchmark round and T2 round 2: method (draft, no results yet)
+# T1 benchmark round and T2 round 2: method and results
 
 Status: both formal runs are done (2026-12-03/04). Results are in
 [T1 results](#t1-results-formal-run-2026-12-03) and [T2 results](#t2-results-formal-run)
@@ -180,7 +180,9 @@ JSON, summary, [tables.md](results/t1-round1/tables.md)). Two Trade JVMs, one pi
 PG (CPUs 2,3, 1 GiB, 256 MiB /dev/shm), 4 × 2,500 competing requests per
 repetition, warm-up + 3 repetitions per arrival rate, 239 s in total. No foreign
 container was recorded at any batch boundary; the only other JVM was an idle IDE
-extension. Values are the **median (min–max) of the three repetitions**; latency
+extension. The host load average at the start was 5.84/4.80/3.48; the 1-minute figure
+includes my own sanity run that finished a few minutes earlier. The probe sees
+containers and Java processes only. Values are the **median (min–max) of the three repetitions**; latency
 is from each request's scheduled send.
 
 **Correctness: every batch of every repetition passed.** Exactly one Trade per
@@ -218,7 +220,13 @@ What this shows, within this setup:
 - **4,000/s is overload.** Completed throughput is bounded at about 1,180/s on one
   hot listing, 2,100/s across 250 listings, 3,300/s for duplicate keys and
   1,370/s for pay/cancel. The open-loop queue grows, P95 reaches 0.3–1.5 s, and
-  still nothing fails or is wrongly accepted.
+  still nothing fails or is wrongly accepted. These latencies come from a
+  2,500-request burst (0.625 s of arrivals at 4,000/s), not from a steady state: they
+  show how far a short overload backs up, not a sustained-overload percentile. The
+  throughput ceilings (requests over the batch makespan) are unaffected. The
+  single-listing ceiling of about 1,180/s also includes the host↔Docker Desktop
+  round trip of every lock holder (about 0.3–0.7 ms per probe in these runs), so a
+  server in the same network segment as its database will differ.
 - **The hot-row limit is lock serialization, not database CPU.** On the single
   listing, PG used about 0.64 of one core while 18 backends waited on the row
   lock, i.e. the two 10-connection pools minus the two holders. Mean time in
@@ -374,6 +382,20 @@ listing/version applied twice), projection regressions (a lower version applied
 after a higher one) and FAILED rows left over. TradeInvariants passed on every
 trade, and every Listing projection equals the Trade authority (AVAILABLE, v3).
 
+**Load caveat.** The host load average recorded at each invocation's start was
+2.46/2.36/2.74 (invocation 1, repetition 1), **10.47/9.58/8.41** (invocation 2,
+repetition 2, started at 22:28, about ten minutes after invocation 1 was killed),
+3.56/3.26/3.51 (invocation 3, repetition 3) and 3.31/3.90/3.92 (the FAILED drill).
+Whatever produced the high load before invocation 2 is unknown (the foreign-load
+probe sees only containers and Java processes, and it recorded none). Repetition 2
+and, less so, repetition 1 ran slower than repetition 3 in the harness's own
+bookkeeping: fault-phase seeding took 7.4–12.5 s (rep 2) and 3.7–10.0 s (rep 1)
+against 3.3–3.7 s (rep 3), and invariant checks 35–65 s (rep 2) and 12–70 s (rep 1)
+against 11–26 s (rep 3). **Treat repetition 2's scale-phase performance (publish
+rate 336/s, seed 132 s, end-to-end latency bounds) as possibly contended**; the
+medians and ranges below include it. Correctness is unaffected: every phase of
+every repetition reconciled to zero.
+
 | Phase | Reps | Outbox rows | Consumed | Repair→drained s | Peak unsent | Peak unprocessed | Outbox retries | Duplicate deliveries | Publish/s | E2E P50 s | E2E P95 s | Reordered listings |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | scale | 3 | 100,002 | 42,858 | 166 (154–167) | 82,694 (65,265–83,314) | 35,437 (27,972–35,704) | 0 | 0 | 444 (336–484) | 96.9 (90.1–103.4) | 159.2 (147.2–161.2) | 0 |
@@ -448,8 +470,8 @@ What each phase showed:
 - **Out of order.** Each repetition forced 1,000/1,000 listings' v2 snapshot to fail
   its first send, so the cancellation (v3) overtook the reservation (v2). The
   consumer applied v3 first and skipped v2: 0 regressions, 0 duplicate effects.
-- **Duplicates.** All 3,000 projection events were republished in 5.6–5.8 s with
-  unchanged IDs: 3,000 duplicate deliveries, 0 effects.
+- **Duplicates.** All 3,000 projection events were republished with unchanged IDs
+  (replay took 5.6, 5.8 and 1.5 s): 3,000 duplicate deliveries, 0 effects.
 - **Outbox FAILED and replay (once).** Five v1 snapshots kept failing until they
   reached FAILED through the production backoff after 821 s (13.7 min, attempt
   10; nothing accelerated in SQL). `marketplace-trade/scripts/replay-outbox.sql`
@@ -460,15 +482,22 @@ What each phase showed:
 
 ### Attempts that were invalid or interrupted
 
-The committed results come from four invocations: 1 = repetition 1 (all ten phases),
-2 = repetition 2, 3 = repetition 3, 4 = the FAILED drill. Each started from empty
+The committed results come from four invocations whose files are numbered 1–4:
+1 = repetition 1 (all ten phases), 2 = repetition 2, 3 = repetition 3 (final) and
+4 = the FAILED drill. Counting every start there were five. Invocation 2 also contained
+repetition 3's first attempt (no data from it is kept), and a fifth,
+uncommitted invocation held repetition 3's second attempt. Each started from empty
 databases. The record of what did not count:
 
 1. **Earlier T1 runs (two) and the T2 pilot were contaminated by my own harness.**
    The child Trade/publisher JVMs ran on the full test classpath, and Trade's
    MyBatis package scan initialized every test class, which started stray
    Testcontainers inside them. T1 was rerun after excluding `test-classes` from
-   child classpaths; only the clean rerun is committed.
+   child classpaths; only the clean rerun is committed. The same scan also ran my
+   T2 harness's static container block inside ordinary default-`verify` test JVMs
+   until review caught it; the root fix narrowed `mybatis-plus.type-handlers-package`
+   in trade, listing and user to a dedicated `.mybatis` handler package, and tests now
+   guard both the handler registration and the absence of experiment containers.
 2. **Invocation 1 was killed during repetition 1's FAILED drill** when the agent
    session was replaced (22:18). Repetition 1's ten phases had completed and are
    kept; the drill was run later in invocation 4.
@@ -505,10 +534,10 @@ so they include none of its write overhead.
 ### Footprint and limits
 
 Each invocation also ran one idle unlabeled `postgres:17` container (0.04–0.5% CPU),
-created at the start of the invocation, most likely by Spring's MyBatis package
-scan initializing TradeInfrastructureTest inside the harness JVM itself (the same
-mechanism that contaminated the child JVMs); it is recorded as a foreign container
-in the phase records. The only other Java process
+created at the start of the invocation by Spring's MyBatis package scan initializing
+TradeInfrastructureTest's static container inside the harness JVM itself (the same
+mechanism that contaminated the child JVMs, since removed by narrowing the scan); it is
+recorded as a foreign container in the phase records. The only other Java process
 was an idle IDE extension. Containers were pinned to cpusets with no CFS quota (trade
 PG 2,3; Listing PG 4,5; Redis 6; NameServer 7; broker 8,9), and no throttled period
 was recorded. Limits: one local host with host-run JVMs; one queue per topic and
@@ -520,6 +549,13 @@ multiple consumers or outages longer than the backoff ladder (except the FAILED
 drill) were tested.
 
 ## Pilot findings and runtime estimate
+
+> **Superseded and partly contaminated.** The pilot (and two later T1 runs) ran with
+> stray test containers inside the child JVMs (see "Attempts that were invalid").
+> Its figures were used only to size the formal runs; do not cite them. In particular
+> the statement below that 1,000/s is already above capacity for the hot-row
+> batches is **wrong**: in the clean formal run, 1,000/s kept up in every batch
+> (completed throughput ≈ arrival rate) and the hot-row ceiling is about 1,180/s.
 
 The pilot ran T1 with 500-request batches at 1,000/s and 4,000/s (warm-up plus
 one repetition each). It ran T2 with a 35,000-event scale phase and nine fault
@@ -536,9 +572,9 @@ correctness check passed. Two harness defects were found and fixed:
 What the pilot showed (indicative only; the formal runs replace these):
 - **T1 capacity.** Completed throughput was about 730–850/s for single-listing
   and pay/cancel, about 1,000–1,600/s for distributed, and about 2,300/s for
-  duplicate keys. 1,000/s is already above capacity for the two hot-row batches
-  but not for the others, so both rates stay. 4,000/s is clearly above capacity
-  everywhere. PG used 0.5–1 of its 2 pinned CPUs, with up to 18 sampled lock
+  duplicate keys. (Contaminated: it suggested that 1,000/s was above capacity for
+  the two hot-row batches; the formal run disproved that.) 4,000/s was clearly above
+  capacity everywhere. PG used 0.5–1 of its 2 pinned CPUs, with up to 18 sampled lock
   waiters.
 - **T2.** Publishing ran at about 450 events/s with two publishers and a 25 ms
   poll. The consumer ran at about 190/s. Scale-phase end-to-end P95 was about
