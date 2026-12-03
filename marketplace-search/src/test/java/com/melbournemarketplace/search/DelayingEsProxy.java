@@ -17,6 +17,11 @@ class DelayingEsProxy implements AutoCloseable {
     private final HttpClient client = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).build();
     volatile String delayedSuffix = "/_refresh";
     volatile Duration delay = Duration.ZERO;
+    /**
+     * GETs whose path starts with this prefix get an Elasticsearch 403 error body, which the
+     * client raises as ElasticsearchException (a RuntimeException); HEADs are forwarded.
+     */
+    volatile String failingPrefix;
 
     DelayingEsProxy(String target) throws Exception {
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
@@ -25,6 +30,18 @@ class DelayingEsProxy implements AutoCloseable {
             try {
                 byte[] body = exchange.getRequestBody().readAllBytes();
                 var uri = exchange.getRequestURI();
+                if (failingPrefix != null && exchange.getRequestMethod().equals("GET")
+                        && uri.getPath().startsWith(failingPrefix)) {
+                    byte[] error = ("{\"error\":{\"root_cause\":[{\"type\":\"security_exception\","
+                                    + "\"reason\":\"injected\"}],\"type\":\"security_exception\","
+                                    + "\"reason\":\"injected\"},\"status\":403}")
+                            .getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                    exchange.getResponseHeaders().set("Content-Type", "application/json");
+                    exchange.getResponseHeaders().set("X-Elastic-Product", "Elasticsearch");
+                    exchange.sendResponseHeaders(403, error.length);
+                    exchange.getResponseBody().write(error);
+                    return;
+                }
                 if (uri.getPath().endsWith(delayedSuffix)) Thread.sleep(delay.toMillis());
                 var request = HttpRequest.newBuilder(URI.create(target + uri.getRawPath()
                                 + (uri.getRawQuery() == null ? "" : "?" + uri.getRawQuery())))

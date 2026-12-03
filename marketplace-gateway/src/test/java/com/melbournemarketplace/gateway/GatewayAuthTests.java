@@ -97,6 +97,10 @@ class GatewayAuthTests {
     // wait is bounded (JWKS 1+2 s, deny-list 1+2 s, route 0.5+3.5 s) and fails the request when
     // exceeded, so the client must outlast the gateway's ~10 s outer budget for a stall to surface
     // as the gateway's own response. The watchdog dumps all threads if a request takes over 3 s.
+    // Ruled out: context churn. Closing one gateway context disposes reactor-netty's shared global
+    // resources, after which the next context in the same JVM fails every JWKS fetch
+    // (GatewayColdStartProbe trial), so a probe cannot boot several contexts. The default tests
+    // never close a context mid-run, so that effect cannot explain these stalls.
     @BeforeEach
     void diagnoseStalls() {
         client = client.mutate().responseTimeout(Duration.ofSeconds(15))

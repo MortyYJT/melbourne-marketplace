@@ -242,10 +242,18 @@ promise that active writers have stopped voluntarily. The CDC role's SQL-level
 grants retain only source reads and heartbeat UPDATE; REPLICATION additionally permits
 logical slot creation/decoding all row changes in listing_db and dropping or
 occupying any cluster slot (the local limit is two). The publication is not a
-security boundary. The pre-lock barrier waits for slot flush; under the lock,
-the marker wait is limited to two seconds and requires sink ACK only. Reconciliation then runs and
-the alias changes atomically before the lock transaction ends; unflushed offsets
-can replay safely because external versions fence them.
+security boundary. The pre-lock barrier waits for slot flush, and the expensive
+refresh runs before the lock with the admin budget (35 s socket timeout). The SHARE
+lock is taken with `lock_timeout` 2 s. Under the lock:
+- the marker wait is limited to 2 s and requires sink ACK only;
+- the refresh to 3 s;
+- reconciliation pages to the 2 s ES query timeout each (bounded per page, not in total);
+- the alias swap to 3 s.
+
+The alias changes atomically before the lock transaction ends. Any timeout aborts the
+promote and rolls back, releasing the lock. If the swap request was sent and then timed
+out, ES may still apply it, so the alias is read back and the observed generation
+reported. Unflushed offsets can replay safely because external versions fence them.
 On-demand comparisons without the pause can report ordinary propagation lag.
 A generation's reconciliation.json records the actual snapshot source LSN when
 observed, W1, the pre-lock flushed checkpoint and the locked sink-ACK checkpoint;

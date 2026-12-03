@@ -23,6 +23,8 @@ final class StallWatchdog {
         return (request, next) -> {
             String label = request.method() + " " + request.url();
             ScheduledFuture<?> dump = TIMER.schedule(() -> dump(label, threshold), threshold.toMillis(), TimeUnit.MILLISECONDS);
+            // doFinally fires when the response headers arrive, so this catches stalls before the
+            // response starts, not while its body streams.
             return next.exchange(request).doFinally(signal -> dump.cancel(false));
         };
     }
