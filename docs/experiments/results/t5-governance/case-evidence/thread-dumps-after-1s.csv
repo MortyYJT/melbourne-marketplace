@@ -1,0 +1,46 @@
+dump,wait,application_frames,threads
+matrix-1-false-pool-threads.txt,hikari-acquire,$Proxy127.page <- ListingService.browse,8
+matrix-1-false-pool-threads.txt,postgres-io,$Proxy127.page <- ListingService.browse,5
+matrix-1-false-pool-threads.txt,hikari-acquire,$Proxy127.find <- ListingDetailCache.load,3
+matrix-1-false-pool-threads.txt,other,,2
+matrix-1-false-pool-threads.txt,future-join,ListingDetailCache.get <- ListingService.get,2
+matrix-1-false-pool-threads.txt,other,ListingDetailCache.load <- ListingDetailCache.get,2
+matrix-1-false-pool-threads.txt,other,CorrelationIdFilter.doFilterInternal,1
+matrix-1-false-pool-threads.txt,idle-worker,,1
+matrix-1-true-pool-threads.txt,hikari-acquire,$Proxy127.page <- ListingService.browse,8
+matrix-1-true-pool-threads.txt,postgres-io,$Proxy127.page <- ListingService.browse,5
+matrix-1-true-pool-threads.txt,hikari-acquire,$Proxy127.find <- ListingDetailCache.load,3
+matrix-1-true-pool-threads.txt,idle-worker,,2
+matrix-1-true-pool-threads.txt,other,,2
+matrix-1-true-pool-threads.txt,future-join,ListingDetailCache.get <- ListingService.get,2
+matrix-1-true-pool-threads.txt,other,ListingDetailCache.load <- ListingDetailCache.get,2
+matrix-2-false-pool-threads.txt,hikari-acquire,$Proxy127.page <- ListingService.browse,8
+matrix-2-false-pool-threads.txt,postgres-io,$Proxy127.page <- ListingService.browse,5
+matrix-2-false-pool-threads.txt,hikari-acquire,$Proxy127.find <- ListingDetailCache.load,3
+matrix-2-false-pool-threads.txt,other,,2
+matrix-2-false-pool-threads.txt,other,ListingDetailCache.load <- ListingDetailCache.get,2
+matrix-2-false-pool-threads.txt,future-join,ListingDetailCache.get <- ListingService.get,2
+matrix-2-false-pool-threads.txt,idle-worker,,2
+matrix-2-true-pool-threads.txt,hikari-acquire,$Proxy127.page <- ListingService.browse,8
+matrix-2-true-pool-threads.txt,postgres-io,$Proxy127.page <- ListingService.browse,4
+matrix-2-true-pool-threads.txt,hikari-acquire,$Proxy127.find <- ListingDetailCache.load,3
+matrix-2-true-pool-threads.txt,idle-worker,,3
+matrix-2-true-pool-threads.txt,other,,2
+matrix-2-true-pool-threads.txt,future-join,ListingDetailCache.get <- ListingService.get,2
+matrix-2-true-pool-threads.txt,postgres-io,$Proxy127.count <- ListingService.browse,1
+matrix-2-true-pool-threads.txt,other,ListingDetailCache.load <- ListingDetailCache.get,1
+matrix-3-false-pool-threads.txt,hikari-acquire,$Proxy127.page <- ListingService.browse,8
+matrix-3-false-pool-threads.txt,postgres-io,$Proxy127.page <- ListingService.browse,5
+matrix-3-false-pool-threads.txt,hikari-acquire,$Proxy127.find <- ListingDetailCache.load,3
+matrix-3-false-pool-threads.txt,other,,2
+matrix-3-false-pool-threads.txt,future-join,ListingDetailCache.get <- ListingService.get,2
+matrix-3-false-pool-threads.txt,other,ListingDetailCache.load <- ListingDetailCache.get,2
+matrix-3-false-pool-threads.txt,idle-worker,,1
+matrix-3-false-pool-threads.txt,other,CorrelationIdFilter.doFilterInternal,1
+matrix-3-true-pool-threads.txt,hikari-acquire,$Proxy127.page <- ListingService.browse,8
+matrix-3-true-pool-threads.txt,postgres-io,$Proxy127.page <- ListingService.browse,5
+matrix-3-true-pool-threads.txt,hikari-acquire,$Proxy127.find <- ListingDetailCache.load,3
+matrix-3-true-pool-threads.txt,idle-worker,,3
+matrix-3-true-pool-threads.txt,other,,2
+matrix-3-true-pool-threads.txt,future-join,ListingDetailCache.get <- ListingService.get,2
+matrix-3-true-pool-threads.txt,other,ListingCacheStore.get <- ListingDetailCache.load,1
