@@ -2,7 +2,11 @@
 
 [![CI](https://github.com/MortyYJT/melbourne-marketplace/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/MortyYJT/melbourne-marketplace/actions/workflows/ci.yml)
 
-Melbourne Marketplace is a learning-oriented Java backend for a local C2C second-hand marketplace serving Melbourne residents and students. Five services separate gateway routing, users, listings, trades and search; the engineering roadmap focuses on explainable concurrency, reliable events, caching, search and service governance. The working demo supports accounts, listings, offers and the simulated trade loop; further work follows the [roadmap](docs/ROADMAP.md).
+Melbourne Marketplace is a learning-oriented Java backend for a local C2C second-hand marketplace serving Melbourne residents and students. The public demo at https://market.mortyyjt.site runs four Spring Boot services (gateway, user, listing, trade) with PostgreSQL, Redis and RocketMQ, and traffic governance switched on. A fifth service, search (Elasticsearch fed by Debezium CDC), and the observability stack run locally only. The demo supports accounts, listings, offers and the simulated trade loop; payments are simulated.
+
+- [Architecture](docs/ARCHITECTURE.md): what runs where, data authority, sync/async paths, deployment.
+- [Technical report](docs/REPORT.md): T1–T5 problems, designs, measured evidence and limits.
+- [ADRs](docs/adr/), [experiments](docs/experiments/), [learning notes](docs/learning/), [roadmap](docs/ROADMAP.md).
 
 ## Prerequisites
 
@@ -50,13 +54,13 @@ Use `./mvnw -pl marketplace-user -am verify` to build one service and its reacto
 | `marketplace-user` | Accounts and identity | 8081 / MVC (Tomcat) |
 | `marketplace-listing` | Listing metadata and public projections | 8082 / MVC (Tomcat) |
 | `marketplace-trade` | Authoritative tradability and trades | 8083 / MVC (Tomcat) |
-| `marketplace-search` | Derived search index | 8084 / MVC (Tomcat) |
+| `marketplace-search` | Derived search index (local only) | 8084 / MVC (Tomcat) |
 
 Each application exposes `/actuator/health`. Service tests use isolated Testcontainers; Docker must be running. The parent POM manages versions, while each module declares the libraries it actually uses; see [ADR-001](docs/adr/ADR-001-version-matrix.md) for the selected versions and remaining compatibility work.
 
 ## Public demo deployment
 
-The [server-lite deployment guide](deploy/README.md) describes the static landing page, nginx ingress through the existing Caddy network, four bounded-memory JVM containers, health verification and rollback. It is a single-node demonstration with simulated payments, PostgreSQL, Redis and RocketMQ. Releases are built from committed snapshots with `deploy/ship.sh`; see that guide for activation, health checks and rollback.
+The [server-lite deployment guide](deploy/README.md) describes the static landing page, nginx ingress through the existing Caddy network, four bounded-memory JVM containers, health verification and rollback. It is a single-node demonstration with simulated payments, PostgreSQL, Redis and RocketMQ, each JVM capped at 384 MiB with governance enabled. Releases are built from committed snapshots with `deploy/ship.sh`; see that guide for activation, health checks and rollback.
 
 ## Run the working demo locally
 
@@ -86,9 +90,10 @@ scripts/dev-up.sh                 # Rebuild/restart; reuse the same data.
 The landing page links to the vanilla demo. Use two browser profiles/private
 windows for a seller and buyer: register, list/publish, offer/accept, then simulate
 payment and confirm handover from both accounts. The demo also supports editing,
-unpublish, withdraw/reject and cancellation. Public search uses the existing
-category/suburb/condition/price/status filters, sorting and pagination; there is
-no keyword/full-text search API yet. Images are opaque references with no upload
+unpublish, withdraw/reject and cancellation. Public browse uses the existing
+category/suburb/condition/price/status filters, sorting and pagination. Keyword,
+full-text and geo search exist only in the local Search service; the public demo
+has no search route. Images are opaque references with no upload
 or preview endpoint. Access/refresh tokens live only in tab sessionStorage; access
 expires after 15 minutes and requires sign-in again (no automatic refresh).
 
