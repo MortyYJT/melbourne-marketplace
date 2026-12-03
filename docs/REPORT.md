@@ -296,7 +296,8 @@ Same harness, 3 repetitions, 30 audits with 0 violations:
 - The bulkhead still rejects publishes when Trade is slow but healthy.
 - A hung limiter Redis still costs a 200 ms deadline on the requests that reach it: measured
   as 15.3% of single-call operations in the pre-CAS version. With the single-request
-  re-probe, at most one request per window should pay it; this is unmeasured under load.
+  re-probe, at most one request per window should pay it after the first failure (calls
+  already in flight when Redis hangs each pay up to 200 ms once); this is unmeasured under load.
 
 **Limits.**
 - One host and a co-located generator, at a modest 40 ops/s.
