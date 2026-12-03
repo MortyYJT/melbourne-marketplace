@@ -6,7 +6,8 @@ can follow.
 
 ## Active agent routing
 - Lead: Claude Code session (Cindy Orca lead).
-- Developer workers `dev1..devN`: Codex (GPT), each in its own worktree.
+- Developer workers `dev1..devN`: Claude Code (Opus 5.5) since 2026-12-03, each in its own
+  worktree (owner decision; earlier work was done by Codex).
 - Reviewer: Claude Code worker in a separate session from the implementer.
   Recovery/replacement sessions follow the same role assignments.
 - A 5-hour quota limit in any role waits for reset; do not use a reset card for it.

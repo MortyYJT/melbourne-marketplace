@@ -1,6 +1,8 @@
-# Development Workflow (Claude lead + Codex workers)
+# Development Workflow (Claude lead + Claude Code workers)
 
-Status: active. Routing updated 2026-12-01. Decision record:
+Status: active. Routing updated 2026-12-03: the owner moved developer workers from Codex (GPT)
+to Claude Code (Opus 5.5); worker sessions, worktrees and the ledger are unchanged.
+Earlier routing (2026-12-01): Decision record:
 `docs/adr/ADR-000-agent-pipeline.md` (see the mixed-engine restoration amendment).
 The GPT-only period on 2026-12-01 (merge `59f400c`) is historical; the owner has restored
 the original routing now that Claude is available again.
@@ -10,7 +12,7 @@ the original routing now that Claude is available again.
 | Role | Runs as | Responsibility |
 |---|---|---|
 | Lead | Claude Code session (Cindy Orca lead) | Architecture, contracts, task breakdown, dispatch, merge decision |
-| Developer workers `dev1..devN` | Codex (GPT; Orca worker, own git worktree) | Implementation, tests, fixes, docs, learning notes |
+| Developer workers `dev1..devN` | Claude Code (Opus 5.5; Orca worker, own git worktree) | Implementation, tests, fixes, docs, learning notes |
 | Reviewer | Claude Code worker (separate session from the implementer) | Independent review of a task branch; verdict PASS / REWORK with findings |
 | Product Owner | MortyYJT | Product direction, irreversible decisions, MVP acceptance |
 

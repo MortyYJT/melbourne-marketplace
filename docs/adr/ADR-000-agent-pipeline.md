@@ -2,7 +2,14 @@
 
 Status: accepted (2026-11-30); original mixed-engine routing restored 2026-12-01.
 
-## Active amendment: restore original routing (2026-12-01)
+## Active amendment: Claude Code developers (2026-12-03)
+
+The owner moved developer workers `dev1`/`dev3` from Codex (GPT) to Claude Code (Opus 5.5).
+The same Orca worker sessions, worktrees, branches and ledger continue; only the engine
+changed. Lead and reviewer stay on Claude Code. The reviewer remains a separate session from
+the implementer. Codex quota rules below apply only if Codex is used again.
+
+## Previous amendment: restore original routing (2026-12-01)
 
 The owner reports Claude is available again. Restore the original Cindy Orca roles:
 Claude Code lead, Codex (GPT) developer workers in their own worktrees, and a Claude
