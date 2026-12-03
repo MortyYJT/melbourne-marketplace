@@ -603,33 +603,45 @@ class CdcIntegrationTests {
         }
     }
 
+    CdcEngine haltingEngine(CdcSettings s, RestClient client, CdcProgress progress) {
+        return new CdcEngine(
+                s.engineProperties(),
+                new CdcBatchConsumer(
+                        json,
+                        mapper,
+                        new CdcBulkWriter(client, json, s.index(), progress),
+                        progress,
+                        s.prefix()),
+                progress);
+    }
+
+    /**
+     * The invariant is "the stored offset never moves past the halting record", not "offsets.dat is
+     * byte-identical". Debezium legitimately rewrites the file while the engine runs: the
+     * asynchronous flush (offset.flush.interval.ms=1000) of the marker batch that barrier() just
+     * waited for, and heartbeat control records every 10 s. Both are positions before the bad
+     * record, so a byte comparison taken after barrier() raced with that flush. A restart on the
+     * same file must hit the bad record again; if the offset had advanced past it, the second
+     * engine would stream on instead of halting.
+     */
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource(strings = {"MAPPING", "DELETE", "TRUNCATE"})
     void mappingErrorOrPhysicalDeleteHaltsWithoutAdvancingTheOffset(String operation)
             throws Exception {
         String id = insert();
         var s = settings("halt" + UUID.randomUUID().toString().replace("-", ""));
-        var progress = new CdcProgress();
         try (var proxy = new CdcFaultProxy("http://" + ES.getHttpHostAddress(), json);
                 var client =
                         RestClient.builder(org.apache.http.HttpHost.create(proxy.uri())).build()) {
             Files.createDirectories(s.directory());
             indices.create(s.generation());
-            try (var engine =
-                    new CdcEngine(
-                            s.engineProperties(),
-                            new CdcBatchConsumer(
-                                    json,
-                                    mapper,
-                                    new CdcBulkWriter(client, json, s.index(), progress),
-                                    progress,
-                                    s.prefix()),
-                            progress)) {
+            var first = new CdcProgress();
+            String afterTruncate = null;
+            try (var engine = haltingEngine(s, client, first)) {
                 engine.start();
                 version(s, id, 1);
-                rebuild(s, engine, progress).barrier(Duration.ofSeconds(20));
-                byte[] before = Files.readAllBytes(s.directory().resolve("offsets.dat"));
-                String afterTruncate =
+                rebuild(s, engine, first).barrier(Duration.ofSeconds(20));
+                afterTruncate =
                         switch (operation) {
                             case "DELETE" -> {
                                 admin.update("DELETE FROM listings WHERE id=?::uuid", id);
@@ -648,15 +660,31 @@ class CdcIntegrationTests {
                                 yield null;
                             }
                         };
-                await().atMost(Duration.ofSeconds(20)).until(() -> progress.failure != null);
-                assertThat(Files.readAllBytes(s.directory().resolve("offsets.dat")))
-                        .isEqualTo(before);
-                assertThat(es.get(g -> g.index(s.index()).id(id), Map.class).version())
-                        .isEqualTo(1);
-                if (afterTruncate != null)
-                    assertThat(es.get(g -> g.index(s.index()).id(afterTruncate), Map.class).found())
-                            .isFalse();
+                await("first engine halts").atMost(Duration.ofSeconds(20)).until(() -> first.failure != null);
             }
+            // The replication slot must be released before another engine may stream from it.
+            await("slot released")
+                    .atMost(Duration.ofSeconds(10))
+                    .until(
+                            () ->
+                                    !Boolean.TRUE.equals(
+                                            admin.queryForObject(
+                                                    "SELECT active FROM pg_replication_slots WHERE"
+                                                            + " slot_name=?",
+                                                    Boolean.class,
+                                                    s.slot())));
+            var second = new CdcProgress();
+            try (var engine = haltingEngine(s, client, second)) {
+                engine.start();
+                await("replay hits the same bad record and halts again")
+                        .atMost(Duration.ofSeconds(20))
+                        .until(() -> second.failure != null);
+            }
+            String skipped = afterTruncate;
+            assertThat(es.get(g -> g.index(s.index()).id(id), Map.class).version()).isEqualTo(1);
+            if (skipped != null)
+                assertThat(es.get(g -> g.index(s.index()).id(skipped), Map.class).found())
+                        .isFalse();
         }
     }
 
