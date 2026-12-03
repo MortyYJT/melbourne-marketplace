@@ -27,9 +27,14 @@ class TypeHandlerScopeTests extends ListingInfrastructureTest {
 
     @Test
     void bootingADefaultContextStartsNoExperimentContainers() {
-        // Assumes no experiment (T3 etc.) is running on this Docker daemon while verify runs.
+        // Only this JVM's containers (Testcontainers session label), so a concurrent experiment or a
+        // stale container from a killed run cannot fail an unrelated verify. The guard also only
+        // sees leaks from classes initialised by the time this context boots (what the scan does),
+        // not containers a test starts later in the same JVM.
         var experiments = DockerClientFactory.instance().client().listContainersCmd()
-                .withLabelFilter(List.of("marketplace.experiment")).exec();
-        assertThat(experiments).as("containers labelled marketplace.experiment").isEmpty();
+                .withLabelFilter(List.of("marketplace.experiment",
+                        DockerClientFactory.TESTCONTAINERS_SESSION_ID_LABEL + "=" + DockerClientFactory.SESSION_ID))
+                .exec();
+        assertThat(experiments).as("containers of this JVM labelled marketplace.experiment").isEmpty();
     }
 }
