@@ -23,3 +23,4 @@ docker_server=29.6.1 vm_cpus=10 vm_memory_bytes=8321515520
 host_cpu=Apple M5 host_cpus=10 host_memory_bytes=25769803776
 host_os=26.7.3
 listing_hikari_connection_timeout_ms=30000 (Hikari default)
+note (review): the harness was uncommitted when this suite ran; its Java sources match commit 6c417e2 (later commits changed only the Python analysis scripts and the repeats_requested label). Future runs should record a harness diff hash.

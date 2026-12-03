@@ -23,3 +23,4 @@ docker_server=29.6.1 vm_cpus=10 vm_memory_bytes=8321515520
 host_cpu=Apple M5 host_cpus=10 host_memory_bytes=25769803776
 host_os=26.7.3
 listing_hikari_connection_timeout_ms=1000
+correction (review): this suite ran git_head 667963e = 2226807 + Listing spring.datasource.hikari.connection-timeout=1000; the "source=2226807" and "Hikari connection-timeout default" lines above were written by the harness template and are superseded

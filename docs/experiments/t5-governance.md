@@ -13,7 +13,8 @@ JVM** as separate processes from the packaged jars. Each uses the server-lite JV
 flags (`-Xmx160m -XX:+UseSerialGC -XX:MaxMetaspaceSize=96m -Xss512k`, code cache
 48m, direct 32m/64m) plus `-XX:ActiveProcessorCount=2`. Services also use the
 server-lite Hikari pool of 5 and the production timeouts. Tomcat is capped at 50
-platform threads per instance (production default is 200). PostgreSQL 17 (384 MiB,
+platform threads per instance, the same as production (`SERVER_TOMCAT_THREADS_MAX=50`
+for listing, trade and user in `deploy/compose.server-lite.yaml`). PostgreSQL 17 (384 MiB,
 `shared_buffers=64MB`), cache Redis 7.4 (16 MiB, `maxmemory 8mb allkeys-lru`) and
 auth Redis 7.4 (32 MiB, `noeviction`) run in Docker. **No `--cpus` limit is used and
 the JVMs are host processes, so there is no CFS throttling to report.** The
@@ -47,6 +48,16 @@ Timing and data provenance (times UTC+8; each suite's `environment.txt` holds UT
 The JFR recordings and thread dumps of the uncontaminated second-attempt runs (rep 1
 on/off, reps 2–3 off) are used only as diagnosis evidence in §5, not as metrics.
 
+Harness provenance: all reported suites ran from the uncommitted harness. For the
+reported matrix its Java sources are those committed in 6c417e2. Later commits changed
+only the Python analysis scripts and the `repeats_requested` label. The earlier
+algorithms and threads suites ran the same workload code (`T5Comparisons`, `T5Workload`,
+`T5Environment`) but an older sampler: no Metaspace column, JFR not yet opt-in, and
+different report details. The
+case-after suites ran on committed code (667963e, plus a local 3 s value for
+case-after-3s), but their `environment.txt` template lines say otherwise; correction
+lines were appended. Future runs should record a hash of any harness diff.
+
 ## 1. Method (§7.3)
 
 - **Open loop.** Every operation has a precomputed arrival time (seed 503) and is
@@ -78,6 +89,10 @@ on/off, reps 2–3 off) are used only as diagnosis evidence in §5, not as metri
   trade has a refund; no duplicate outbox events; the outbox count per trade is
   correct; no IN_PROGRESS/UNCERTAIN idempotency rows; and every successful publish is
   AVAILABLE at version 1. **Every run in every reported suite finished with 0 violations.**
+- **Small-sample percentiles.** Percentiles use nearest rank. Per class and fault phase a
+  run has only 32–128 operations, so a "P99" there is the maximum (n < 100) or the
+  second-largest value; such columns are labelled "P99/max". Whole-run P99 uses
+  960–2,016 operations.
 - **Process metrics** are sampled once per second from each JVM's `/actuator/prometheus`:
   CPU time, GC pauses, heap, live platform threads, Hikari active/pending/timeouts,
   Tomcat busy threads and (matrix and case suites) Metaspace used.
@@ -123,10 +138,11 @@ count of transport/5xx operations per run, and recovery is defined in §1.
 
 ### 2.2 During the fault, per request class
 
-Fault-phase figures (8 s; Trade down ≈ 11.7 s until health returns). The full
-P50/P90/P95/P99 per class and phase are in `summary.md`.
+Fault-phase figures (8 s; Trade down ≈ 11.7 s until health returns). Class sizes per
+run are in parentheses; with n ≤ 128 the last column is the largest or second-largest
+latency, not a stable P99. The full P50/P90/P95/P99 per class and phase are in `summary.md`.
 
-| Fault | Gov | Class | Success | 429 | Sys | P50 ms | P99 ms |
+| Fault | Gov | Class | Success | 429 | Sys | P50 ms | P99/max ms (n per run) |
 | --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
 | hot | off | hot detail (959) | 100% | 0 | 0 | 5 | 16 |
 | hot | on | hot detail (959) | 66.6% | 320 | 0 | 6 | 25 |
@@ -139,12 +155,12 @@ P50/P90/P95/P99 per class and phase are in `summary.md`.
 | slow Trade | off / on | browse, detail, offer, trade | 100% / 100% | 0 | 0 | ≤ 40 | ≤ 64 |
 | Trade timeout | off | publish + storm (191) | 0% | 0 | 191 | 1,510 | 1,520 |
 | Trade timeout | on | publish + storm (191) | 0% | 0 | 191 | 12–13 | 1,520 |
-| Trade down | off / on | offer, trade, publish | ≈ 1–2% | 0 | ≈ 45 each | 6–15 | 20–253 |
+| Trade down | off / on | offer, trade, publish | 0–2.2% (on-arm publish 0.0%, offer 0.7%) | 0 | ≈ 45 each | 6–15 | 20–253 |
 | Trade down | off / on | browse, detail | 100% | 0 | 0 | 8–12 | 16–20 |
 | pool | off | browse (96) | 42% | 0 | 56 | 3,510 | 3,520 |
-| pool | off | detail (128) | 60.7% | 0 | 50 | 2,270 | 3,510 |
+| pool | off | detail (128) | 60.7% | 0 | 50 (7 × 500) | 2,270 | 3,510 |
 | pool | off | publish (32) | 43.8% | 0 | 18 | 3,500 | 3,510 |
-| pool | on | browse / detail / publish | 41.7% / 56.5% / 41.7% | 0 | 56 / 56 / 19 | ≈ same | ≈ same |
+| pool | on | browse / detail / publish | 41.7% / 56.5% / 41.7% | 0 | 56 / 56 (10 × 500) / 19 | ≈ same | ≈ same |
 | pool | off / on | offer, trade (Trade DB) | 100% | 0 | 0 | 14–48 | 19–84 |
 | limiter hung | on | browse, detail, offer, publish | 100% | 0 | 0 | 175–191 | 218–229 |
 | limiter hung | on | trade (4 gateway calls) | 100% | 0 | 0 | 795 | 888 |
@@ -202,19 +218,27 @@ max 69–90 MiB of 160 MiB. GC was not a factor in any fault.
   failures (P50) and halved the in-flight authority calls seen by Trade (relay peak
   22–25 vs 49; the relay counts calls Listing already abandoned). The cost was 17
   extra failures in the 5 s after recovery.
-- **Trade down:** failures were fast in both arms (connection refused → 503 in
-  < 20 ms P50), so the breaker had nothing to speed up. Reads stayed at 100%. Recovery
+- **Trade down:** failures were fast in both arms (< 20 ms P50), so the breaker had
+  nothing to speed up. Note that in the harness the test relay in front of Trade caught
+  the refused connection and answered 503 itself (`T5Proxies` catches `IOException`):
+  Listing and the gateway saw a fast 5xx from the relay, never a refused connection.
+  Without the relay, Listing's 500 ms connect timeout and the gateway's IOException→503
+  mapping should also fail fast, but that exact path was not exercised here. Reads stayed at 100%. Recovery
   took 3.0 ± 2.6 s with governance versus 0 without (breaker open window; the spread
   depends on where in the 5 s window Trade came back).
 - **Pool saturation:** M5-02 governance has no control on this path; both arms were
-  identical. Browse, cache-miss detail and publish waited for a Listing DB connection
-  until the gateway's 3.5 s budget expired. Tomcat reached 48–50/50 busy and Hikari
+  identical. Browse and publish waited for a Listing DB connection until the gateway's
+  3.5 s budget expired (503). Cache-miss detail reads mostly did too, but 52 of them
+  (22 off, 30 on, over 3 runs each) failed earlier, after 0.48–3.36 s, as Listing
+  HTTP 500: `ListingMapper.find`'s existing 2 s statement timeout raised
+  `QueryTimeoutException`, which the common handler maps to 500 (§6). Tomcat reached 48–50/50 busy and Hikari
   had 33–36 waiters per instance. Trade-side work (offers, trades) was unaffected
   because it uses a separate database pool. See §5.
 - **Limiter Redis hung:** admission failed open as designed (0 errors, 0 false 429s),
   but every gateway request first waited for the 150 ms command timeout or 200 ms
   deadline. Single-call P50 rose to ~180–190 ms; a 4-call trade flow reached
-  795 ms P50 / 888 ms P99. Heap stayed bounded (gateway max 81.5 MiB), which confirms
+  795 ms P50 / 888 ms max (32 flows per run). Heap stayed bounded (gateway per-run heap maxima 78.2, 79.6 and 86.5 MiB; mean
+  81.5), which confirms
   the M5-02 queue bound in an end-to-end run. A cheaper design would trip a local
   circuit for the limiter after N timeouts; that is a possible follow-up, not changed
   here.
@@ -327,8 +351,13 @@ per-second timelines (`pool-timeline.csv` in each suite, from `t5-report.py`).
 ### 5.1 Locate
 
 1. **Symptom (matrix, 3 reps per arm).** During the lock, browse succeeded 42%,
-   detail 57–61% and publish 42–44%, each failing at the gateway's 3.5 s route
-   timeout. Offers and trades (Trade's own DB) stayed at 100%.
+   detail 57–61% and publish 42–44%. Browse and publish failures, and most detail
+   failures, were the gateway's 3.5 s route timeout (503). 52 detail failures (22 off,
+   30 on) were Listing HTTP 500s after 0.48–3.36 s: `ListingMapper.find` carries a 2 s
+   statement timeout (`@Options(timeout = 2)`), and once a miss leader got a connection
+   its query timed out on the lock as `QueryTimeoutException`. Browse `page`/`count`
+   have no statement timeout, so they held their connections for the whole lock.
+   Offers and trades (Trade's own DB) stayed at 100%.
 2. **Process metrics.** Listing Tomcat climbed 2 → 16 → 30 → 39 busy threads in the
    first four seconds of the lock and then hit 50/50. Hikari had up to 40 waiters per
    instance. Listing's own 1 s Prometheus scrape failed 6 times per arm (over 3 runs × 2
@@ -367,12 +396,14 @@ appears under `getConnection` in any dump. Real hits were served during the lock
 first ~4.1 s of the lock. They then stopped for two coinciding reasons: (a) ADR-010's L2 payload
 expires 4–5 s after it was loaded and hits do not renew it, so after ~5 s of DB
 unavailability every listing is a miss; (b) from ~7 s every Tomcat thread was busy,
-so even a would-be hit queued. Detail reads arriving 9–12 s into the run "succeeded"
+so even a would-be hit queued. Detail reads arriving from 8.6 s into the run "succeeded"
 only by waiting until the lock cleared at 12 s (all 321 such slow successes completed between 12.06 and 12.31 s).
 
 **Diagnosis:** DB-bound requests (mostly uncached browse) waited for a pooled
 connection far longer than any caller would wait (Hikari default `connectionTimeout`
-30 s versus the gateway's 3.5 s). That exhausted the shared Tomcat pool, blinded
+30 s versus the gateway's 3.5 s). Inside the pool, the browse `page` and `count`
+queries have no statement timeout and held all 5 connections for the whole lock;
+only `find` has one (2 s), and it surfaced as a 500. That exhausted the shared Tomcat pool, blinded
 monitoring, and left Listing working on requests the gateway had already failed.
 
 ### 5.2 Fix attempt and re-measurement
@@ -382,7 +413,10 @@ hits and health reachable, and stops abandoned work. Commit 667963e set
 `spring.datasource.hikari.connection-timeout: 1000` for Listing. The same scenario was
 re-run (`--faults=baseline,pool`, 3 reps per arm, [case-after/](results/t5-governance/case-after/)),
 plus an uncommitted 3 s variant ([case-after-3s/](results/t5-governance/case-after-3s/)).
-Lock-window totals are summed over 3 repetitions; success is the mean ± sd.
+Lock-window totals are summed over 3 repetitions and count arrivals by whole second
+4–11 (4.000–11.999 s) for both detail and browse, from `pool-timeline.csv`. §2.2 uses
+the fault phase, which starts at injection (≈ 4.006 s), so its counts differ slightly.
+Success is the mean ± sd.
 
 | Listing pool wait | Gov | Non-hot success, whole run | Detail OK during lock (fast < 200 ms) | Browse OK during lock | Tomcat busy max | Hikari waiters max | Hikari timeouts per instance per run | Listing-a CPU s |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -440,12 +474,20 @@ and similar).
   `MaxMetaspaceSize` to 128m (compose, Dockerfile.runtime, README, JFR.md); it is live
   on the server. The harness was not changed to 128m, so the reported numbers match
   the cap they were measured under.
-- **Pool-acquire timeout maps to 500, not 503** (named follow-up, unchanged in M5-03).
-  A Hikari `SQLTransientConnectionException` reaches `CommonExceptionHandler`'s
-  catch-all as `INTERNAL_ERROR` and logs a full stack trace per request. A dependency
-  being unavailable should be 503 `UPSTREAM_UNAVAILABLE` with one log line.
+- **DB unavailability answers 500 with a full stack trace** (named follow-up, unchanged
+  in M5-03; addressed in M5-02F). This already happens in production today with the
+  30 s pool wait: under a table lock, `ListingMapper.find` fails after its 2 s
+  statement timeout as `org.springframework.dao.QueryTimeoutException` (the 52
+  matrix 500s). With a shorter pool wait (case-after), acquisition failures arrive
+  wrapped: mapper calls as `MyBatisSystemException` → `PersistenceException` →
+  `CannotGetJdbcConnectionException` → `SQLTransientConnectionException`, and
+  `@Transactional` commands (`PublicationClaims.claim`) as
+  `CannotCreateTransactionException` → `SQLTransientConnectionException`. Spring
+  matches the top-level type, so all of them land in `CommonExceptionHandler`'s
+  `@ExceptionHandler(Exception.class)`: `INTERNAL_ERROR` plus one stack trace per
+  request. They should be 503 `UPSTREAM_UNAVAILABLE` with `Retry-After` and one log line.
 - **Limiter Redis hung costs ~200 ms per gateway call.** It fails open correctly, but
-  a 4-call flow pays it four times (888 ms P99). A local "limiter unavailable"
+  a 4-call flow pays it four times (888 ms max over 32 flows per run). A local "limiter unavailable"
   short-circuit after consecutive timeouts would remove that cost. Not implemented.
 - **Slow-call breaker threshold.** At 1.2 s Trade latency with idle Listing threads, the
   breaker cost 81–86% of publishes with no measured benefit. Whether 1 s is the right
@@ -460,10 +502,11 @@ and similar).
 
 - One host, co-located generator; host-process JVMs without cgroup memory/CPU limits.
   Server-lite runs each service in a 384 MiB container on 2 vCPU. The absolute
-  latencies and the CPU seconds do not transfer.
-- Load is modest (40 ops/s baseline). Tomcat was 50 threads (production default 200);
-  the thread experiment used 20 to reach the ceiling. Higher-load saturation of the
-  gateway or PostgreSQL was not explored.
+  latencies and the CPU seconds do not transfer. The mechanisms do: production uses
+  the same 50 Tomcat threads, Hikari pool of 5 and timeouts, so the §5 Tomcat
+  exhaustion and monitoring blackout under a table lock apply to the server.
+- Load is modest (40 ops/s baseline). The thread experiment used 20 Tomcat threads to
+  reach the ceiling. Higher-load saturation of the gateway or PostgreSQL was not explored.
 - MQ off: asynchronous projection, outbox publishing lag and the expiry consumer were
   not exercised. The expiry scan was disabled.
 - Hot-key and Sentinel caps are per instance; only two Listing instances and one

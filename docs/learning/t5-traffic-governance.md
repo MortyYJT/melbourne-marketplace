@@ -100,7 +100,9 @@ multi-gateway limits.
    succeeding and nothing shared is exhausted, opening converts successes into 503s.
 6. **What did the case study find?** An 8 s table lock made browse, cache-miss and
    publish requests wait for a Listing connection (Hikari default 30 s) far beyond the
-   gateway's 3.5 s budget. Tomcat hit 50/50 and monitoring went blind. Thread dumps,
+   gateway's 3.5 s budget. Browse queries have no statement timeout and held all 5
+   connections; `find` has a 2 s one, so some misses failed earlier as 500
+   (`QueryTimeoutException` falling into the catch-all handler). Tomcat hit 50/50 and monitoring went blind. Thread dumps,
    JFR park time (~200–250 s per run in `getConnection`) and `pg_stat_activity` (10
    sessions on `Lock/relation`) agreed. Cache hits never took a connection; they
    stopped because L2 entries expire after 4–5 s. Bounding acquisition to 1 s freed

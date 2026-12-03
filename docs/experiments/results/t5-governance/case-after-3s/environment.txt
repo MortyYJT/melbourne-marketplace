@@ -23,3 +23,4 @@ docker_server=29.6.1 vm_cpus=10 vm_memory_bytes=8321515520
 host_cpu=Apple M5 host_cpus=10 host_memory_bytes=25769803776
 host_os=26.7.3
 listing_hikari_connection_timeout_ms=3000 (uncommitted variant on top of git_head; the committed value is 1000)
+correction (review): the "source=2226807" and "Hikari connection-timeout default" lines above were written by the harness template; this suite ran 667963e with the Listing value changed locally to 3000
