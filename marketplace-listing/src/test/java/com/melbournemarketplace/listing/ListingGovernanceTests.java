@@ -102,13 +102,13 @@ class ListingGovernanceTests extends ListingInfrastructureTest {
         REPLIES.clear();
         PAYLOADS.clear();
         CALLS.set(0);
-        configure(8, 1000);
+        configure(8);
         new ListingHotKeys(true, 40, meters);
     }
 
-    void configure(int concurrency, int slowMs) {
+    void configure(int concurrency) {
         DegradeRuleManager.loadRules(List.of());
-        new TradeAuthorityGuard(true, concurrency, 2, slowMs, meters);
+        new TradeAuthorityGuard(true, concurrency, 2, meters);
     }
 
     UUID draft(UUID owner) {
@@ -180,27 +180,37 @@ class ListingGovernanceTests extends ListingInfrastructureTest {
     }
 
     @Test
-    void slowSuccessfulTradeAlsoOpensBreaker() throws Exception {
-        configure(8, 50);
+    void slowButSuccessfulTradeDoesNotOpenBreaker() throws Exception {
+        // T5: a 1.2 s Trade inside the 1.5 s read timeout tripped the slow-call rule and
+        // failed most publishes; successes must not count against the authority.
+        UUID owner = Ids.newId();
+        for (int i = 0; i < 3; i++) {
+            UUID id = draft(owner);
+            REPLIES.add(success(id, owner, 1200));
+            publish(id, owner, UUID.randomUUID()).andExpect(status().isOk());
+        }
+        assertThat(CALLS).hasValue(3);
+    }
+
+    @Test
+    void readTimeoutsOpenTheBreaker() throws Exception {
         UUID owner = Ids.newId();
         for (int i = 0; i < 2; i++) {
             UUID id = draft(owner);
-            REPLIES.add(success(id, owner, 100));
-            publish(id, owner, UUID.randomUUID()).andExpect(status().isOk());
+            REPLIES.add(success(id, owner, 2000));
+            publish(id, owner, UUID.randomUUID()).andExpect(status().isServiceUnavailable());
         }
         publish(draft(owner), owner, UUID.randomUUID()).andExpect(status().isServiceUnavailable());
         assertThat(CALLS).hasValue(2);
     }
 
-    @org.junit.jupiter.params.ParameterizedTest
-    @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
-    void exactlyHalfFailedOrSlowCallsOpenTheBreaker(boolean slow) throws Exception {
-        configure(8, 200);
+    @Test
+    void exactlyHalfFailedCallsOpenTheBreaker() throws Exception {
         UUID owner = Ids.newId(), first = draft(owner), second = draft(owner), third = draft(owner);
         REPLIES.add(success(first, owner, 0));
         publish(first, owner, UUID.randomUUID()).andExpect(status().isOk());
-        REPLIES.add(slow ? success(second, owner, 350) : new Reply(503, "{}", 0, null, null));
-        publish(second, owner, UUID.randomUUID()).andExpect(status().is(slow ? 200 : 503));
+        REPLIES.add(new Reply(503, "{}", 0, null, null));
+        publish(second, owner, UUID.randomUUID()).andExpect(status().isServiceUnavailable());
         REPLIES.add(success(third, owner, 0));
         publish(third, owner, UUID.randomUUID()).andExpect(status().isServiceUnavailable());
         assertThat(CALLS).hasValue(2);
@@ -236,7 +246,7 @@ class ListingGovernanceTests extends ListingInfrastructureTest {
 
     @Test
     void bulkheadRejectsWithoutQueueOrNetworkCall() throws Exception {
-        configure(1, 1000);
+        configure(1);
         UUID owner = Ids.newId(), id = draft(owner);
         var entered = new CountDownLatch(1);
         var release = new CountDownLatch(1);
