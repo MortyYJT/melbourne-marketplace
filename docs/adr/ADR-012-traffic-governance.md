@@ -1,6 +1,6 @@
 # ADR-012 Traffic governance
 
-Status: accepted (2026-12-03, amended by lead), M5-02 / PRD T5
+Status: accepted (2026-12-03, amended by lead; amendment 3 from T5, M5-02F), M5-02 / PRD T5
 
 ## Decisions
 
@@ -49,7 +49,8 @@ and denylist validation still run; login/register/refresh still ignore stale bea
 Add per-gateway Sentinel QPS safety caps auth=20, reads=200, writes=50. These
 remain local when Redis keys evict/reset; no global category buckets are needed
 for the single deployed gateway. Limiter Redis errors/timeouts fail **open for
-all routes, including auth**. An evictable best-effort limiter cannot justify a
+all routes, including auth**; after a failure the gateway skips limiter Redis for
+1 s (amendment 3). An evictable best-effort limiter cannot justify a
 new login outage dependency; the local auth cap remains. Never call Redis failure
 a 429. Count rejected and unavailable outcomes separately, with bounded route-tier
 labels and no user/IP/listing IDs in metric labels.
@@ -67,10 +68,10 @@ a fleet/global quota. Cache hits count too. No global per-listing Redis lock/rat
 protocol is added; gateway Redis limits IPs/identities/auth routes, not listing IDs.
 
 Listing->Trade uses one Sentinel resource around the actual authority HTTP call:
-8 concurrent calls, no queue. Open for 5 s after >=5 samples/10 s with either
->=50% failures or >=50% calls slower than 1 s; allow the normal half-open probe.
+8 concurrent calls, no queue. Open for 5 s after >=5 samples/10 s with >=50%
+failures; allow the normal half-open probe. There is no slow-call rule (amendment 3).
 Sentinel uses a strict ratio comparison; `Math.nextDown(0.5)` implements the
-approved inclusive 50% boundary (covered for both failed and slow calls).
+approved inclusive 50% boundary.
 Business 4xx responses are not breaker failures. 5xx/transport errors are failures.
 Blocked/open calls map to existing 503 UPSTREAM_UNAVAILABLE, retaining the frozen
 ADR-006 command and UNCERTAIN retry semantics. No success fallback or projection
@@ -99,7 +100,9 @@ Any future retry belongs to one calling layer, bounded by its remaining budget,
 for idempotent or idempotency-keyed requests only. Existing outbox retries remain
 asynchronous with their original event IDs; owner retries reuse the same key.
 
-Cache Redis failure retains SQL fallback and its existing limits. Trade failure
+Cache Redis failure retains SQL fallback and its existing limits. A servlet
+service that cannot acquire a pooled DB connection answers 503 UPSTREAM_UNAVAILABLE
+with `Retry-After: 1` and one warning line (amendment 3). Trade failure
 rejects authority writes with 503 while Listing reads/browse remain usable.
 Search stays optional and independent of existing trades. No memory cap increase;
 no shared-server experiment. New deployment changes are flags/addresses only.
@@ -124,3 +127,33 @@ All four decisions, including amendments 1–2 above, are accepted by lead.
    local hot thresholds are not global limits and never replace DB authority.
 4. Adopt the timeout table/10 s outer deadline and no new HTTP retry layers;
    retain the frozen authority command/503 mapping under rejection or failure.
+
+## Amendment 3 (M5-02F, from the T5 measurements)
+
+Evidence: [T5 report](../experiments/t5-governance.md) §2 and §6.
+
+- **Breaker: failures only.** The slow-call rule (>=50% of calls slower than 1 s) is
+  removed. With Trade answering successfully in 1.2 s, inside the 1.5 s read timeout,
+  it opened the breaker and cut publish success to 14–19% while Listing Tomcat was at
+  18 of 50 threads. A Trade that hangs is still covered: the 1.5 s read timeout turns
+  each call into a transport error, which the error-ratio rule counts (the 2 s case
+  opened the breaker in T5 and in `ListingGovernanceTests`). Threads held by slow
+  successes are already bounded by the 8-call bulkhead. A slow-call threshold aligned
+  with the read timeout would never fire on a success, so removing the rule is the
+  simpler equivalent. `marketplace.governance.breaker-slow-ms` no longer exists.
+- **Limiter short-circuit.** A hung limiter Redis failed open correctly but added the
+  200 ms deadline to every gateway call (a four-call trade flow reached 888 ms P99).
+  After any limiter error or timeout, each gateway instance now admits without Redis
+  for 1 s, then tries again. Skipped admissions count in the existing
+  `marketplace.limiter.unavailable` metric. No new library or state beyond one
+  timestamp per gateway.
+- **DB unavailable is 503.** Under a table lock, today's production config (30 s pool
+  wait) already returned 500 INTERNAL_ERROR with a full stack trace per request. The
+  failures arrive wrapped, so Spring's type match lands in the catch-all: mapper calls as
+  `MyBatisSystemException` -> `PersistenceException` -> `CannotGetJdbcConnectionException`
+  -> `SQLTransientConnectionException`; `@Transactional` commands as
+  `CannotCreateTransactionException` -> `SQLTransientConnectionException`; and
+  `ListingMapper.find` (2 s statement timeout) as `QueryTimeoutException`. The common
+  servlet handler walks the cause chain and maps `SQLTransientConnectionException` or
+  `QueryTimeoutException` to 503 UPSTREAM_UNAVAILABLE, `Retry-After: 1`, one WARN line.
+  The pool's acquire timeout itself is unchanged (T5 §5 measured shorter values as worse).
