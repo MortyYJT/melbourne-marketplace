@@ -6,6 +6,23 @@ of the Maven artifact version. See the [release steps](deploy/README.md#release-
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-04
+
+### Changed
+- MyBatis type handlers live in a dedicated `.mybatis` package per service, and only that
+  package is scanned at startup (previously the whole service package). No behaviour change.
+
+### Added
+- T1 benchmark round and T2 round 2 (local): 10,000 competing requests per run on two Trade
+  instances; 100,000 outbox events and nine fault types plus FAILED/DLQ replay, all reconciled
+  ([docs/experiments/t1-t2-round2.md](docs/experiments/t1-t2-round2.md)).
+- T5 governance experiments and the T4 search comparison, with a cross-topic report
+  ([docs/REPORT.md](docs/REPORT.md)).
+
+### Fixed
+- CI: search index administration gets its own timeout; CDC calls under the rebuild write
+  pause are bounded; a flaky CDC offset test now checks the real invariant.
+
 ## [0.9.0] - 2026-12-03
 
 ### Fixed
@@ -108,7 +125,8 @@ of the Maven artifact version. See the [release steps](deploy/README.md#release-
 - First server deployment and correlated firewall errors.
 - Deployed commit: `71c7b16`.
 
-[Unreleased]: https://github.com/MortyYJT/melbourne-marketplace/compare/v0.9.0...HEAD
+[Unreleased]: https://github.com/MortyYJT/melbourne-marketplace/compare/v0.10.0...HEAD
+[0.10.0]: https://github.com/MortyYJT/melbourne-marketplace/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/MortyYJT/melbourne-marketplace/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/MortyYJT/melbourne-marketplace/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/MortyYJT/melbourne-marketplace/compare/v0.6.0...v0.7.0
