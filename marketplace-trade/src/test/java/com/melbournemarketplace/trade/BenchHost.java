@@ -44,7 +44,22 @@ final class BenchHost {
 
     /** Total CPU time of a host child process (the Trade/Listing JVMs are not containers). */
     static long processCpuNanos(Process process) {
-        return process.info().totalCpuDuration().map(java.time.Duration::toNanos).orElse(-1L);
+        var reported = process.info().totalCpuDuration();
+        if (reported.isPresent()) return reported.get().toNanos();
+        // macOS does not expose other processes' CPU time to ProcessHandle; ps reports [[dd-]hh:]mm:ss.ss.
+        try {
+            String time = command("ps", "-o", "time=", "-p", Long.toString(process.pid()));
+            long days = 0;
+            if (time.contains("-")) {
+                days = Long.parseLong(time.substring(0, time.indexOf('-')));
+                time = time.substring(time.indexOf('-') + 1);
+            }
+            double seconds = 0;
+            for (String part : time.split(":")) seconds = seconds * 60 + Double.parseDouble(part);
+            return (long) ((days * 86_400 + seconds) * 1e9);
+        } catch (Exception exited) {
+            return -1L;
+        }
     }
 
     static String command(String... command) throws Exception {

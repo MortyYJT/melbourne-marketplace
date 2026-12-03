@@ -28,6 +28,11 @@ set +e
     | tee marketplace-trade/target/t2-round2-run.log
 status=${PIPESTATUS[0]}
 set -e
+# Ryuk removes the containers a few seconds after the JVM exits; wait before counting leftovers.
+for _ in $(seq 1 30); do
+    [ "$(docker ps -q --filter label=marketplace.experiment=t2r2 | wc -l | tr -d ' ')" = 0 ] && break
+    sleep 1
+done
 cat > "$out/run.txt" <<RUN
 command=scripts/t2-round2.sh${*:+ $*}
 started_utc=$started

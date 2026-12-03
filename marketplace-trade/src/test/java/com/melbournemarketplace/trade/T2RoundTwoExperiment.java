@@ -297,6 +297,9 @@ class T2RoundTwoExperiment {
         if (name.equals("broker-down")) BROKER.getDockerClient().stopContainerCmd(BROKER.getContainerId()).exec();
         if (name.equals("consumer-crash-before-commit")) listing.update("INSERT INTO t2r2_hold VALUES (?)", ids.getFirst());
         if (name.equals("consumer-retry-dlq")) for (UUID id : selected) listing.update("INSERT INTO t2r2_fail VALUES (?)", id);
+        // A slowed consumer (50 ms per projection) keeps pulled messages queued locally, so it still
+        // commits some after the broker is paused; the pilot's consumer otherwise kept up (~200+/s).
+        if (name.equals("consumer-crash-after-commit")) listing.update("INSERT INTO t2r2_slow VALUES (0.05)");
         long phaseStart = System.nanoTime();
         try (var ledger = new T2Ledger(trade, listing, Long.getLong("t2.sampleMs", 1000));
              var writer = Executors.newSingleThreadExecutor()) {
@@ -345,8 +348,8 @@ class T2RoundTwoExperiment {
                     consumer = consumer();
                 }
                 case "consumer-crash-after-commit" -> {
-                    // Kill mid-stream, after about a third of the phase's 3*count projection events committed.
-                    await().atMost(Duration.ofSeconds(120)).until(() -> ledger.projectionEvents() - ledger.unprocessed() >= count);
+                    // Kill mid-stream, after a sixth of the phase's 3*count projection events committed.
+                    await().atMost(Duration.ofSeconds(120)).until(() -> ledger.projectionEvents() - ledger.unprocessed() >= count / 2);
                     // Pull requests piggy-back offset commits, so pause the broker: the consumer keeps committing
                     // already-pulled messages in its DB but cannot report their offsets. Then SIGKILL it.
                     var docker = BROKER.getDockerClient();
@@ -359,6 +362,7 @@ class T2RoundTwoExperiment {
                                 "SELECT count(*) FROM inbox WHERE received_at>=?", Long.class, ledger.listingStart) - processedAtPause);
                         kill(consumer);
                     } finally {
+                        listing.update("DELETE FROM t2r2_slow");
                         docker.unpauseContainerCmd(BROKER.getContainerId()).exec();
                     }
                     repairAt = System.nanoTime();

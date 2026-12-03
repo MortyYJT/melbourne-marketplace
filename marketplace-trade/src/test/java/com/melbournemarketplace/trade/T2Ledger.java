@@ -39,9 +39,11 @@ final class T2Ledger implements AutoCloseable {
         // Consumer-side fault switches keyed by listing: hold the consumer transaction open, or fail it.
         listing.execute("CREATE TABLE t2r2_hold(listing_id uuid PRIMARY KEY)");
         listing.execute("CREATE TABLE t2r2_fail(listing_id uuid PRIMARY KEY)");
+        listing.execute("CREATE TABLE t2r2_slow(delay_seconds double precision NOT NULL)");
         listing.execute("CREATE FUNCTION t2r2_consumer_fault() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN"
                 + " IF EXISTS (SELECT 1 FROM t2r2_fail WHERE listing_id=NEW.id) THEN RAISE EXCEPTION 't2r2 injected consumer failure'; END IF;"
                 + " IF EXISTS (SELECT 1 FROM t2r2_hold WHERE listing_id=NEW.id) THEN PERFORM pg_sleep(600); END IF;"
+                + " PERFORM pg_sleep(delay_seconds) FROM t2r2_slow;"
                 + " RETURN NEW; END $$");
         listing.execute("CREATE TRIGGER t2r2_consumer_fault BEFORE UPDATE ON listings FOR EACH ROW EXECUTE FUNCTION t2r2_consumer_fault()");
     }

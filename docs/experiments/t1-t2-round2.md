@@ -1,8 +1,9 @@
 # T1 benchmark round and T2 round 2: method (draft, no results yet)
 
-Status: the harnesses, scripts and this method are ready. **No load run has been
-made.** Every duration below is an estimate for scheduling a machine window, not
-a measurement. Results, tables and conclusions will be added after the formal
+Status: the harnesses, scripts and this method are ready, and a reduced-size
+pilot has run (2026-12-03, exclusive window; results under `target/`, not
+committed). **No formal run has been made.** Durations below come from the
+pilot and are scheduling estimates, not reported measurements. Results, tables and conclusions will be added after the formal
 runs; nothing here may be quoted as a performance figure.
 
 Scope: PRD §T1, §T2, the §7.3 experiment rules and the T1/T2 rows of its
@@ -205,7 +206,7 @@ the report states the largest scale reached and why. It must not extrapolate.
 | Send ACK lost | lost-send-ack | Real send succeeds, then the sender throws for 25 events | End of writes | Each of the 25 reaches the consumer at least twice and takes effect once |
 | Crash before write-back | crash-before-writeback | Publisher 0 halts after a real send, before SENT | Restart; lease expiry | Row SENDING after the crash; resent with the same ID |
 | Consumer crash before its transaction commits | consumer-crash-before-commit | Trigger holds the first listing's projection UPDATE (pg_sleep); Listing is SIGKILLed and the backend terminated | Restart Listing | Held events have no inbox row after the kill; each publisher sent them once, yet they commit after restart: **real broker redelivery** |
-| Consumer crash after commit, before ACK/offset | consumer-crash-after-commit | Once a third of the phase's projection events committed, pause the broker (pull requests carry the offset commits), wait until ≥20 more messages commit from the consumer's local queue, SIGKILL Listing, unpause | Restart Listing | Redelivered duplicate attempts > 0 (asserted), duplicate effects 0 |
+| Consumer crash after commit, before ACK/offset | consumer-crash-after-commit | A test trigger slows each projection by 50 ms so pulled messages queue locally. Once a sixth of the phase's projection events committed, pause the broker (pull requests carry the offset commits), wait until ≥20 more commit from the local queue, SIGKILL Listing, unpause | Restart Listing | Redelivered duplicate attempts > 0 (asserted), duplicate effects 0 |
 | ACK failure → retry → DLQ | consumer-retry-dlq | Trigger fails 5 listings' consumer transactions; the listener returns RECONSUME_LATER until the broker dead-letters them | Remove the trigger; republish each DLQ message body unchanged | All 15 events reach `%DLQ%listing-tradability-v1` with reconsume counts recorded; replayed IDs equal the originals; processed once |
 | Out-of-order | out-of-order | Every reservation snapshot's (v2) first send fails, so production backoff lets the cancellation (v3) overtake it | End of writes | Listings where v3 committed before v2 > 0 (asserted); no projection regression |
 | Duplicates | duplicate | After draining, all of the phase's projection events are republished with unchanged IDs and payloads | Replay start (timed separately) | Every event delivered at least twice; duplicate effects 0 |
@@ -239,10 +240,9 @@ Deviations and caveats to keep in the report:
 - **Broker retry delays are shortened** for the whole run: `messageDelayLevel`
   is 1 s × 18 in a test-only broker config, so the consumer's fixed default of
   16 reconsumes reaches the DLQ in tens of seconds instead of hours. Whether
-  RocketMQ 5.3.2 with `timerWheelEnable=true` applies this ladder to consumer
-  retries is **unverified**. If the DLQ phase times out at 10 minutes, it is
-  reported as not exercised, and the scheduled-delay path needs another approach
-  (for example a broker-side retry policy). Round 1 never reached the DLQ.
+  RocketMQ 5.3.2 with `timerWheelEnable=true` applies this ladder: in the pilot,
+  all 15 failing events reached the DLQ in 97 s with a recorded reconsume count of
+  17, and were replayed once. Round 1 never reached the DLQ.
 - **Publisher polling.** The publisher polls every 25 ms (`-Dt2.pollMs`), as in
   round 1. The production default `marketplace.mq.poll-ms=1000` with batches of
   10 caps one instance at about 10 events/s. A 100,000-event backlog would then
@@ -262,8 +262,8 @@ Deviations and caveats to keep in the report:
   not comparable SLAs.
 - **Single-threaded consumer.** The Listing consumer is configured with
   `consumeThreadMin=1`/`Max=2` and an unbounded queue, so effectively one
-  thread consumes. Round 1's consumer-down and duplicate phases suggest roughly
-  60–85 events/s (an inference, not a measurement). Consuming 42,858 projection
+  thread consumes. In the pilot it processed about 190 events/s while two
+  publishers sent about 450 events/s (round 1 had suggested 60–85/s). Consuming 42,858 projection
   events therefore takes minutes, and the scale phase's end-to-end latency
   mostly measures that queue. The scale phase drains within its own bound
   (`-Dt2.scaleWindowSeconds`, default 1,800 s); fault phases keep the 180 s
@@ -282,29 +282,42 @@ Deviations and caveats to keep in the report:
   instances, or long outages beyond the backoff ladder (except the FAILED
   drill).
 
-## Runtime estimate (for scheduling only)
+## Pilot findings and runtime estimate
 
-These figures are derived from the design and round-1 timings, not measured.
-The pilot will replace them.
+The pilot ran T1 with 500-request batches at 1,000/s and 4,000/s (warm-up plus
+one repetition each). It ran T2 with a 35,000-event scale phase and nine fault
+phases at 200 trades, one repetition each, excluding the FAILED drill. Every
+correctness check passed. Two harness defects were found and fixed:
 
-| Suite | Assumptions | Estimate |
+- **Child-JVM CPU read 0 on macOS** (ProcessHandle cannot see other processes'
+  CPU time). It now falls back to `ps`.
+- **consumer-crash-after-commit timed out.** The consumer had caught up, so with
+  the broker paused it had nothing queued to commit. It now uses a test-only
+  50 ms per-projection delay during that phase; the rerun saw 20 commits while
+  paused and 13 redelivered duplicate attempts.
+
+What the pilot showed (indicative only; the formal runs replace these):
+- **T1 capacity.** Completed throughput was about 730–850/s for single-listing
+  and pay/cancel, about 1,000–1,600/s for distributed, and about 2,300/s for
+  duplicate keys. 1,000/s is already above capacity for the two hot-row batches
+  but not for the others, so both rates stay. 4,000/s is clearly above capacity
+  everywhere. PG used 0.5–1 of its 2 pinned CPUs, with up to 18 sampled lock
+  waiters.
+- **T2.** Publishing ran at about 450 events/s with two publishers and a 25 ms
+  poll. The consumer ran at about 190/s. Scale-phase end-to-end P95 was about
+  56 s, which is consumer queueing. Lease-bound crash phases take about 60 s and
+  broker-down about 125 s; the DLQ took 97 s.
+
+| Suite | Basis | Estimate |
 | --- | --- | --- |
-| Build + container/JVM start-up | Listing package, PG/broker/Trade start | 2–3 min per script |
-| T1, per repetition | ~9,500 setup requests at ~300–600/s; 10,000 competing at the arrival rate plus drain; ~1,750 listings reconciled; sold probe | 1–2 min |
-| **T1 total** | two rates × (warm-up + 3 repetitions) | **about 15–20 min** |
-| T2 scale, per repetition | 14,286 trades with 8 writers (~2–3 min); 42,858 projection events through one consumer thread at ~60–85/s (~8–12 min, overlapping the writes); 14,286 invariant checks | 12–16 min |
-| T2 nine timed faults, per repetition | 1,000 trades each (~1 min base) plus fixed waits: 2 × 60 s leases, 60 s outage + backoff tail, DLQ ~1 min | 14–16 min |
-| T2 outbox-FAILED drill, once | real backoff to attempt 10 | 10–18 min |
-| **T2 total** | 3 repetitions of scale + nine faults, FAILED drill once | **about 95–115 min** |
+| T1 formal | pilot run took 41 s for both rates at 1/5 batch size and one repetition; formal is 5× batches, warm-up + 3 repetitions per rate | **about 6–8 min** |
+| T2 scale, per repetition | pilot 35k events: writes 20 s, drain 59 s after writes, invariants 16 s → 100k ≈ 3× | about 5 min |
+| T2 nine faults, per repetition | pilot about 6.5 min at 200 trades, mostly fixed lease/outage/DLQ waits; 1,000 trades adds consumer time | about 8 min |
+| T2 FAILED drill, once | real backoff to attempt 10 | 10–18 min |
+| **T2 total** | 3 × (scale + faults) + FAILED + start-up | **about 55–60 min** |
 
-Suggested windows:
-1. A ~30 min pilot with the pilot sizes above. It validates start-up, the DLQ
-   delay ladder, kill timing and rates. Its 35,000-event scale phase (a third
-   of formal scale) measures the consumer rate, and the results replace this
-   estimate.
-2. T1 formal, ~20 min (two rates).
-3. T2 formal, ~115 min. It can be split into scale + faults (~95 min) and the
-   FAILED drill (~20 min, `-Dt2.phases=outbox-failed-replay -Dt2.reps=1`).
+Suggested windows: T1 formal (~8 min), then T2 in one window (~60 min) or split
+into scale + faults (~40 min) and the FAILED drill (~20 min).
 
 ## Decisions recorded
 
