@@ -1,98 +1,109 @@
 # Architecture — Melbourne Marketplace
 
-Status: draft v0.1 (2026-11-30). Owner of decisions: lead. Changes go through `docs/adr/`.
-Source requirements: `docs/PRD.md`.
+Status: current state as of main e47c06b (2026-12-03). Decisions live in [`docs/adr/`](adr/);
+requirements in [`docs/PRD.md`](PRD.md); measured evidence in [`docs/REPORT.md`](REPORT.md).
 
-## 1. System context
+## 1. What runs where
+
+| | Public server (server-lite, https://market.mortyyjt.site) | Local only |
+| --- | --- | --- |
+| Edge | Existing Caddy → `web` (nginx: static pages + `/api` proxy, real client IP) → gateway | `scripts/dev-up.sh` publishes nginx on loopback |
+| Services | gateway, user, listing, trade (4 JVMs) | + search (`marketplace-search`) |
+| Data | PostgreSQL 17 (`user_db`, `listing_db`, `trade_db`), auth `redis`, `cache-redis`, RocketMQ 5.3.2 namesrv + broker | + Elasticsearch 8.17.4, embedded Debezium CDC (`cdc-local` profile) |
+| Governance | On (`GOVERNANCE_ENABLED=true`, [ADR-012](adr/ADR-012-traffic-governance.md)) | Off by default |
+| Observability | Actuator health/Prometheus endpoints on the private network only; tracing off | `scripts/obs-up.sh`: Prometheus, Grafana, Jaeger ([OBSERVABILITY.md](ops/OBSERVABILITY.md)) |
+
+The gateway's search route is off unless `marketplace.search.enabled=true`; on the server
+`/api/v1/search/**` returns 404. Service discovery (Nacos) exists only as an optional
+`discovery` Spring profile; no deployment uses it. Services call each other by configured URL.
+
+Server limits ([compose.server-lite.yaml](../deploy/compose.server-lite.yaml),
+[deploy/README.md](../deploy/README.md), [ADR-009](adr/ADR-009-deployment.md)):
+
+- Each JVM container is capped at 384 MiB with `-Xmx160m -XX:+UseSerialGC
+  -XX:MaxMetaspaceSize=128m -Xss512k`.
+- Tomcat is capped at 50 threads and each Hikari pool at 5 connections.
+- PostgreSQL 128 MiB, auth Redis 32 MiB, cache Redis 16 MiB, RocketMQ namesrv 160 MiB,
+  broker 384 MiB. The combined hard memory limit is 2,288 MiB on a host shared with other sites.
+- Releases are built from committed snapshots (`deploy/ship.sh`) and activated with health
+  checks and rollback (`deploy/deploy.sh`).
+
+## 2. Services and data authority
 
 ```mermaid
 flowchart LR
-    U[Buyer / Seller<br/>browser] -->|HTTPS JSON| GW[Gateway]
-    GW --> USR[User Service]
-    GW --> LST[Listing Service]
-    GW --> TRD[Trade Service]
-    GW --> SRC[Search Service]
-    LST -- "sync command (internal HTTP)" --> TRD
-    TRD -- "events via Outbox + RocketMQ" --> LST
-    LST -- "WAL / Debezium (M4)" --> SRC
+    B[Browser] -->|HTTPS| C[Caddy] --> N[nginx web] --> GW[Gateway]
+    GW --> USR[User]
+    GW --> LST[Listing]
+    GW --> TRD[Trade]
+    GW -. "search route off on server" .-> SRC[Search]
+    LST -- "sync internal HTTP: publish/unpublish" --> TRD
+    TRD -- "outbox → RocketMQ: tradability events" --> LST
+    TRD -- "outbox → RocketMQ: delayed expiry" --> TRD
+    LST -. "local only: WAL → Debezium → ES" .-> SRC
 ```
 
-Five deployable Spring Boot services. One PostgreSQL server hosts three databases
-(`user_db`, `listing_db`, `trade_db`), each with its own role and Flyway migrations. No service
-reads another service's database.
+| Service | Authoritative for | Store | Notes |
+| --- | --- | --- | --- |
+| gateway (WebFlux) | nothing | auth Redis (access-token denylist reads), cache Redis (rate-limit buckets) | JWT check via JWKS, routing, admission, time budgets |
+| user (MVC) | accounts, password hashes, refresh tokens, JWT signing key | `user_db`, auth Redis (denylist writes) | RS256 access JWT 15 min, rotating refresh ([ADR-004](adr/ADR-004-auth.md)) |
+| listing (MVC) | listing content, owner views | `listing_db`, cache Redis (detail L2 + rebuild mutex) | public status is a **projection** of Trade's authority; Caffeine L1 + version-fenced L2 ([ADR-010](adr/ADR-010-listing-cache.md)) |
+| trade (MVC) | tradability (`tradable_listings`), offers, trades, simulated payments/refunds | `trade_db` | single authority for "can this listing be traded" ([ADR-002](adr/ADR-002-tradability-authority.md)) |
+| search (MVC, local) | nothing; derived index | Elasticsearch | rebuildable from PostgreSQL ([ADR-011](adr/ADR-011-search-cdc.md)) |
 
-## 2. Service responsibilities
+No service reads another service's database. Redis, caches and Elasticsearch never decide
+tradability; key writes re-check PostgreSQL.
 
-| Service | Owns (authoritative) | Does not own |
-|---|---|---|
-| gateway | routing, JWT check, access-token denylist check, rate limiting, correlation id | any business data |
-| user | accounts, password hashes, refresh tokens, profiles, JWT signing key (JWKS) | listings, trades |
-| listing | listing metadata, images refs, favorites, **public status projection** | whether a listing can be traded |
-| trade | `tradable_listings` (tradability + active trade), offers, trades, simulated payments/refunds, notifications, messages | listing text/photos |
-| search | ES index + sync checkpoints (derived, rebuildable) | anything authoritative |
+## 3. Synchronous and asynchronous paths
 
-## 3. The tradability protocol (core decision, ADR-002)
+**Synchronous (HTTP):**
+- Browser → gateway → service.
+- Listing → Trade `PUT /internal/v1/tradable-listings/{id}` for publish/unpublish
+  (internal token; `/internal/**` is never routed by the gateway; [ADR-005](adr/ADR-005-service-client.md)).
+- The publish response carries the authority `{status, version}`, which Listing applies with
+  the same version guard as the event (fast path).
 
-Trade is the single authority for "can this listing be traded right now". Listing's
-`public_status` is a projection carrying the Trade-side `version`.
+**Asynchronous (transactional outbox, [ADR-008](adr/ADR-008-outbox.md)):**
+- Trade writes events into its outbox in the same transaction as the authority change.
+- A poller claims rows (`FOR UPDATE SKIP LOCKED` + lease) and sends them to RocketMQ.
+- Listing consumes tradability snapshots through an inbox table and applies a snapshot only
+  if its version is newer.
+- Payment deadlines use a RocketMQ delayed message consumed by Trade itself, plus a 60 s
+  database scan as a safety net.
+- Listing has no outbox; it publishes nothing.
 
-`trade_db.tradable_listings(listing_id PK, seller_id, status, active_trade_id, version)` with
-`status ∈ {ELIGIBLE, INELIGIBLE, RESERVED, SOLD}`. `SOLD` is terminal.
+**Commands:**
+- Listing create/publish/unpublish and Trade commands take an `Idempotency-Key`
+  ([ADR-006](adr/ADR-006-idempotency.md)). Auth endpoints and listing PATCH keep the unkeyed
+  semantics documented in their contracts.
+- An uncertain Listing → Trade outcome is kept as a frozen command for same-key retry.
+- IDs are UUIDv7 ([ADR-007](adr/ADR-007-ids.md)).
 
-| Operation | Who calls | Authoritative write in trade_db (one local transaction) |
-|---|---|---|
-| Publish | listing → trade `PUT /internal/v1/tradable-listings/{id}` `{sellerId, eligible:true}` | upsert; `INELIGIBLE→ELIGIBLE`; `SOLD`/`RESERVED` unchanged (409 for SOLD) |
-| Unpublish | listing → trade same endpoint `{eligible:false}` | `UPDATE … SET status='INELIGIBLE' WHERE status='ELIGIBLE'`; 0 rows ⇒ 409 `LISTING_LOCKED` |
-| Accept offer | seller → trade | `UPDATE … SET status='RESERVED', active_trade_id=:t, version=version+1 WHERE listing_id=:l AND status='ELIGIBLE'`; 1 row ⇒ insert trade + offer ACCEPTED + outbox; 0 rows ⇒ 409 |
-| Cancel / expire | buyer, seller, timer | trade conditional transition, then `UPDATE … SET status='ELIGIBLE', active_trade_id=NULL WHERE active_trade_id=:t` |
-| Complete | both confirm | trade → COMPLETED, `tradable_listings.status='SOLD'` (terminal) |
-
-Every change bumps `version` and writes a `ListingTradabilityChanged{listingId, status, version}`
-event to the trade outbox. Listing applies it only if `version > projection_version`
-(idempotent, order-safe). The synchronous publish/unpublish response carries the same
-`{status, version}` and is applied with the same guard (fast path); the event is the guaranteed
-path. A partial unique index `trades(listing_id) WHERE status IN (active states)` is a second
-line of defence for INV-01. Redis, caches and ES never decide tradability (INV-06).
-
-## 4. Trade state machine (simplified from PRD §3.1, ADR-003)
+## 4. Trade states ([ADR-003](adr/ADR-003-trade-states.md))
 
 ```mermaid
 stateDiagram-v2
-    [*] --> RESERVED: offer accepted (sync, one tx)
+    [*] --> RESERVED: offer accepted (one transaction with the authority row)
     RESERVED --> PAID_SIMULATED: buyer simulates payment
-    RESERVED --> CANCELLED: cancel / payment deadline passed
-    PAID_SIMULATED --> COMPLETED: buyer and seller both confirm handover
-    PAID_SIMULATED --> CANCELLED: cancel before both confirm (simulated refund row, same tx)
+    RESERVED --> CANCELLED: cancel / payment deadline
+    PAID_SIMULATED --> COMPLETED: both parties confirm handover
+    PAID_SIMULATED --> CANCELLED: cancel before both confirm (simulated refund, same transaction)
     COMPLETED --> [*]
     CANCELLED --> [*]
 ```
 
-`PENDING_RESERVATION`/`FAILED` are only introduced if the T1-V2 async (Redis pre-reservation +
-MQ) experiment is adopted. `HANDOVER_PENDING` and `CANCEL_PENDING` are dropped because the
-simulated refund and the release happen in one local transaction (see ADR-003).
+The accept is a conditional update of `tradable_listings` (`ELIGIBLE → RESERVED`). A partial
+unique index allows at most one active trade per listing. `SOLD` is terminal.
 
-## 5. Cross-cutting
+## 5. Cross-cutting decisions
 
-| Concern | Decision | ADR |
-|---|---|---|
-| Versions | Java 21, Spring Boot 3.5.x, Spring Cloud 2025.0.x, Spring Cloud Alibaba 2025.0.x — to be verified in M0 | ADR-001 |
-| AuthN | User service issues RS256 access JWT (15 min) + opaque rotating refresh token (hashed in DB). Gateway and every service validate JWT via JWKS. Logout revokes refresh token and denylists access `jti` in Redis (checked at gateway) | ADR-004 |
-| Service-to-service | Spring `RestClient` + `@HttpExchange` interfaces + Spring Cloud LoadBalancer (Nacos). `/internal/**` never routed by gateway; requires `X-Internal-Token`. Timeouts: connect 1 s, read 2 s; retries only for idempotent calls | ADR-005 |
-| Idempotency | `Idempotency-Key` header on all mutating public endpoints; scope `(user_id, route)`; stored with request hash and response for 24 h; same key + different body ⇒ 422 | ADR-006 |
-| IDs | UUIDv7 generated in application code | ADR-007 |
-| Events | Transactional outbox per service, poller with `FOR UPDATE SKIP LOCKED` + lease, RocketMQ 5, consumer inbox table in the same tx as the business update | ADR-008 |
-| Money / time | `bigint` AUD cents; `timestamptz` UTC; display in Australia/Melbourne | — |
-| Errors | RFC 9457 `ProblemDetail` with stable `code` field (`docs/contracts/errors.md`) | — |
-
-## 6. Deployment topology
-
-Docker Compose with profiles: `core` (postgres, redis, nacos, rocketmq), `search`
-(elasticsearch), `obs` (prometheus, grafana, otel/jaeger), `apps` (the five services + web).
-Only the gateway (and web) publish host ports outside dev. Target server and its resources are
-not yet known (open question for the owner).
-
-## 7. Open items
-
-- D07 Debezium embedded vs Debezium Server — decided at M4 PoC.
-- D09 Frontend stack — decided before the demo UI task (default: Vite + React + TypeScript, thin).
-- Deployment server address, size and access method — needs the owner.
+| Concern | Current behaviour | ADR |
+| --- | --- | --- |
+| Versions | Java 21, Spring Boot 3.5.16, Spring Cloud 2025.0.3, Spring Cloud Alibaba 2025.0.0.0 (Sentinel 1.8.9), MyBatis-Plus 3.5.19, PostgreSQL 17, Redis 7.4, RocketMQ 5.3.2, Elasticsearch 8.17.4 (local) | [ADR-001](adr/ADR-001-version-matrix.md) |
+| Admission | Gateway Redis token buckets (IP / user / auth route, fail open) and per-gateway Sentinel caps; per-instance hot-key limits for listing detail and offers | [ADR-012](adr/ADR-012-traffic-governance.md) |
+| Isolation | Listing → Trade: 8-call bulkhead and a circuit breaker; failure → 503 with the frozen command kept | ADR-012 |
+| Time budgets | Gateway 10 s outer, 500 ms connect / 3.5 s per route; Listing → Trade 500 ms / 1.5 s; limiter Redis 200 ms; no added HTTP retries | ADR-012 |
+| Errors | RFC 9457 problem+json with a stable `code` ([contracts/errors.md](contracts/errors.md)) | — |
+| Money / time | `bigint` AUD cents; `timestamptz` UTC | — |
+| Deployment | single-node Compose on a shared host behind Caddy; committed-snapshot releases with rollback | [ADR-009](adr/ADR-009-deployment.md) |
+| Delivery workflow | lead / developer / reviewer agents with a task ledger | [ADR-000](adr/ADR-000-agent-pipeline.md) |
