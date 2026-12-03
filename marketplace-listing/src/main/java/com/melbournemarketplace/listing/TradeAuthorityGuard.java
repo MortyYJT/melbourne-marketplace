@@ -25,7 +25,6 @@ class TradeAuthorityGuard {
             @Value("${marketplace.governance.enabled:false}") boolean enabled,
             @Value("${marketplace.governance.authority-concurrency:8}") int concurrency,
             @Value("${marketplace.governance.breaker-min-requests:5}") int minimum,
-            @Value("${marketplace.governance.breaker-slow-ms:1000}") int slowMs,
             MeterRegistry meters) {
         this.enabled = enabled;
         this.meters = meters;
@@ -35,19 +34,14 @@ class TradeAuthorityGuard {
                             new FlowRule(RESOURCE)
                                     .setGrade(RuleConstant.FLOW_GRADE_THREAD)
                                     .setCount(concurrency)));
+            // Only failures open the breaker: the 1.5 s read timeout turns a hung Trade into
+            // errors, and the bulkhead bounds threads held by slow successes (T5, ADR-012).
             // Sentinel compares ratios with >; the previous double includes exactly 50%.
             DegradeRuleManager.loadRules(
                     List.of(
                             new DegradeRule(RESOURCE)
                                     .setGrade(RuleConstant.DEGRADE_GRADE_EXCEPTION_RATIO)
                                     .setCount(Math.nextDown(.5))
-                                    .setMinRequestAmount(minimum)
-                                    .setStatIntervalMs(10000)
-                                    .setTimeWindow(5),
-                            new DegradeRule(RESOURCE)
-                                    .setGrade(RuleConstant.DEGRADE_GRADE_RT)
-                                    .setCount(slowMs)
-                                    .setSlowRatioThreshold(Math.nextDown(.5))
                                     .setMinRequestAmount(minimum)
                                     .setStatIntervalMs(10000)
                                     .setTimeWindow(5)));

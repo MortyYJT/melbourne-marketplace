@@ -137,6 +137,98 @@ class GatewayGovernanceTests {
     }
 
     @Test
+    void hungLimiterIsSkippedBrieflyAfterAFailure() throws Exception {
+        // T5: a hung limiter Redis added the 200 ms deadline to every gateway call.
+        var calls = new AtomicInteger();
+        var hung =
+                new GatewayTokenBucket(null) {
+                    @Override
+                    Mono<Long> take(java.util.List<String> keys, java.util.List<Limit> limits) {
+                        calls.incrementAndGet();
+                        return Mono.never();
+                    }
+                };
+        var meters = new SimpleMeterRegistry();
+        var admission = new GatewayGovernance().admission(hung, problems, meters, false);
+        var forwarded = new AtomicInteger();
+        org.springframework.cloud.gateway.filter.GatewayFilterChain chain =
+                exchange -> {
+                    forwarded.incrementAndGet();
+                    return Mono.empty();
+                };
+        admission.filter(request("192.0.2.4"), chain).block(Duration.ofSeconds(1));
+        long started = System.nanoTime();
+        admission.filter(request("192.0.2.4"), chain).block(Duration.ofSeconds(1));
+        assertThat(Duration.ofNanos(System.nanoTime() - started)).isLessThan(Duration.ofMillis(50));
+        assertThat(calls).hasValue(1);
+        Thread.sleep(1100);
+        admission.filter(request("192.0.2.4"), chain).block(Duration.ofSeconds(1));
+        assertThat(calls).hasValue(2);
+        assertThat(forwarded).hasValue(3);
+        assertThat(meters.get("marketplace.limiter.unavailable").counter().count()).isEqualTo(3);
+    }
+
+    @Test
+    void onlyOneRequestReprobesAHungLimiterWhenTheSkipWindowEnds() throws Exception {
+        // Review: at window expiry every concurrent request re-probed and paid the 200 ms deadline.
+        var calls = new AtomicInteger();
+        var hung = new java.util.concurrent.atomic.AtomicBoolean(true);
+        var bucket =
+                new GatewayTokenBucket(null) {
+                    @Override
+                    Mono<Long> take(java.util.List<String> keys, java.util.List<Limit> limits) {
+                        calls.incrementAndGet();
+                        return hung.get() ? Mono.never() : Mono.just(0L);
+                    }
+                };
+        var meters = new SimpleMeterRegistry();
+        var admission = new GatewayGovernance().admission(bucket, problems, meters, false);
+        org.springframework.cloud.gateway.filter.GatewayFilterChain chain = exchange -> Mono.empty();
+        admission.filter(request("192.0.2.5"), chain).block(Duration.ofSeconds(1));
+        Thread.sleep(1100);
+        reactor.core.publisher.Flux.range(0, 10)
+                .flatMap(i -> admission.filter(request("192.0.2.5"), chain))
+                .blockLast(Duration.ofSeconds(1));
+        assertThat(calls).hasValue(2);
+        hung.set(false);
+        Thread.sleep(1100);
+        admission.filter(request("192.0.2.5"), chain).block(Duration.ofSeconds(1));
+        assertThat(calls).hasValue(3);
+        reactor.core.publisher.Flux.range(0, 10)
+                .flatMap(i -> admission.filter(request("192.0.2.5"), chain))
+                .blockLast(Duration.ofSeconds(1));
+        assertThat(calls).hasValue(13);
+    }
+
+    @Test
+    void cancelledProbeDoesNotBlockLaterProbes() throws Exception {
+        // A probe whose caller disconnects never completes; its CAS slot must still expire.
+        var calls = new AtomicInteger();
+        var bucket =
+                new GatewayTokenBucket(null) {
+                    @Override
+                    Mono<Long> take(java.util.List<String> keys, java.util.List<Limit> limits) {
+                        calls.incrementAndGet();
+                        return Mono.never();
+                    }
+                };
+        var admission =
+                new GatewayGovernance().admission(bucket, problems, new SimpleMeterRegistry(), false);
+        org.springframework.cloud.gateway.filter.GatewayFilterChain chain = exchange -> Mono.empty();
+        admission.filter(request("192.0.2.6"), chain).block(Duration.ofSeconds(1));
+        Thread.sleep(1100);
+        var probe = admission.filter(request("192.0.2.6"), chain).subscribe();
+        Thread.sleep(50);
+        probe.dispose();
+        assertThat(calls).hasValue(2);
+        admission.filter(request("192.0.2.6"), chain).block(Duration.ofSeconds(1));
+        assertThat(calls).hasValue(2);
+        Thread.sleep(250);
+        admission.filter(request("192.0.2.6"), chain).subscribe().dispose();
+        assertThat(calls).hasValue(3);
+    }
+
+    @Test
     void forwardedIpIsUsedOnlyOnTrustedProxyDeployment() {
         var exchange =
                 MockServerWebExchange.from(

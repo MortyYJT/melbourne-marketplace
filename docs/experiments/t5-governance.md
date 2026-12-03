@@ -475,7 +475,7 @@ and similar).
   on the server. The harness was not changed to 128m, so the reported numbers match
   the cap they were measured under.
 - **DB unavailability answers 500 with a full stack trace** (named follow-up, unchanged
-  in M5-03; tracked in M5-02F, in progress). This already happens in production today with the
+  in M5-03; fixed in M5-02F, see below). This already happens in production today with the
   30 s pool wait: under a table lock, `ListingMapper.find` fails after its 2 s
   statement timeout as `org.springframework.dao.QueryTimeoutException` (the 52
   matrix 500s). With a shorter pool wait (case-after), acquisition failures arrive
@@ -486,13 +486,23 @@ and similar).
   matches the top-level type, so all of them land in `CommonExceptionHandler`'s
   `@ExceptionHandler(Exception.class)`: `INTERNAL_ERROR` plus one stack trace per
   request. They should be 503 `UPSTREAM_UNAVAILABLE` with `Retry-After` and one log line.
+  **M5-02F:** the common handler now walks the cause chain and maps
+  `SQLTransientConnectionException`/`QueryTimeoutException` to that 503, logging one line
+  ([re-measure](m5-02f-remeasure.md) §4: the 52 Listing 500s became 0).
 - **Limiter Redis hung costs ~200 ms per gateway call.** It fails open correctly, but
-  a 4-call flow pays it four times (888 ms max over 32 flows per run). A local "limiter unavailable"
-  short-circuit after consecutive timeouts would remove that cost. Not implemented.
+  a 4-call flow pays it four times (888 ms max over 32 flows per run).
+  **M5-02F:** after a failure the gateway skips limiter Redis for 1 s, then a single
+  request re-probes it. The first (pre-CAS) version, which was load-measured, cut
+  single-call P50 to 12–19 ms but still sent every request arriving at window expiry to
+  Redis (15.3% of single-call operations > 150 ms; whole-run P99 223 ms). The
+  single-probe version is test-verified, not load-measured
+  ([re-measure](m5-02f-remeasure.md) §3).
 - **Slow-call breaker threshold.** At 1.2 s Trade latency with idle Listing threads, the
-  breaker cost 81–86% of publishes with no measured benefit. Whether 1 s is the right
-  slow-call threshold relative to the 1.5 s read timeout is a product decision; the
-  data are in §2.
+  breaker cost 81–86% of publishes with no measured benefit.
+  **M5-02F:** the slow-call rule was removed; only the error-ratio rule remains (the
+  1.5 s read timeout turns a hung Trade into errors). Re-measured: governed publish
+  success during the fault 18.8% → 67.7%, recovery 3,670 ± 3,200 ms → 0; the remaining
+  failures are bulkhead rejections ([re-measure](m5-02f-remeasure.md) §1).
 - **Hot-key caps** cost 33% of hot reads with no measured non-hot benefit while L1
   absorbed them. They remain insurance for cold or invalidation-looping hot IDs, a
   scenario not injected here.
