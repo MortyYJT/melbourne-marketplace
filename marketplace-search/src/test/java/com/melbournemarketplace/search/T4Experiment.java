@@ -66,6 +66,8 @@ class T4Experiment {
                             "-c",
                             "shared_buffers=128MB")
                     .withLabel("marketplace.experiment", "t4")
+                    // Docker's 64 MiB /dev/shm ran out of parallel-query DSM at 1M rows.
+                    .withSharedMemorySize(256L * 1024 * 1024)
                     .withCreateContainerCmdModifier(
                             c ->
                                     c.getHostConfig()
@@ -322,6 +324,8 @@ class T4Experiment {
                 Map.of(
                         "pgMiB",
                         768,
+                        "pgShmMiB",
+                        256,
                         "esMiB",
                         1280,
                         "esHeapMiB",
