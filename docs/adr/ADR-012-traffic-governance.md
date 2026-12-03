@@ -50,7 +50,7 @@ Add per-gateway Sentinel QPS safety caps auth=20, reads=200, writes=50. These
 remain local when Redis keys evict/reset; no global category buckets are needed
 for the single deployed gateway. Limiter Redis errors/timeouts fail **open for
 all routes, including auth**; after a failure the gateway skips limiter Redis for
-1 s (amendment 3). An evictable best-effort limiter cannot justify a
+1 s, then lets a single request re-probe it (amendment 3). An evictable best-effort limiter cannot justify a
 new login outage dependency; the local auth cap remains. Never call Redis failure
 a 429. Count rejected and unavailable outcomes separately, with bounded route-tier
 labels and no user/IP/listing IDs in metric labels.
@@ -143,10 +143,16 @@ Evidence: [T5 report](../experiments/t5-governance.md) §2 and §6.
   simpler equivalent. `marketplace.governance.breaker-slow-ms` no longer exists.
 - **Limiter short-circuit.** A hung limiter Redis failed open correctly but added the
   200 ms deadline to every gateway call (a four-call trade flow reached 888 ms P99).
-  After any limiter error or timeout, each gateway instance now admits without Redis
-  for 1 s, then tries again. Skipped admissions count in the existing
-  `marketplace.limiter.unavailable` metric. No new library or state beyond one
-  timestamp per gateway.
+  After any limiter error or timeout, each gateway instance admits without Redis for
+  1 s. When the window ends, only the request that wins a compare-and-set on the
+  window deadline probes Redis, with the 200 ms deadline as its slot; concurrent
+  requests keep skipping. A failed probe re-arms the 1 s window; any success ends the
+  degraded state. Skipped admissions count in the existing
+  `marketplace.limiter.unavailable` metric. State is one `AtomicLong` and one flag per
+  gateway; no new library. The first version re-probed with every request that arrived
+  when the window ended: 15.3% of single-call operations exceeded 150 ms in the
+  hung-limiter run ([re-measure](../experiments/m5-02f-remeasure.md) §3). The
+  single-probe version is test-verified, not load-measured.
 - **DB unavailable is 503.** Under a table lock, today's production config (30 s pool
   wait) already returned 500 INTERNAL_ERROR with a full stack trace per request. The
   failures arrive wrapped, so Spring's type match lands in the catch-all: mapper calls as
