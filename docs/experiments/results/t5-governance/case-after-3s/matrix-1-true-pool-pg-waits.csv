@@ -1,0 +1,4 @@
+state,wait_type,wait_event,count
+active,Lock,relation,10
+active,null,null,1
+idle in transaction,Client,ClientRead,1
