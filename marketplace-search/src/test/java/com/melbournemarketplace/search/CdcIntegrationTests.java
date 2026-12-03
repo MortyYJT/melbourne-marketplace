@@ -603,33 +603,63 @@ class CdcIntegrationTests {
         }
     }
 
+    CdcEngine haltingEngine(CdcSettings s, RestClient client, CdcProgress progress) {
+        return new CdcEngine(
+                s.engineProperties(),
+                new CdcBatchConsumer(
+                        json,
+                        mapper,
+                        new CdcBulkWriter(client, json, s.index(), progress),
+                        progress,
+                        s.prefix()),
+                progress);
+    }
+
+    /** The deepest cause, which is what the consumer or bulk writer actually threw. */
+    static Throwable halt(CdcProgress progress) {
+        return org.springframework.core.NestedExceptionUtils.getMostSpecificCause(progress.failure);
+    }
+
+    /**
+     * The invariant is "the stored offset never moves past the halting record", not "offsets.dat is
+     * byte-identical". Debezium legitimately rewrites the file while the engine runs: an idle
+     * engine's stored LSN advanced at about 10 s intervals through heartbeat control records, each
+     * a position before any later bad record. A byte comparison therefore cannot tell a legitimate
+     * advance from a harmful one. Possible causes of the original flake include heartbeat-driven
+     * flushes landing between the two reads; the flake was not reproduced here. In full verifies
+     * the old TRUNCATE assertion failed 2 of 6 times, both at about 10.6 s of test time, which is
+     * consistent with the 10 s heartbeat.
+     *
+     * <p>A restart on the same file must hit the same bad record again; if the offset had advanced
+     * past it, the second engine would stream on. Each halt is identified by its root cause,
+     * because any other non-success completion (slot still active, connection or configuration
+     * error) would also set {@code failure} and make the replay check pass vacuously.
+     */
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource(strings = {"MAPPING", "DELETE", "TRUNCATE"})
     void mappingErrorOrPhysicalDeleteHaltsWithoutAdvancingTheOffset(String operation)
             throws Exception {
+        boolean mapping = operation.equals("MAPPING");
+        Class<? extends Throwable> expectedType =
+                mapping ? IllegalStateException.class : IllegalArgumentException.class;
+        String expectedMessage =
+                mapping
+                        ? "CDC Bulk halted: status=400 type=mapper_parsing_exception"
+                        : "Physical Listing DELETE/TRUNCATE is unsupported; rebuild required";
         String id = insert();
         var s = settings("halt" + UUID.randomUUID().toString().replace("-", ""));
-        var progress = new CdcProgress();
         try (var proxy = new CdcFaultProxy("http://" + ES.getHttpHostAddress(), json);
                 var client =
                         RestClient.builder(org.apache.http.HttpHost.create(proxy.uri())).build()) {
             Files.createDirectories(s.directory());
             indices.create(s.generation());
-            try (var engine =
-                    new CdcEngine(
-                            s.engineProperties(),
-                            new CdcBatchConsumer(
-                                    json,
-                                    mapper,
-                                    new CdcBulkWriter(client, json, s.index(), progress),
-                                    progress,
-                                    s.prefix()),
-                            progress)) {
+            var first = new CdcProgress();
+            String afterTruncate = null;
+            try (var engine = haltingEngine(s, client, first)) {
                 engine.start();
                 version(s, id, 1);
-                rebuild(s, engine, progress).barrier(Duration.ofSeconds(20));
-                byte[] before = Files.readAllBytes(s.directory().resolve("offsets.dat"));
-                String afterTruncate =
+                rebuild(s, engine, first).barrier(Duration.ofSeconds(20));
+                afterTruncate =
                         switch (operation) {
                             case "DELETE" -> {
                                 admin.update("DELETE FROM listings WHERE id=?::uuid", id);
@@ -648,15 +678,37 @@ class CdcIntegrationTests {
                                 yield null;
                             }
                         };
-                await().atMost(Duration.ofSeconds(20)).until(() -> progress.failure != null);
-                assertThat(Files.readAllBytes(s.directory().resolve("offsets.dat")))
-                        .isEqualTo(before);
-                assertThat(es.get(g -> g.index(s.index()).id(id), Map.class).version())
-                        .isEqualTo(1);
-                if (afterTruncate != null)
-                    assertThat(es.get(g -> g.index(s.index()).id(afterTruncate), Map.class).found())
-                            .isFalse();
+                await("first engine halts")
+                        .atMost(Duration.ofSeconds(20))
+                        .until(() -> first.failure != null);
             }
+            assertThat(halt(first)).isExactlyInstanceOf(expectedType).hasMessage(expectedMessage);
+            // The slot row must exist and be released before another engine may stream from it.
+            await("slot exists and is released")
+                    .atMost(Duration.ofSeconds(10))
+                    .until(
+                            () ->
+                                    admin.queryForList(
+                                                    "SELECT active FROM pg_replication_slots WHERE"
+                                                            + " slot_name=?",
+                                                    Boolean.class,
+                                                    s.slot())
+                                            .equals(List.of(false)));
+            var second = new CdcProgress();
+            try (var engine = haltingEngine(s, client, second)) {
+                engine.start();
+                await("replay hits the same bad record and halts again")
+                        .atMost(Duration.ofSeconds(20))
+                        .until(() -> second.failure != null);
+            }
+            assertThat(halt(second))
+                    .isExactlyInstanceOf(halt(first).getClass())
+                    .hasMessage(halt(first).getMessage());
+            String skipped = afterTruncate;
+            assertThat(es.get(g -> g.index(s.index()).id(id), Map.class).version()).isEqualTo(1);
+            if (skipped != null)
+                assertThat(es.get(g -> g.index(s.index()).id(skipped), Map.class).found())
+                        .isFalse();
         }
     }
 
