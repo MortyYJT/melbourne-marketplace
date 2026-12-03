@@ -1,0 +1,1119 @@
+{
+  "repetition" : "rep2",
+  "competingRequests" : 10000,
+  "batches" : [ {
+    "batch" : "single-listing",
+    "requests" : 2500,
+    "arrivalPerSecond" : 4000.0,
+    "makespanSeconds" : 2.111645542,
+    "completedPerSecond" : 1183.9108175476165,
+    "effectivePerSecond" : 0.4735643270190466,
+    "http2xx" : 1,
+    "businessRejections" : 2499,
+    "rejectionRate" : 0.9996,
+    "errorsOrTimeouts" : 0,
+    "codes" : {
+      "201" : 1,
+      "409 LISTING_LOCKED" : 2499
+    },
+    "schedulerLagMaxMillis" : 9.417667,
+    "acceptanceLatency" : {
+      "samples" : 2500,
+      "p50Millis" : 806.216292,
+      "p90Millis" : 1366.198792,
+      "p95Millis" : 1459.993458,
+      "p99Millis" : 1531.622042,
+      "maxMillis" : 1632.079708
+    },
+    "acceptanceLatencyByKind" : {
+      "accept" : {
+        "samples" : 2500,
+        "p50Millis" : 806.216292,
+        "p90Millis" : 1366.198792,
+        "p95Millis" : 1459.993458,
+        "p99Millis" : 1531.622042,
+        "maxMillis" : 1632.079708
+      }
+    },
+    "successLatency" : {
+      "samples" : 1,
+      "p50Millis" : 23.283917,
+      "p90Millis" : 23.283917,
+      "p95Millis" : 23.283917,
+      "p99Millis" : 23.283917,
+      "maxMillis" : 23.283917
+    },
+    "rejectionLatency" : {
+      "samples" : 2499,
+      "p50Millis" : 806.8935,
+      "p90Millis" : 1366.889792,
+      "p95Millis" : 1460.061458,
+      "p99Millis" : 1532.452583,
+      "maxMillis" : 1632.079708
+    },
+    "finalCommitLatency" : {
+      "samples" : 1,
+      "p50Millis" : 22.259625,
+      "p90Millis" : 22.259625,
+      "p95Millis" : 22.259625,
+      "p99Millis" : 22.259625,
+      "maxMillis" : 22.259625
+    },
+    "dbMinusHostOffsetNanosApplied" : -116500,
+    "correctness" : {
+      "listings" : 1,
+      "effectiveOperations" : 1,
+      "invariants" : "INV-01..05,07,08 checked on committed rows; INV-06 holds by construction (no cache/ES/Redis on this path)"
+    },
+    "lockWaits" : {
+      "samples" : 22,
+      "peakLockWaiters" : 18,
+      "meanLockWaiters" : 15.590909090909092,
+      "peakActiveBackends" : 19
+    },
+    "pgCpuStat" : {
+      "after" : {
+        "hostWallNanos" : 211761638520458,
+        "usage_usec" : 110983930,
+        "user_usec" : 88444271,
+        "system_usec" : 22539658,
+        "nice_usec" : 0,
+        "nr_periods" : 0,
+        "nr_throttled" : 0,
+        "throttled_usec" : 0,
+        "nr_bursts" : 0,
+        "burst_usec" : 0
+      },
+      "before" : {
+        "hostWallNanos" : 211759433777708,
+        "usage_usec" : 109577842,
+        "user_usec" : 87611501,
+        "system_usec" : 21966340,
+        "nice_usec" : 0,
+        "nr_periods" : 0,
+        "nr_throttled" : 0,
+        "throttled_usec" : 0,
+        "nr_bursts" : 0,
+        "burst_usec" : 0
+      }
+    },
+    "pgCpuPercentOfOneCore" : 63.77560375241057,
+    "pgThrottledPeriods" : 0,
+    "tradeJvmCpuPercentOfOneCore" : [ 63.931184147571294, 63.457619820552246 ],
+    "pgStatsBefore" : {
+      "xact_commit" : 319966,
+      "xact_rollback" : 53,
+      "deadlocks" : 0,
+      "blks_hit" : 48480693,
+      "blks_read" : 506,
+      "tup_inserted" : 186202,
+      "tup_updated" : 121793,
+      "tup_fetched" : 714504,
+      "statements" : [ {
+        "query" : "SELECT * FROM outbox WHERE aggregate_id=$1 OR aggregate_id IN (SELECT id FROM trades WHERE listing_id=$2)",
+        "calls" : 1251,
+        "total_exec_time" : 6729.707373000004,
+        "max_exec_time" : 12.690542,
+        "mean_exec_time" : 5.379462328537171
+      }, {
+        "query" : "SELECT * FROM outbox WHERE aggregate_id=$1 AND event_type<>'TradeExpirationCheckRequested' ORDER BY aggregate_version",
+        "calls" : 1251,
+        "total_exec_time" : 6597.041946000006,
+        "max_exec_time" : 12.801833,
+        "mean_exec_time" : 5.2734148249400485
+      }, {
+        "query" : "SELECT listing_id,seller_id,status,active_trade_id,version,updated_at FROM tradable_listings WHERE listing_id=$1 FOR UPDATE",
+        "calls" : 3853,
+        "total_exec_time" : 1581.8635050000028,
+        "max_exec_time" : 22.319583,
+        "mean_exec_time" : 0.4105537256683107
+      }, {
+        "query" : "INSERT INTO offers (id,listing_id,buyer_id,seller_id,amount_cents,status,version,created_at,updated_at) VALUES ($1,$2,$3,$4,$5,'OPEN',1,$6,$",
+        "calls" : 6500,
+        "total_exec_time" : 457.5710869999994,
+        "max_exec_time" : 0.69375,
+        "mean_exec_time" : 0.07039555184615369
+      }, {
+        "query" : "SELECT id,status FROM trades WHERE listing_id=$1",
+        "calls" : 1250,
+        "total_exec_time" : 339.59126799999996,
+        "max_exec_time" : 0.744875,
+        "mean_exec_time" : 0.2716730143999998
+      }, {
+        "query" : "UPDATE idempotency_keys SET status=$8,response_status=$1,response_body=CAST($2 AS jsonb), response_location=$3,completed_at=clock_timestamp(",
+        "calls" : 9103,
+        "total_exec_time" : 337.7203559999983,
+        "max_exec_time" : 1.2443739999999999,
+        "mean_exec_time" : 0.037099896297923825
+      }, {
+        "query" : "INSERT INTO idempotency_keys(user_id,route,request_key,request_hash,status,claim_token,lease_until) VALUES($1,$2,$3,$4,'IN_PROGRESS',$5,cloc",
+        "calls" : 10353,
+        "total_exec_time" : 324.262692,
+        "max_exec_time" : 2.0369580000000003,
+        "mean_exec_time" : 0.031320650246305454
+      }, {
+        "query" : "SELECT * FROM trades WHERE listing_id=$1",
+        "calls" : 1251,
+        "total_exec_time" : 278.23129300000033,
+        "max_exec_time" : 0.721458,
+        "mean_exec_time" : 0.2224071087130296
+      }, {
+        "query" : "SELECT jsonb_build_object( 'id',t.id,'listingId',t.listing_id,'offerId',t.offer_id, 'buyerId',t.buyer_id,'sellerId',t.seller_id,'amountCents",
+        "calls" : 7210,
+        "total_exec_time" : 258.2956639999998,
+        "max_exec_time" : 1.248917,
+        "mean_exec_time" : 0.0358246413314841
+      }, {
+        "query" : "SELECT user_id,route,request_key,request_hash,status,claim_token,lease_until > clock_timestamp() AS lease_active, response_status,response_b",
+        "calls" : 20706,
+        "total_exec_time" : 250.89402599999877,
+        "max_exec_time" : 0.7045830000000001,
+        "mean_exec_time" : 0.012116972181976217
+      }, {
+        "query" : "INSERT INTO outbox (event_id,aggregate_type,aggregate_id,aggregate_version,event_type,schema_version, payload,occurred_at,correlation_id,tra",
+        "calls" : 4252,
+        "total_exec_time" : 206.30400399999965,
+        "max_exec_time" : 1.78375,
+        "mean_exec_time" : 0.048519285983066714
+      }, {
+        "query" : "INSERT INTO trades (id,listing_id,offer_id,buyer_id,seller_id,amount_cents,status,version,payment_due_at,created_at,updated_at) VALUES ($1,$",
+        "calls" : 1250,
+        "total_exec_time" : 136.1287560000001,
+        "max_exec_time" : 0.71375,
+        "mean_exec_time" : 0.10890300480000004
+      } ]
+    },
+    "pgStatsAfter" : {
+      "xact_commit" : 329596,
+      "xact_rollback" : 53,
+      "deadlocks" : 0,
+      "blks_hit" : 48647152,
+      "blks_read" : 512,
+      "tup_inserted" : 192081,
+      "tup_updated" : 126068,
+      "tup_fetched" : 737950,
+      "statements" : [ {
+        "query" : "SELECT listing_id,seller_id,status,active_trade_id,version,updated_at FROM tradable_listings WHERE listing_id=$1 FOR UPDATE",
+        "calls" : 2500,
+        "total_exec_time" : 33981.14520499997,
+        "max_exec_time" : 29.236541000000003,
+        "mean_exec_time" : 13.592458082000002
+      }, {
+        "query" : "UPDATE idempotency_keys SET status=$8,response_status=$1,response_body=CAST($2 AS jsonb), response_location=$3,completed_at=clock_timestamp(",
+        "calls" : 2499,
+        "total_exec_time" : 74.68028600000005,
+        "max_exec_time" : 0.23925,
+        "mean_exec_time" : 0.02988406802721088
+      }, {
+        "query" : "INSERT INTO idempotency_keys(user_id,route,request_key,request_hash,status,claim_token,lease_until) VALUES($1,$2,$3,$4,'IN_PROGRESS',$5,cloc",
+        "calls" : 2500,
+        "total_exec_time" : 63.1312740000001,
+        "max_exec_time" : 0.3255,
+        "mean_exec_time" : 0.025252509599999962
+      }, {
+        "query" : "SELECT user_id,route,request_key,request_hash,status,claim_token,lease_until > clock_timestamp() AS lease_active, response_status,response_b",
+        "calls" : 5000,
+        "total_exec_time" : 46.023796999999846,
+        "max_exec_time" : 0.149624,
+        "mean_exec_time" : 0.009204759399999974
+      }, {
+        "query" : "SELECT * FROM offers WHERE id=$1",
+        "calls" : 5000,
+        "total_exec_time" : 44.65315499999987,
+        "max_exec_time" : 0.128584,
+        "mean_exec_time" : 0.008930630999999968
+      }, {
+        "query" : "DELETE FROM idempotency_keys WHERE user_id=$1 AND route=$2 AND request_key=$3 AND status='COMPLETED' AND completed_at < clock_timestamp()-in",
+        "calls" : 2500,
+        "total_exec_time" : 14.36146400000009,
+        "max_exec_time" : 0.299958,
+        "mean_exec_time" : 0.005744585599999992
+      }, {
+        "query" : "SELECT count(*) FILTER (WHERE wait_event_type=$1) waiting, count(*) FILTER (WHERE state=$2) active FROM pg_stat_activity WHERE datname=curre",
+        "calls" : 22,
+        "total_exec_time" : 1.6115420000000005,
+        "max_exec_time" : 0.170084,
+        "mean_exec_time" : 0.07325190909090909
+      }, {
+        "query" : "BEGIN",
+        "calls" : 5000,
+        "total_exec_time" : 1.1301850000000264,
+        "max_exec_time" : 0.042,
+        "mean_exec_time" : 2.2603700000000025E-4
+      }, {
+        "query" : "UPDATE idempotency_keys SET status='COMPLETED',response_status=$1,response_body=CAST($2 AS jsonb), response_location=$3,completed_at=clock_t",
+        "calls" : 1,
+        "total_exec_time" : 0.08841700000000001,
+        "max_exec_time" : 0.08841700000000001,
+        "mean_exec_time" : 0.08841700000000001
+      }, {
+        "query" : "INSERT INTO trades (id,listing_id,offer_id,buyer_id,seller_id,amount_cents,status,version,payment_due_at,created_at,updated_at) VALUES ($1,$",
+        "calls" : 1,
+        "total_exec_time" : 0.08695800000000001,
+        "max_exec_time" : 0.08695800000000001,
+        "mean_exec_time" : 0.08695800000000001
+      }, {
+        "query" : "INSERT INTO outbox (event_id,aggregate_type,aggregate_id,aggregate_version,event_type,schema_version, payload,occurred_at,correlation_id,tra",
+        "calls" : 1,
+        "total_exec_time" : 0.078374,
+        "max_exec_time" : 0.078374,
+        "mean_exec_time" : 0.078374
+      }, {
+        "query" : "SELECT pg_stat_statements_reset()",
+        "calls" : 1,
+        "total_exec_time" : 0.057042,
+        "max_exec_time" : 0.057042,
+        "mean_exec_time" : 0.057042
+      } ]
+    },
+    "foreignLoadBefore" : {
+      "at" : "2026-12-03T13:28:11.807019Z",
+      "foreignContainers" : [ ],
+      "foreignJavaProcesses" : [ "39825   0.0 ~/.vscode/extensions/oracle.sql-developer-26.3.1-darwin-arm64/dbtools/jdk/Contents/Home/bin/java -Djava.net.useSystemProxies=true --" ]
+    },
+    "foreignLoadAfter" : {
+      "at" : "2026-12-03T13:28:14.127257Z",
+      "foreignContainers" : [ ],
+      "foreignJavaProcesses" : [ "39825   0.0 ~/.vscode/extensions/oracle.sql-developer-26.3.1-darwin-arm64/dbtools/jdk/Contents/Home/bin/java -Djava.net.useSystemProxies=true --" ]
+    }
+  }, {
+    "batch" : "distributed",
+    "requests" : 2500,
+    "arrivalPerSecond" : 4000.0,
+    "makespanSeconds" : 1.310071459,
+    "completedPerSecond" : 1908.2928513749112,
+    "effectivePerSecond" : 190.82928513749113,
+    "http2xx" : 250,
+    "businessRejections" : 2250,
+    "rejectionRate" : 0.9,
+    "errorsOrTimeouts" : 0,
+    "codes" : {
+      "201" : 250,
+      "409 LISTING_LOCKED" : 2250
+    },
+    "schedulerLagMaxMillis" : 11.628042,
+    "acceptanceLatency" : {
+      "samples" : 2500,
+      "p50Millis" : 445.8385,
+      "p90Millis" : 684.158125,
+      "p95Millis" : 742.211792,
+      "p99Millis" : 846.591542,
+      "maxMillis" : 1006.2855
+    },
+    "acceptanceLatencyByKind" : {
+      "accept" : {
+        "samples" : 2500,
+        "p50Millis" : 445.8385,
+        "p90Millis" : 684.158125,
+        "p95Millis" : 742.211792,
+        "p99Millis" : 846.591542,
+        "maxMillis" : 1006.2855
+      }
+    },
+    "successLatency" : {
+      "samples" : 250,
+      "p50Millis" : 86.311125,
+      "p90Millis" : 243.084167,
+      "p95Millis" : 300.703709,
+      "p99Millis" : 348.936625,
+      "maxMillis" : 575.421959
+    },
+    "rejectionLatency" : {
+      "samples" : 2250,
+      "p50Millis" : 471.353084,
+      "p90Millis" : 691.530542,
+      "p95Millis" : 752.289459,
+      "p99Millis" : 857.647167,
+      "maxMillis" : 1006.2855
+    },
+    "finalCommitLatency" : {
+      "samples" : 250,
+      "p50Millis" : 84.756125,
+      "p90Millis" : 241.231125,
+      "p95Millis" : 298.714125,
+      "p99Millis" : 346.692125,
+      "maxMillis" : 574.549125
+    },
+    "dbMinusHostOffsetNanosApplied" : -92500,
+    "correctness" : {
+      "listings" : 250,
+      "effectiveOperations" : 250,
+      "invariants" : "INV-01..05,07,08 checked on committed rows; INV-06 holds by construction (no cache/ES/Redis on this path)"
+    },
+    "lockWaits" : {
+      "samples" : 16,
+      "peakLockWaiters" : 0,
+      "meanLockWaiters" : 0.0,
+      "peakActiveBackends" : 9
+    },
+    "pgCpuStat" : {
+      "after" : {
+        "hostWallNanos" : 211763356290666,
+        "usage_usec" : 113188188,
+        "user_usec" : 90071104,
+        "system_usec" : 23117084,
+        "nice_usec" : 0,
+        "nr_periods" : 0,
+        "nr_throttled" : 0,
+        "throttled_usec" : 0,
+        "nr_bursts" : 0,
+        "burst_usec" : 0
+      },
+      "before" : {
+        "hostWallNanos" : 211761801489125,
+        "usage_usec" : 110999065,
+        "user_usec" : 88456169,
+        "system_usec" : 22542895,
+        "nice_usec" : 0,
+        "nr_periods" : 0,
+        "nr_throttled" : 0,
+        "throttled_usec" : 0,
+        "nr_bursts" : 0,
+        "burst_usec" : 0
+      }
+    },
+    "pgCpuPercentOfOneCore" : 140.79758363192926,
+    "pgThrottledPeriods" : 0,
+    "tradeJvmCpuPercentOfOneCore" : [ 120.6041082068944, 119.07747392579446 ],
+    "pgStatsBefore" : {
+      "xact_commit" : 329596,
+      "xact_rollback" : 53,
+      "deadlocks" : 0,
+      "blks_hit" : 48647152,
+      "blks_read" : 512,
+      "tup_inserted" : 192081,
+      "tup_updated" : 126068,
+      "tup_fetched" : 737950,
+      "statements" : [ {
+        "query" : "SELECT listing_id,seller_id,status,active_trade_id,version,updated_at FROM tradable_listings WHERE listing_id=$1 FOR UPDATE",
+        "calls" : 2500,
+        "total_exec_time" : 33981.14520499997,
+        "max_exec_time" : 29.236541000000003,
+        "mean_exec_time" : 13.592458082000002
+      }, {
+        "query" : "UPDATE idempotency_keys SET status=$8,response_status=$1,response_body=CAST($2 AS jsonb), response_location=$3,completed_at=clock_timestamp(",
+        "calls" : 2499,
+        "total_exec_time" : 74.68028600000005,
+        "max_exec_time" : 0.23925,
+        "mean_exec_time" : 0.02988406802721088
+      }, {
+        "query" : "INSERT INTO idempotency_keys(user_id,route,request_key,request_hash,status,claim_token,lease_until) VALUES($1,$2,$3,$4,'IN_PROGRESS',$5,cloc",
+        "calls" : 2500,
+        "total_exec_time" : 63.1312740000001,
+        "max_exec_time" : 0.3255,
+        "mean_exec_time" : 0.025252509599999962
+      }, {
+        "query" : "SELECT user_id,route,request_key,request_hash,status,claim_token,lease_until > clock_timestamp() AS lease_active, response_status,response_b",
+        "calls" : 5000,
+        "total_exec_time" : 46.023796999999846,
+        "max_exec_time" : 0.149624,
+        "mean_exec_time" : 0.009204759399999974
+      }, {
+        "query" : "SELECT * FROM offers WHERE id=$1",
+        "calls" : 5000,
+        "total_exec_time" : 44.65315499999987,
+        "max_exec_time" : 0.128584,
+        "mean_exec_time" : 0.008930630999999968
+      }, {
+        "query" : "DELETE FROM idempotency_keys WHERE user_id=$1 AND route=$2 AND request_key=$3 AND status='COMPLETED' AND completed_at < clock_timestamp()-in",
+        "calls" : 2500,
+        "total_exec_time" : 14.36146400000009,
+        "max_exec_time" : 0.299958,
+        "mean_exec_time" : 0.005744585599999992
+      }, {
+        "query" : "SELECT count(*) FROM idempotency_keys WHERE status<>$1",
+        "calls" : 1,
+        "total_exec_time" : 7.292250999999999,
+        "max_exec_time" : 7.292250999999999,
+        "mean_exec_time" : 7.292250999999999
+      }, {
+        "query" : "SELECT count(*) FILTER (WHERE wait_event_type=$1) waiting, count(*) FILTER (WHERE state=$2) active FROM pg_stat_activity WHERE datname=curre",
+        "calls" : 22,
+        "total_exec_time" : 1.6115420000000005,
+        "max_exec_time" : 0.170084,
+        "mean_exec_time" : 0.07325190909090909
+      }, {
+        "query" : "BEGIN",
+        "calls" : 5000,
+        "total_exec_time" : 1.1301850000000264,
+        "max_exec_time" : 0.042,
+        "mean_exec_time" : 2.2603700000000025E-4
+      }, {
+        "query" : "SELECT id,status FROM trades WHERE listing_id=$1",
+        "calls" : 1,
+        "total_exec_time" : 0.426375,
+        "max_exec_time" : 0.426375,
+        "mean_exec_time" : 0.426375
+      }, {
+        "query" : "SELECT left(regexp_replace(query,$1,$2,$3),$4) query,calls,total_exec_time,max_exec_time,mean_exec_time FROM pg_stat_statements WHERE dbid=(",
+        "calls" : 1,
+        "total_exec_time" : 0.1085,
+        "max_exec_time" : 0.1085,
+        "mean_exec_time" : 0.1085
+      }, {
+        "query" : "UPDATE idempotency_keys SET status='COMPLETED',response_status=$1,response_body=CAST($2 AS jsonb), response_location=$3,completed_at=clock_t",
+        "calls" : 1,
+        "total_exec_time" : 0.08841700000000001,
+        "max_exec_time" : 0.08841700000000001,
+        "mean_exec_time" : 0.08841700000000001
+      } ]
+    },
+    "pgStatsAfter" : {
+      "xact_commit" : 335182,
+      "xact_rollback" : 53,
+      "deadlocks" : 0,
+      "blks_hit" : 48749091,
+      "blks_read" : 514,
+      "tup_inserted" : 194915,
+      "tup_updated" : 128443,
+      "tup_fetched" : 755047,
+      "statements" : [ {
+        "query" : "SELECT listing_id,seller_id,status,active_trade_id,version,updated_at FROM tradable_listings WHERE listing_id=$1 FOR UPDATE",
+        "calls" : 2500,
+        "total_exec_time" : 147.93791900000025,
+        "max_exec_time" : 10.419792000000001,
+        "mean_exec_time" : 0.05917516759999979
+      }, {
+        "query" : "INSERT INTO idempotency_keys(user_id,route,request_key,request_hash,status,claim_token,lease_until) VALUES($1,$2,$3,$4,'IN_PROGRESS',$5,cloc",
+        "calls" : 2500,
+        "total_exec_time" : 114.24831699999986,
+        "max_exec_time" : 2.6359589999999997,
+        "mean_exec_time" : 0.04569932680000006
+      }, {
+        "query" : "UPDATE idempotency_keys SET status='COMPLETED',response_status=$1,response_body=CAST($2 AS jsonb), response_location=$3,completed_at=clock_t",
+        "calls" : 2250,
+        "total_exec_time" : 95.04236300000004,
+        "max_exec_time" : 1.528124,
+        "mean_exec_time" : 0.04224105022222224
+      }, {
+        "query" : "SELECT user_id,route,request_key,request_hash,status,claim_token,lease_until > clock_timestamp() AS lease_active, response_status,response_b",
+        "calls" : 5000,
+        "total_exec_time" : 80.77954500000011,
+        "max_exec_time" : 2.8915,
+        "mean_exec_time" : 0.016155909000000045
+      }, {
+        "query" : "SELECT * FROM offers WHERE id=$1",
+        "calls" : 5000,
+        "total_exec_time" : 67.20707499999995,
+        "max_exec_time" : 1.883208,
+        "mean_exec_time" : 0.013441414999999988
+      }, {
+        "query" : "INSERT INTO trades (id,listing_id,offer_id,buyer_id,seller_id,amount_cents,status,version,payment_due_at,created_at,updated_at) VALUES ($1,$",
+        "calls" : 250,
+        "total_exec_time" : 34.107632999999986,
+        "max_exec_time" : 1.474374,
+        "mean_exec_time" : 0.13643053200000005
+      }, {
+        "query" : "UPDATE offers SET status='ACCEPTED',trade_id=$1,version=version+1,updated_at=$2 WHERE id=$3 AND status='OPEN'",
+        "calls" : 250,
+        "total_exec_time" : 28.11674899999999,
+        "max_exec_time" : 3.0211259999999998,
+        "mean_exec_time" : 0.11246699599999999
+      }, {
+        "query" : "DELETE FROM idempotency_keys WHERE user_id=$1 AND route=$2 AND request_key=$3 AND status='COMPLETED' AND completed_at < clock_timestamp()-in",
+        "calls" : 2500,
+        "total_exec_time" : 25.74053699999995,
+        "max_exec_time" : 1.5142499999999999,
+        "mean_exec_time" : 0.010296214800000017
+      }, {
+        "query" : "INSERT INTO outbox(event_id,aggregate_type,aggregate_id,aggregate_version,event_type,schema_version,payload,occurred_at,correlation_id,trace",
+        "calls" : 500,
+        "total_exec_time" : 23.325149,
+        "max_exec_time" : 1.242792,
+        "mean_exec_time" : 0.04665029799999997
+      }, {
+        "query" : "INSERT INTO outbox (event_id,aggregate_type,aggregate_id,aggregate_version,event_type,schema_version, payload,occurred_at,correlation_id,tra",
+        "calls" : 250,
+        "total_exec_time" : 14.165065000000004,
+        "max_exec_time" : 1.5754160000000001,
+        "mean_exec_time" : 0.05666026000000002
+      }, {
+        "query" : "UPDATE idempotency_keys SET status=$8,response_status=$1,response_body=CAST($2 AS jsonb), response_location=$3,completed_at=clock_timestamp(",
+        "calls" : 250,
+        "total_exec_time" : 10.258301000000003,
+        "max_exec_time" : 1.300875,
+        "mean_exec_time" : 0.041033204
+      }, {
+        "query" : "UPDATE tradable_listings SET status='RESERVED',active_trade_id=$1,version=version+1,updated_at=$2 WHERE listing_id=$3 AND status='ELIGIBLE' ",
+        "calls" : 250,
+        "total_exec_time" : 9.688991000000001,
+        "max_exec_time" : 0.36325,
+        "mean_exec_time" : 0.03875596400000001
+      } ]
+    },
+    "foreignLoadBefore" : {
+      "at" : "2026-12-03T13:28:14.174984Z",
+      "foreignContainers" : [ ],
+      "foreignJavaProcesses" : [ "39825   0.0 ~/.vscode/extensions/oracle.sql-developer-26.3.1-darwin-arm64/dbtools/jdk/Contents/Home/bin/java -Djava.net.useSystemProxies=true --" ]
+    },
+    "foreignLoadAfter" : {
+      "at" : "2026-12-03T13:28:20.046341Z",
+      "foreignContainers" : [ ],
+      "foreignJavaProcesses" : [ "39825   0.0 ~/.vscode/extensions/oracle.sql-developer-26.3.1-darwin-arm64/dbtools/jdk/Contents/Home/bin/java -Djava.net.useSystemProxies=true --" ]
+    }
+  }, {
+    "batch" : "duplicate-keys",
+    "requests" : 2500,
+    "arrivalPerSecond" : 4000.0,
+    "makespanSeconds" : 0.8167055,
+    "completedPerSecond" : 3061.0789323691342,
+    "effectivePerSecond" : 306.1078932369134,
+    "http2xx" : 2449,
+    "businessRejections" : 51,
+    "rejectionRate" : 0.0204,
+    "errorsOrTimeouts" : 0,
+    "codes" : {
+      "201" : 2449,
+      "409 REQUEST_IN_PROGRESS" : 51
+    },
+    "schedulerLagMaxMillis" : 9.566834,
+    "acceptanceLatency" : {
+      "samples" : 2500,
+      "p50Millis" : 187.205167,
+      "p90Millis" : 306.588,
+      "p95Millis" : 359.3415,
+      "p99Millis" : 456.130125,
+      "maxMillis" : 665.028709
+    },
+    "acceptanceLatencyByKind" : {
+      "accept" : {
+        "samples" : 2500,
+        "p50Millis" : 187.205167,
+        "p90Millis" : 306.588,
+        "p95Millis" : 359.3415,
+        "p99Millis" : 456.130125,
+        "maxMillis" : 665.028709
+      }
+    },
+    "successLatency" : {
+      "samples" : 2449,
+      "p50Millis" : 187.696167,
+      "p90Millis" : 307.78775,
+      "p95Millis" : 359.488875,
+      "p99Millis" : 457.074417,
+      "maxMillis" : 665.028709
+    },
+    "rejectionLatency" : {
+      "samples" : 51,
+      "p50Millis" : 127.281584,
+      "p90Millis" : 253.004792,
+      "p95Millis" : 344.125959,
+      "p99Millis" : 427.950792,
+      "maxMillis" : 427.950792
+    },
+    "finalCommitLatency" : {
+      "samples" : 250,
+      "p50Millis" : 111.980875,
+      "p90Millis" : 225.940875,
+      "p95Millis" : 268.709875,
+      "p99Millis" : 376.168875,
+      "maxMillis" : 610.241875
+    },
+    "dbMinusHostOffsetNanosApplied" : -13500,
+    "correctness" : {
+      "listings" : 250,
+      "effectiveOperations" : 250,
+      "invariants" : "INV-01..05,07,08 checked on committed rows; INV-06 holds by construction (no cache/ES/Redis on this path)"
+    },
+    "lockWaits" : {
+      "samples" : 11,
+      "peakLockWaiters" : 2,
+      "meanLockWaiters" : 0.2727272727272727,
+      "peakActiveBackends" : 9
+    },
+    "pgCpuStat" : {
+      "after" : {
+        "hostWallNanos" : 211768770786791,
+        "usage_usec" : 118332336,
+        "user_usec" : 94828772,
+        "system_usec" : 23503564,
+        "nice_usec" : 0,
+        "nr_periods" : 0,
+        "nr_throttled" : 0,
+        "throttled_usec" : 0,
+        "nr_bursts" : 0,
+        "burst_usec" : 0
+      },
+      "before" : {
+        "hostWallNanos" : 211767721247541,
+        "usage_usec" : 117189593,
+        "user_usec" : 94055871,
+        "system_usec" : 23133721,
+        "nice_usec" : 0,
+        "nr_periods" : 0,
+        "nr_throttled" : 0,
+        "throttled_usec" : 0,
+        "nr_bursts" : 0,
+        "burst_usec" : 0
+      }
+    },
+    "pgCpuPercentOfOneCore" : 108.8804444426447,
+    "pgThrottledPeriods" : 0,
+    "tradeJvmCpuPercentOfOneCore" : [ 127.340883586556, 128.56531515950365 ],
+    "pgStatsBefore" : {
+      "xact_commit" : 337369,
+      "xact_rollback" : 53,
+      "deadlocks" : 0,
+      "blks_hit" : 51430639,
+      "blks_read" : 1870,
+      "tup_inserted" : 194944,
+      "tup_updated" : 128520,
+      "tup_fetched" : 757825,
+      "statements" : [ {
+        "query" : "SELECT * FROM outbox WHERE aggregate_id=$1 OR aggregate_id IN (SELECT id FROM trades WHERE listing_id=$2)",
+        "calls" : 250,
+        "total_exec_time" : 1903.1734580000002,
+        "max_exec_time" : 10.874375,
+        "mean_exec_time" : 7.612693832000001
+      }, {
+        "query" : "SELECT * FROM outbox WHERE aggregate_id=$1 AND event_type<>'TradeExpirationCheckRequested' ORDER BY aggregate_version",
+        "calls" : 250,
+        "total_exec_time" : 1657.1608899999999,
+        "max_exec_time" : 9.160917,
+        "mean_exec_time" : 6.628643560000001
+      }, {
+        "query" : "SELECT listing_id,seller_id,status,active_trade_id,version,updated_at FROM tradable_listings WHERE listing_id=$1 FOR UPDATE",
+        "calls" : 2500,
+        "total_exec_time" : 147.93791900000025,
+        "max_exec_time" : 10.419792000000001,
+        "mean_exec_time" : 0.05917516759999979
+      }, {
+        "query" : "INSERT INTO idempotency_keys(user_id,route,request_key,request_hash,status,claim_token,lease_until) VALUES($1,$2,$3,$4,'IN_PROGRESS',$5,cloc",
+        "calls" : 2500,
+        "total_exec_time" : 114.24831699999986,
+        "max_exec_time" : 2.6359589999999997,
+        "mean_exec_time" : 0.04569932680000006
+      }, {
+        "query" : "UPDATE idempotency_keys SET status='COMPLETED',response_status=$1,response_body=CAST($2 AS jsonb), response_location=$3,completed_at=clock_t",
+        "calls" : 2250,
+        "total_exec_time" : 95.04236300000004,
+        "max_exec_time" : 1.528124,
+        "mean_exec_time" : 0.04224105022222224
+      }, {
+        "query" : "SELECT user_id,route,request_key,request_hash,status,claim_token,lease_until > clock_timestamp() AS lease_active, response_status,response_b",
+        "calls" : 5000,
+        "total_exec_time" : 80.77954500000011,
+        "max_exec_time" : 2.8915,
+        "mean_exec_time" : 0.016155909000000045
+      }, {
+        "query" : "SELECT id,status FROM trades WHERE listing_id=$1",
+        "calls" : 250,
+        "total_exec_time" : 77.23812100000004,
+        "max_exec_time" : 0.5835,
+        "mean_exec_time" : 0.3089524840000002
+      }, {
+        "query" : "SELECT * FROM offers WHERE id=$1",
+        "calls" : 5250,
+        "total_exec_time" : 68.8902769999999,
+        "max_exec_time" : 1.883208,
+        "mean_exec_time" : 0.01312195752380951
+      }, {
+        "query" : "SELECT * FROM trades WHERE listing_id=$1",
+        "calls" : 250,
+        "total_exec_time" : 59.10874400000002,
+        "max_exec_time" : 0.43283299999999997,
+        "mean_exec_time" : 0.236434976
+      }, {
+        "query" : "INSERT INTO trades (id,listing_id,offer_id,buyer_id,seller_id,amount_cents,status,version,payment_due_at,created_at,updated_at) VALUES ($1,$",
+        "calls" : 250,
+        "total_exec_time" : 34.107632999999986,
+        "max_exec_time" : 1.474374,
+        "mean_exec_time" : 0.13643053200000005
+      }, {
+        "query" : "UPDATE offers SET status='ACCEPTED',trade_id=$1,version=version+1,updated_at=$2 WHERE id=$3 AND status='OPEN'",
+        "calls" : 250,
+        "total_exec_time" : 28.11674899999999,
+        "max_exec_time" : 3.0211259999999998,
+        "mean_exec_time" : 0.11246699599999999
+      }, {
+        "query" : "DELETE FROM idempotency_keys WHERE user_id=$1 AND route=$2 AND request_key=$3 AND status='COMPLETED' AND completed_at < clock_timestamp()-in",
+        "calls" : 2500,
+        "total_exec_time" : 25.74053699999995,
+        "max_exec_time" : 1.5142499999999999,
+        "mean_exec_time" : 0.010296214800000017
+      } ]
+    },
+    "pgStatsAfter" : {
+      "xact_commit" : 340921,
+      "xact_rollback" : 53,
+      "deadlocks" : 0,
+      "blks_hit" : 51622467,
+      "blks_read" : 1906,
+      "tup_inserted" : 196110,
+      "tup_updated" : 129697,
+      "tup_fetched" : 766710,
+      "statements" : [ {
+        "query" : "SELECT user_id,route,request_key,request_hash,status,claim_token,lease_until > clock_timestamp() AS lease_active, response_status,response_b",
+        "calls" : 2750,
+        "total_exec_time" : 294.44731999999937,
+        "max_exec_time" : 26.530667,
+        "mean_exec_time" : 0.10707175272727301
+      }, {
+        "query" : "INSERT INTO idempotency_keys(user_id,route,request_key,request_hash,status,claim_token,lease_until) VALUES($1,$2,$3,$4,$6,$5,clock_timestamp",
+        "calls" : 2500,
+        "total_exec_time" : 98.170806,
+        "max_exec_time" : 8.394290999999999,
+        "mean_exec_time" : 0.039268322399999944
+      }, {
+        "query" : "INSERT INTO trades (id,listing_id,offer_id,buyer_id,seller_id,amount_cents,status,version,payment_due_at,created_at,updated_at) VALUES ($1,$",
+        "calls" : 250,
+        "total_exec_time" : 47.873433000000006,
+        "max_exec_time" : 1.2829169999999999,
+        "mean_exec_time" : 0.19149373200000006
+      }, {
+        "query" : "SELECT * FROM offers WHERE id=$1",
+        "calls" : 2750,
+        "total_exec_time" : 44.95006300000006,
+        "max_exec_time" : 4.332,
+        "mean_exec_time" : 0.01634547745454544
+      }, {
+        "query" : "UPDATE offers SET status=$4,trade_id=$1,version=version+$5,updated_at=$2 WHERE id=$3 AND status=$6",
+        "calls" : 250,
+        "total_exec_time" : 40.925993999999974,
+        "max_exec_time" : 2.4615829999999996,
+        "mean_exec_time" : 0.16370397599999997
+      }, {
+        "query" : "DELETE FROM idempotency_keys WHERE user_id=$1 AND route=$2 AND request_key=$3 AND status=$4 AND completed_at < clock_timestamp()-interval $5",
+        "calls" : 2500,
+        "total_exec_time" : 30.04037400000005,
+        "max_exec_time" : 0.539292,
+        "mean_exec_time" : 0.012016149599999987
+      }, {
+        "query" : "INSERT INTO outbox(event_id,aggregate_type,aggregate_id,aggregate_version,event_type,schema_version,payload,occurred_at,correlation_id,trace",
+        "calls" : 500,
+        "total_exec_time" : 28.613940999999997,
+        "max_exec_time" : 0.997124,
+        "mean_exec_time" : 0.05722788199999998
+      }, {
+        "query" : "INSERT INTO outbox (event_id,aggregate_type,aggregate_id,aggregate_version,event_type,schema_version, payload,occurred_at,correlation_id,tra",
+        "calls" : 250,
+        "total_exec_time" : 15.704086999999998,
+        "max_exec_time" : 0.6514169999999999,
+        "mean_exec_time" : 0.06281634800000004
+      }, {
+        "query" : "UPDATE idempotency_keys SET status=$8,response_status=$1,response_body=CAST($2 AS jsonb), response_location=$3,completed_at=clock_timestamp(",
+        "calls" : 250,
+        "total_exec_time" : 12.069414999999989,
+        "max_exec_time" : 0.594625,
+        "mean_exec_time" : 0.04827765999999997
+      }, {
+        "query" : "UPDATE tradable_listings SET status='RESERVED',active_trade_id=$1,version=version+1,updated_at=$2 WHERE listing_id=$3 AND status='ELIGIBLE' ",
+        "calls" : 250,
+        "total_exec_time" : 10.38262199999999,
+        "max_exec_time" : 0.8155410000000001,
+        "mean_exec_time" : 0.04153048800000003
+      }, {
+        "query" : "SELECT listing_id,seller_id,status,active_trade_id,version,updated_at FROM tradable_listings WHERE listing_id=$1 FOR UPDATE",
+        "calls" : 250,
+        "total_exec_time" : 4.421531,
+        "max_exec_time" : 0.6333340000000001,
+        "mean_exec_time" : 0.017686123999999987
+      }, {
+        "query" : "SELECT * FROM offers WHERE id=$1 FOR UPDATE",
+        "calls" : 250,
+        "total_exec_time" : 3.7710310000000002,
+        "max_exec_time" : 0.149375,
+        "mean_exec_time" : 0.015084124000000013
+      } ]
+    },
+    "foreignLoadBefore" : {
+      "at" : "2026-12-03T13:28:20.095038Z",
+      "foreignContainers" : [ ],
+      "foreignJavaProcesses" : [ "39825   0.0 ~/.vscode/extensions/oracle.sql-developer-26.3.1-darwin-arm64/dbtools/jdk/Contents/Home/bin/java -Djava.net.useSystemProxies=true --" ]
+    },
+    "foreignLoadAfter" : {
+      "at" : "2026-12-03T13:28:25.857325Z",
+      "foreignContainers" : [ ],
+      "foreignJavaProcesses" : [ "39825   0.0 ~/.vscode/extensions/oracle.sql-developer-26.3.1-darwin-arm64/dbtools/jdk/Contents/Home/bin/java -Djava.net.useSystemProxies=true --" ]
+    }
+  }, {
+    "batch" : "pay-cancel",
+    "requests" : 2500,
+    "arrivalPerSecond" : 4000.0,
+    "makespanSeconds" : 1.8939875,
+    "completedPerSecond" : 1319.9664728515895,
+    "effectivePerSecond" : 1164.210429055102,
+    "http2xx" : 2205,
+    "businessRejections" : 295,
+    "rejectionRate" : 0.118,
+    "errorsOrTimeouts" : 0,
+    "codes" : {
+      "200" : 2205,
+      "409 STATE_CONFLICT" : 295
+    },
+    "schedulerLagMaxMillis" : 9.799625,
+    "acceptanceLatency" : {
+      "samples" : 2500,
+      "p50Millis" : 711.279125,
+      "p90Millis" : 1162.908708,
+      "p95Millis" : 1248.582792,
+      "p99Millis" : 1339.527125,
+      "maxMillis" : 1558.856792
+    },
+    "acceptanceLatencyByKind" : {
+      "cancel" : {
+        "samples" : 1250,
+        "p50Millis" : 792.878667,
+        "p90Millis" : 1248.582792,
+        "p95Millis" : 1295.418417,
+        "p99Millis" : 1371.095417,
+        "maxMillis" : 1558.856792
+      },
+      "pay" : {
+        "samples" : 1250,
+        "p50Millis" : 640.480667,
+        "p90Millis" : 1032.063083,
+        "p95Millis" : 1085.658417,
+        "p99Millis" : 1160.095,
+        "maxMillis" : 1235.750167
+      }
+    },
+    "successLatency" : {
+      "samples" : 2205,
+      "p50Millis" : 723.931625,
+      "p90Millis" : 1184.991167,
+      "p95Millis" : 1268.046,
+      "p99Millis" : 1349.681625,
+      "maxMillis" : 1558.856792
+    },
+    "rejectionLatency" : {
+      "samples" : 295,
+      "p50Millis" : 590.19025,
+      "p90Millis" : 1074.869458,
+      "p95Millis" : 1136.680958,
+      "p99Millis" : 1232.465083,
+      "maxMillis" : 1235.750167
+    },
+    "finalCommitLatency" : {
+      "samples" : 0
+    },
+    "dbMinusHostOffsetNanosApplied" : -379000,
+    "correctness" : {
+      "listings" : 1250,
+      "effectiveOperations" : 2205,
+      "paymentWonThenRefunded" : 955,
+      "cancellationWonPaymentRejected" : 295,
+      "refunds" : 955,
+      "invariants" : "INV-01..05,07,08 checked on committed rows; INV-06 holds by construction (no cache/ES/Redis on this path)"
+    },
+    "lockWaits" : {
+      "samples" : 20,
+      "peakLockWaiters" : 1,
+      "meanLockWaiters" : 0.1,
+      "peakActiveBackends" : 14
+    },
+    "pgCpuStat" : {
+      "after" : {
+        "hostWallNanos" : 211775528152583,
+        "usage_usec" : 125528971,
+        "user_usec" : 101100854,
+        "system_usec" : 24428117,
+        "nice_usec" : 0,
+        "nr_periods" : 0,
+        "nr_throttled" : 0,
+        "throttled_usec" : 0,
+        "nr_bursts" : 0,
+        "burst_usec" : 0
+      },
+      "before" : {
+        "hostWallNanos" : 211773533020541,
+        "usage_usec" : 122494709,
+        "user_usec" : 98978672,
+        "system_usec" : 23516036,
+        "nice_usec" : 0,
+        "nr_periods" : 0,
+        "nr_throttled" : 0,
+        "throttled_usec" : 0,
+        "nr_bursts" : 0,
+        "burst_usec" : 0
+      }
+    },
+    "pgCpuPercentOfOneCore" : 152.08326747929598,
+    "pgThrottledPeriods" : 0,
+    "tradeJvmCpuPercentOfOneCore" : [ 103.48537147156462, 114.04510325437735 ],
+    "pgStatsBefore" : {
+      "xact_commit" : 343636,
+      "xact_rollback" : 58,
+      "deadlocks" : 0,
+      "blks_hit" : 54341848,
+      "blks_read" : 1908,
+      "tup_inserted" : 196255,
+      "tup_updated" : 129784,
+      "tup_fetched" : 769437,
+      "statements" : [ {
+        "query" : "SELECT * FROM outbox WHERE aggregate_id=$1 OR aggregate_id IN (SELECT id FROM trades WHERE listing_id=$2)",
+        "calls" : 250,
+        "total_exec_time" : 1827.3746330000001,
+        "max_exec_time" : 11.232583,
+        "mean_exec_time" : 7.309498532000002
+      }, {
+        "query" : "SELECT * FROM outbox WHERE aggregate_id=$1 AND event_type<>'TradeExpirationCheckRequested' ORDER BY aggregate_version",
+        "calls" : 250,
+        "total_exec_time" : 1628.6503440000006,
+        "max_exec_time" : 8.235792,
+        "mean_exec_time" : 6.514601376
+      }, {
+        "query" : "SELECT count(*) FROM idempotency_keys WHERE request_key=$1 AND status=$2",
+        "calls" : 250,
+        "total_exec_time" : 411.28374099999996,
+        "max_exec_time" : 2.181959,
+        "mean_exec_time" : 1.645134964
+      }, {
+        "query" : "SELECT user_id,route,request_key,request_hash,status,claim_token,lease_until > clock_timestamp() AS lease_active, response_status,response_b",
+        "calls" : 2750,
+        "total_exec_time" : 294.44731999999937,
+        "max_exec_time" : 26.530667,
+        "mean_exec_time" : 0.10707175272727301
+      }, {
+        "query" : "INSERT INTO idempotency_keys(user_id,route,request_key,request_hash,status,claim_token,lease_until) VALUES($1,$2,$3,$4,$6,$5,clock_timestamp",
+        "calls" : 2500,
+        "total_exec_time" : 98.170806,
+        "max_exec_time" : 8.394290999999999,
+        "mean_exec_time" : 0.039268322399999944
+      }, {
+        "query" : "SELECT id,status FROM trades WHERE listing_id=$1",
+        "calls" : 250,
+        "total_exec_time" : 81.60579500000003,
+        "max_exec_time" : 0.656041,
+        "mean_exec_time" : 0.32642318
+      }, {
+        "query" : "SELECT * FROM trades WHERE listing_id=$1",
+        "calls" : 250,
+        "total_exec_time" : 72.53450200000002,
+        "max_exec_time" : 0.539084,
+        "mean_exec_time" : 0.2901380080000001
+      }, {
+        "query" : "INSERT INTO trades (id,listing_id,offer_id,buyer_id,seller_id,amount_cents,status,version,payment_due_at,created_at,updated_at) VALUES ($1,$",
+        "calls" : 250,
+        "total_exec_time" : 47.873433000000006,
+        "max_exec_time" : 1.2829169999999999,
+        "mean_exec_time" : 0.19149373200000006
+      }, {
+        "query" : "SELECT * FROM offers WHERE id=$1",
+        "calls" : 3000,
+        "total_exec_time" : 46.43678000000009,
+        "max_exec_time" : 4.332,
+        "mean_exec_time" : 0.01547892666666666
+      }, {
+        "query" : "UPDATE offers SET status=$4,trade_id=$1,version=version+$5,updated_at=$2 WHERE id=$3 AND status=$6",
+        "calls" : 250,
+        "total_exec_time" : 40.925993999999974,
+        "max_exec_time" : 2.4615829999999996,
+        "mean_exec_time" : 0.16370397599999997
+      }, {
+        "query" : "DELETE FROM idempotency_keys WHERE user_id=$1 AND route=$2 AND request_key=$3 AND status=$4 AND completed_at < clock_timestamp()-interval $5",
+        "calls" : 2500,
+        "total_exec_time" : 30.04037400000005,
+        "max_exec_time" : 0.539292,
+        "mean_exec_time" : 0.012016149599999987
+      }, {
+        "query" : "INSERT INTO outbox(event_id,aggregate_type,aggregate_id,aggregate_version,event_type,schema_version,payload,occurred_at,correlation_id,trace",
+        "calls" : 500,
+        "total_exec_time" : 28.613940999999997,
+        "max_exec_time" : 0.997124,
+        "mean_exec_time" : 0.05722788199999998
+      } ]
+    },
+    "pgStatsAfter" : {
+      "xact_commit" : 352706,
+      "xact_rollback" : 104,
+      "deadlocks" : 0,
+      "blks_hit" : 54939964,
+      "blks_read" : 1931,
+      "tup_inserted" : 201164,
+      "tup_updated" : 133364,
+      "tup_fetched" : 802332,
+      "statements" : [ {
+        "query" : "SELECT jsonb_build_object( $2,t.id,$3,t.listing_id,$4,t.offer_id, $5,t.buyer_id,$6,t.seller_id,$7,t.amount_cents,$8,t.currency, $9,t.status,",
+        "calls" : 7205,
+        "total_exec_time" : 278.8435450000014,
+        "max_exec_time" : 1.6139999999999999,
+        "mean_exec_time" : 0.03870139417071479
+      }, {
+        "query" : "SELECT listing_id,seller_id,status,active_trade_id,version,updated_at FROM tradable_listings WHERE listing_id=$1 FOR UPDATE",
+        "calls" : 2500,
+        "total_exec_time" : 210.66996499999985,
+        "max_exec_time" : 13.256166,
+        "mean_exec_time" : 0.08426798599999989
+      }, {
+        "query" : "UPDATE trades SET status=$6,cancellation_reason=$1,cancelled_at=$2,version=version+$7,updated_at=$3 WHERE id=$4 AND version=$5 AND status IN",
+        "calls" : 1250,
+        "total_exec_time" : 128.95405500000004,
+        "max_exec_time" : 1.527208,
+        "mean_exec_time" : 0.10316324400000006
+      }, {
+        "query" : "INSERT INTO outbox(event_id,aggregate_type,aggregate_id,aggregate_version,event_type,schema_version,payload,occurred_at,correlation_id,trace",
+        "calls" : 2205,
+        "total_exec_time" : 127.65236699999987,
+        "max_exec_time" : 1.528833,
+        "mean_exec_time" : 0.057892229931972856
+      }, {
+        "query" : "UPDATE idempotency_keys SET status=$8,response_status=$1,response_body=CAST($2 AS jsonb), response_location=$3,completed_at=clock_timestamp(",
+        "calls" : 2500,
+        "total_exec_time" : 119.83539499999945,
+        "max_exec_time" : 1.644916,
+        "mean_exec_time" : 0.04793415799999998
+      }, {
+        "query" : "UPDATE trades SET status=$4,version=version+$5,updated_at=$1 WHERE id=$2 AND version=$3 AND status=$6",
+        "calls" : 955,
+        "total_exec_time" : 105.60171700000011,
+        "max_exec_time" : 1.3577089999999998,
+        "mean_exec_time" : 0.11057771413612585
+      }, {
+        "query" : "INSERT INTO idempotency_keys(user_id,route,request_key,request_hash,status,claim_token,lease_until) VALUES($1,$2,$3,$4,'IN_PROGRESS',$5,cloc",
+        "calls" : 2500,
+        "total_exec_time" : 99.05895999999997,
+        "max_exec_time" : 0.705126,
+        "mean_exec_time" : 0.03962358399999993
+      }, {
+        "query" : "SELECT user_id,route,request_key,request_hash,status,claim_token,lease_until > clock_timestamp() AS lease_active, response_status,response_b",
+        "calls" : 5000,
+        "total_exec_time" : 81.70110299999999,
+        "max_exec_time" : 0.764334,
+        "mean_exec_time" : 0.016340220600000028
+      }, {
+        "query" : "INSERT INTO simulated_refunds(id,trade_id,payment_id,amount_cents,currency,simulated_at) VALUES($1,$2,$3,$4,$5,$6)",
+        "calls" : 955,
+        "total_exec_time" : 76.86325799999997,
+        "max_exec_time" : 3.321416,
+        "mean_exec_time" : 0.08048508691099462
+      }, {
+        "query" : "INSERT INTO simulated_payments(id,trade_id,amount_cents,currency,simulated_at) VALUES($1,$2,$3,$4,$5)",
+        "calls" : 955,
+        "total_exec_time" : 59.35943000000008,
+        "max_exec_time" : 1.3206660000000001,
+        "mean_exec_time" : 0.062156471204188546
+      }, {
+        "query" : "INSERT INTO outbox (event_id,aggregate_type,aggregate_id,aggregate_version,event_type,schema_version, payload,occurred_at,correlation_id,tra",
+        "calls" : 1250,
+        "total_exec_time" : 58.698622000000015,
+        "max_exec_time" : 0.978708,
+        "mean_exec_time" : 0.04695889760000004
+      }, {
+        "query" : "UPDATE tradable_listings SET status=$1,active_trade_id=$6,version=version+$7,updated_at=$2 WHERE listing_id=$3 AND version=$4 AND status=$8 ",
+        "calls" : 1250,
+        "total_exec_time" : 45.34686700000011,
+        "max_exec_time" : 1.633416,
+        "mean_exec_time" : 0.03627749359999996
+      } ]
+    },
+    "foreignLoadBefore" : {
+      "at" : "2026-12-03T13:28:25.906309Z",
+      "foreignContainers" : [ ],
+      "foreignJavaProcesses" : [ "39825   0.0 ~/.vscode/extensions/oracle.sql-developer-26.3.1-darwin-arm64/dbtools/jdk/Contents/Home/bin/java -Djava.net.useSystemProxies=true --" ]
+    },
+    "foreignLoadAfter" : {
+      "at" : "2026-12-03T13:28:49.326400Z",
+      "foreignContainers" : [ ],
+      "foreignJavaProcesses" : [ "39825   0.0 ~/.vscode/extensions/oracle.sql-developer-26.3.1-darwin-arm64/dbtools/jdk/Contents/Home/bin/java -Djava.net.useSystemProxies=true --" ]
+    }
+  } ],
+  "soldProbe" : {
+    "authority" : "SOLD",
+    "lateAccepts" : 100,
+    "codes" : {
+      "409 LISTING_SOLD" : 100
+    }
+  },
+  "status" : "complete"
+}

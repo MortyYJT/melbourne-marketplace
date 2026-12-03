@@ -1,0 +1,58 @@
+{
+  "java" : "21.0.13.1+2-LTS",
+  "os" : "Mac OS X 26.7.3 aarch64",
+  "host" : "Apple M5\n25769803776\n10",
+  "docker" : "29.6.1 8321515520 10",
+  "driverAvailableProcessors" : 10,
+  "driverMaxHeapBytes" : 6442450944,
+  "loadAverage" : "{ 5.84 4.80 3.48 }",
+  "foreignLoadAtStart" : {
+    "at" : "2026-12-03T13:25:49.153879Z",
+    "foreignContainers" : [ ],
+    "foreignJavaProcesses" : [ "39825   0.0 ~/.vscode/extensions/oracle.sql-developer-26.3.1-darwin-arm64/dbtools/jdk/Contents/Home/bin/java -Djava.net.useSystemProxies=true --" ]
+  },
+  "postgres" : "PostgreSQL 17.12 (Debian 17.12-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "pgImageId" : "sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9",
+  "pgCpuset" : "2,3",
+  "pgMemoryMiB" : 1024,
+  "pgShmMiB" : 256,
+  "tradeInstances" : 2,
+  "tradeInstanceHeapMiB" : 256,
+  "tradeInstanceCpu" : "host JVMs, -XX:ActiveProcessorCount=2, not pinned",
+  "hikariPoolPerInstance" : 10,
+  "arrivalRatesPerSecond" : [ 1000.0, 4000.0 ],
+  "requestsPerBatch" : 2500,
+  "repetitions" : 3,
+  "seed" : 20261203,
+  "clockProbes" : [ {
+    "rttNanos" : 708000,
+    "dbMinusHostMidpointNanos" : -338000
+  }, {
+    "rttNanos" : 320000,
+    "dbMinusHostMidpointNanos" : -260000
+  }, {
+    "rttNanos" : 318000,
+    "dbMinusHostMidpointNanos" : -261000
+  }, {
+    "rttNanos" : 294000,
+    "dbMinusHostMidpointNanos" : -260000
+  }, {
+    "rttNanos" : 293000,
+    "dbMinusHostMidpointNanos" : -262500
+  }, {
+    "rttNanos" : 279000,
+    "dbMinusHostMidpointNanos" : -261500
+  }, {
+    "rttNanos" : 303000,
+    "dbMinusHostMidpointNanos" : -265500
+  }, {
+    "rttNanos" : 274000,
+    "dbMinusHostMidpointNanos" : -271000
+  }, {
+    "rttNanos" : 341000,
+    "dbMinusHostMidpointNanos" : -269500
+  }, {
+    "rttNanos" : 301000,
+    "dbMinusHostMidpointNanos" : -261500
+  } ]
+}
