@@ -11,6 +11,8 @@ final class T4Stats {
                 sorted.length,
                 "p50Millis",
                 percentile(sorted, .5) / 1e6,
+                "p90Millis",
+                percentile(sorted, .9) / 1e6,
                 "p95Millis",
                 percentile(sorted, .95) / 1e6,
                 "p99Millis",

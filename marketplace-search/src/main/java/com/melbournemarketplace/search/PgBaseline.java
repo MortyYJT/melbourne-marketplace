@@ -35,7 +35,10 @@ class PgBaseline {
 
     private record Row(SearchPage.Item item, Object rank) {}
 
-    SearchPage search(SearchQuery query) {
+    /** The exact SQL and named parameters that search() executes; experiments EXPLAIN it. */
+    record Statement(String sql, Map<String, Object> params, CursorCodec.Cursor cursor) {}
+
+    Statement statement(SearchQuery query) {
         var origin = centroids.origin(query);
         var cursor = query.cursor() == null ? null : cursors.decode(query, "pg");
         Map<String, Object> params = new HashMap<>();
@@ -113,12 +116,18 @@ class PgBaseline {
                         + " ORDER BY rank "
                         + order
                         + ",id ASC LIMIT :size";
+        return new Statement(sql, params, cursor);
+    }
+
+    SearchPage search(SearchQuery query) {
+        var statement = statement(query);
+        var cursor = statement.cursor();
         var rows =
                 transaction.execute(
                         status ->
                                 jdbc.query(
-                                        sql,
-                                        params,
+                                        statement.sql(),
+                                        statement.params(),
                                         (rs, n) -> {
                                             Double km = (Double) rs.getObject("distance");
                                             var item =

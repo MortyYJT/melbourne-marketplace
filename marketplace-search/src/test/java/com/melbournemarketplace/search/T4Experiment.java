@@ -16,6 +16,8 @@ import org.springframework.boot.test.context.*;
 import org.springframework.context.annotation.*;
 import org.springframework.core.env.Environment;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
+import org.springframework.jdbc.core.namedparam.NamedParameterUtils;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.test.context.*;
 import org.testcontainers.containers.PostgreSQLContainer;
@@ -40,6 +42,11 @@ import javax.sql.DataSource;
 @Import(T4Experiment.Pool.class)
 @Testcontainers
 class T4Experiment {
+    // Dedicated Docker VM CPUs instead of a CFS quota: a 2-CPU quota throttles bursts in 100 ms
+    // periods, which dominated the tail of the first run.
+    static final String PG_CPUS = "2,3", ES_CPUS = "4,5";
+    static final int SOLO_SAMPLES = 60;
+
     @Container
     static final PostgreSQLContainer<?> PG =
             new PostgreSQLContainer<>("postgres:17")
@@ -63,7 +70,7 @@ class T4Experiment {
                             c ->
                                     c.getHostConfig()
                                             .withMemory(768L * 1024 * 1024)
-                                            .withNanoCPUs(2_000_000_000L));
+                                            .withCpusetCpus(PG_CPUS));
 
     @Container
     static final ElasticsearchContainer ES =
@@ -75,7 +82,7 @@ class T4Experiment {
                             c ->
                                     c.getHostConfig()
                                             .withMemory(1280L * 1024 * 1024)
-                                            .withNanoCPUs(2_000_000_000L));
+                                            .withCpusetCpus(ES_CPUS));
 
     @DynamicPropertySource
     static void properties(DynamicPropertyRegistry r) {
@@ -319,8 +326,10 @@ class T4Experiment {
                         1280,
                         "esHeapMiB",
                         512,
-                        "eachContainerCpu",
-                        2,
+                        "pgCpuset",
+                        PG_CPUS,
+                        "esCpuset",
+                        ES_CPUS,
                         "driverHeapMiB",
                         768,
                         "driverActiveProcessors",
@@ -400,6 +409,10 @@ class T4Experiment {
                         plans(scale);
                         var order = scale == 100000 ? List.of("es", "pg") : List.of("pg", "es");
                         for (String backend : order) measure(scale, backend);
+                        parallelWorkers(false);
+                        measure(scale, "pg-serial");
+                        parallelWorkers(true);
+                        solo(scale);
                         visibility(scale);
                         if (scale == 10000
                                 && Boolean.parseBoolean(System.getProperty("t4.faults", "true")))
@@ -596,18 +609,75 @@ FROM source
         write("semantics-" + scale + ".json", proofs);
     }
 
-    void measure(int scale, String backend) throws Exception {
-        stage("warm-" + backend + "-" + scale);
+    HikariDataSource pool() {
+        return (HikariDataSource) baselineJdbc.getJdbcTemplate().getDataSource();
+    }
+
+    /** Role-level switch picked up by fresh pool connections; the pool is evicted per run. */
+    void parallelWorkers(boolean enabled) {
+        admin.execute(
+                "ALTER ROLE listing_search_baseline "
+                        + (enabled ? "RESET" : "SET")
+                        + " max_parallel_workers_per_gather"
+                        + (enabled ? "" : "=0"));
+        pool().getHikariPoolMXBean().softEvictConnections();
+    }
+
+    /** Per-session pg_prepared_statements: which plan type each pooled connection executed. */
+    Map<String, Object> preparedPlans() throws Exception {
+        var held = new ArrayList<java.sql.Connection>();
+        var totals = new TreeMap<String, Map<String, Long>>();
+        var parallel = new TreeSet<String>();
+        try {
+            for (int i = 0; i < concurrency; i++) held.add(pool().getConnection());
+            for (var connection : held) {
+                try (var sql = connection.createStatement();
+                        var rows =
+                                sql.executeQuery(
+                                        "SELECT statement,generic_plans,custom_plans,"
+                                                + " current_setting("
+                                                + "'max_parallel_workers_per_gather')"
+                                                + " FROM pg_prepared_statements"
+                                                + " WHERE statement LIKE '%FROM listings l%'")) {
+                    while (rows.next()) {
+                        String text = rows.getString(1);
+                        String name =
+                                text.contains("radians")
+                                        ? "geo-distance"
+                                        : text.contains("price_cents>=")
+                                                ? "filters-newest"
+                                                : "text-newest";
+                        var counts =
+                                totals.computeIfAbsent(
+                                        name,
+                                        n -> new TreeMap<>(Map.of("generic", 0L, "custom", 0L)));
+                        counts.merge("generic", rows.getLong(2), Long::sum);
+                        counts.merge("custom", rows.getLong(3), Long::sum);
+                        parallel.add(rows.getString(4));
+                    }
+                }
+            }
+        } finally {
+            for (var connection : held) connection.close();
+        }
+        return Map.of("byQuery", totals, "maxParallelWorkersPerGather", parallel);
+    }
+
+    void measure(int scale, String run) throws Exception {
+        String backend = run.startsWith("pg") ? "pg" : "es";
+        if (backend.equals("pg")) pool().getHikariPoolMXBean().softEvictConnections();
+        stage("warm-" + run + "-" + scale);
         long warm = System.nanoTime() + Duration.ofSeconds(Math.min(5, seconds)).toNanos();
         int w = 0;
         while (System.nanoTime() < warm) call(backend, cases().get(w++ % cases().size()).query());
-        stage("query-" + backend + "-" + scale);
+        stage("query-" + run + "-" + scale);
         var samples = new ConcurrentHashMap<String, List<Long>>();
         for (var c : cases())
             samples.put(c.name(), Collections.synchronizedList(new ArrayList<>()));
         var sequence = new AtomicInteger();
         var errors = new AtomicInteger();
         var firstError = new AtomicReference<Exception>();
+        var cpuBefore = resources.cpuStat();
         Instant startedAt = Instant.now();
         long start = System.nanoTime(), end = start + Duration.ofSeconds(seconds).toNanos();
         try (var raw =
@@ -616,7 +686,7 @@ FROM source
                                         new GZIPOutputStream(
                                                 Files.newOutputStream(
                                                         output.resolve(
-                                                                "query-" + backend + "-" + scale
+                                                                "query-" + run + "-" + scale
                                                                         + ".csv.gz"))),
                                         java.nio.charset.StandardCharsets.UTF_8));
                 var workers = Executors.newFixedThreadPool(concurrency)) {
@@ -655,46 +725,119 @@ FROM source
             for (var task : tasks) task.get();
         }
         long elapsed = System.nanoTime() - start;
+        Instant endedAt = Instant.now();
+        var cpuAfter = resources.cpuStat();
         var all = new ArrayList<Long>();
         var summaries = new LinkedHashMap<String, Object>();
         for (var entry : samples.entrySet()) {
             all.addAll(entry.getValue());
             summaries.put(entry.getKey(), T4Stats.summarize(entry.getValue(), elapsed));
         }
-        write(
-                "query-" + backend + "-" + scale + ".json",
-                Map.of(
-                        "startedAt",
-                        startedAt.toString(),
-                        "endedAt",
-                        Instant.now().toString(),
-                        "backend",
-                        backend,
-                        "rows",
-                        scale,
-                        "concurrency",
-                        concurrency,
-                        "errors",
-                        errors.get(),
-                        "firstError",
-                        firstError.get() == null ? "" : firstError.get().toString(),
-                        "overall",
-                        T4Stats.summarize(all, elapsed),
-                        "queries",
-                        summaries));
+        var result = new LinkedHashMap<String, Object>();
+        result.put("startedAt", startedAt.toString());
+        result.put("endedAt", endedAt.toString());
+        result.put("run", run);
+        result.put("backend", backend);
+        result.put("rows", scale);
+        result.put("concurrency", concurrency);
+        result.put("errors", errors.get());
+        result.put("firstError", firstError.get() == null ? "" : firstError.get().toString());
+        result.put("overall", T4Stats.summarize(all, elapsed));
+        result.put("queries", summaries);
+        result.put("cpuStat", Map.of("before", cpuBefore, "after", cpuAfter));
+        if (backend.equals("pg")) result.put("preparedPlans", preparedPlans());
+        write("query-" + run + "-" + scale + ".json", result);
         assertThat(errors.get()).isZero();
     }
 
+    /** Single-client latency per case: intrinsic cost without closed-loop queueing. */
+    void solo(int scale) throws Exception {
+        stage("solo-" + scale);
+        var result = new LinkedHashMap<String, Object>();
+        try (var raw = Files.newBufferedWriter(output.resolve("solo-" + scale + ".csv"))) {
+            raw.write("backend,query,sample,latencyNanos\n");
+            for (String backend : List.of("pg", "es")) {
+                var byCase = new LinkedHashMap<String, Object>();
+                for (var c : cases()) {
+                    for (int i = 0; i < 10; i++) call(backend, c.query());
+                    var samples = new ArrayList<Long>();
+                    long began = System.nanoTime();
+                    for (int i = 0; i < SOLO_SAMPLES; i++) {
+                        long begin = System.nanoTime();
+                        call(backend, c.query());
+                        long took = System.nanoTime() - begin;
+                        samples.add(took);
+                        raw.write(backend + "," + c.name() + "," + i + "," + took + "\n");
+                    }
+                    byCase.put(c.name(), T4Stats.summarize(samples, System.nanoTime() - began));
+                }
+                result.put(backend, byCase);
+            }
+        }
+        write("solo-" + scale + ".json", result);
+    }
+
+    /**
+     * EXPLAIN ANALYZE of PgBaseline's own SQL and parameters through PREPARE/EXECUTE, so the
+     * custom plan (pgjdbc's first executions) and the generic plan (server-side prepared
+     * statements after pgjdbc's prepareThreshold) are both visible.
+     */
     void plans(int scale) throws Exception {
-        var plan =
-                admin.queryForObject(
-                        "EXPLAIN (ANALYZE,BUFFERS,FORMAT JSON) SELECT id FROM listings WHERE NOT"
-                            + " archived AND status IN ('AVAILABLE','RESERVED','SOLD') AND"
-                            + " to_tsvector('english',title||' '||description) @@"
-                            + " plainto_tsquery('english','garden chair') AND category='furniture'"
-                            + " ORDER BY created_at DESC,id ASC LIMIT 21",
-                        String.class);
-        Files.writeString(output.resolve("pg-plan-" + scale + ".json"), plan + "\n");
+        var plans = new LinkedHashMap<String, Object>();
+        try (var connection = admin.getDataSource().getConnection();
+                var sql = connection.createStatement()) {
+            for (var c : cases()) {
+                var statement = pg.statement(c.query());
+                var parsed = NamedParameterUtils.parseSqlStatement(statement.sql());
+                var source = new MapSqlParameterSource(statement.params());
+                String positional = NamedParameterUtils.substituteNamedParameters(parsed, source);
+                var numbered = new StringBuilder();
+                int n = 0;
+                for (char ch : positional.toCharArray())
+                    numbered.append(ch == '?' ? "$" + ++n : String.valueOf(ch));
+                String arguments =
+                        Arrays.stream(NamedParameterUtils.buildValueArray(parsed, source, null))
+                                .map(
+                                        v ->
+                                                v instanceof Number
+                                                        ? v.toString()
+                                                        : "'"
+                                                                + v.toString().replace("'", "''")
+                                                                + "'")
+                                .collect(java.util.stream.Collectors.joining(","));
+                sql.execute("PREPARE t4_plan AS " + numbered);
+                var variants = new LinkedHashMap<String, Object>();
+                for (var variant :
+                        List.of(
+                                List.of("custom", "force_custom_plan", "DEFAULT"),
+                                List.of("generic", "force_generic_plan", "DEFAULT"),
+                                List.of("customSerial", "force_custom_plan", "0"))) {
+                    sql.execute("SET plan_cache_mode=" + variant.get(1));
+                    sql.execute("SET max_parallel_workers_per_gather=" + variant.get(2));
+                    String explain =
+                            "EXPLAIN (ANALYZE,BUFFERS,FORMAT JSON) EXECUTE t4_plan("
+                                    + arguments
+                                    + ")";
+                    sql.execute(explain); // warm buffers; the recorded run is the second one
+                    try (var rows = sql.executeQuery(explain)) {
+                        rows.next();
+                        variants.put(variant.get(0), json.readTree(rows.getString(1)));
+                    }
+                }
+                sql.execute("DEALLOCATE t4_plan");
+                sql.execute("RESET ALL");
+                plans.put(
+                        c.name(),
+                        Map.of(
+                                "sql",
+                                statement.sql(),
+                                "parameters",
+                                statement.params(),
+                                "plans",
+                                variants));
+            }
+        }
+        write("pg-plan-" + scale + ".json", plans);
         write(
                 "pg-indexes-" + scale + ".json",
                 admin.queryForList(

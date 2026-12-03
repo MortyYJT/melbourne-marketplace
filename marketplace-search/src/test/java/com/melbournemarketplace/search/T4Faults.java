@@ -265,26 +265,44 @@ class T4Faults {
         var next = h.follower(candidate, h.rest);
         boolean oldClosed = false;
         var running = new AtomicBoolean(true);
-        var writes = new AtomicInteger();
+        // WAL insert position read just before each committed write: a lower bound of its commit.
+        var writeLsns = Collections.synchronizedList(new ArrayList<Long>());
+        var writerNanos = new AtomicLong();
         long start = System.nanoTime();
         try (var pool = Executors.newSingleThreadExecutor()) {
             var writer =
                     pool.submit(
                             () -> {
-                                while (running.get()) {
-                                    int i = writes.incrementAndGet();
-                                    T4Experiment.admin.update(
-                                            "UPDATE listings SET"
-                                                + " price_cents=price_cents+1,content_version=content_version+1"
-                                                + " WHERE id=?::uuid",
-                                            T4Experiment.id(i % 100 + 1));
-                                    try {
+                                long began = System.nanoTime();
+                                try (var connection =
+                                                T4Experiment.admin.getDataSource().getConnection();
+                                        var position =
+                                                connection.prepareStatement(
+                                                        "SELECT pg_wal_lsn_diff("
+                                                                + "pg_current_wal_insert_lsn(),"
+                                                                + "'0/0')::bigint");
+                                        var update =
+                                                connection.prepareStatement(
+                                                        "UPDATE listings SET"
+                                                                + " price_cents=price_cents+1,"
+                                                                + " content_version="
+                                                                + "content_version+1"
+                                                                + " WHERE id=?::uuid")) {
+                                    while (running.get()) {
+                                        long lsn;
+                                        try (var row = position.executeQuery()) {
+                                            row.next();
+                                            lsn = row.getLong(1);
+                                        }
+                                        update.setString(
+                                                1, T4Experiment.id(writeLsns.size() % 100 + 1));
+                                        update.executeUpdate();
+                                        writeLsns.add(lsn);
                                         Thread.sleep(50);
-                                    } catch (InterruptedException e) {
-                                        Thread.currentThread().interrupt();
-                                        break;
                                     }
                                 }
+                                writerNanos.set(System.nanoTime() - began);
+                                return null;
                             });
             try {
                 next.start();
@@ -297,6 +315,15 @@ class T4Faults {
                 h.current = candidate;
                 h.runtime = next;
                 var zero = clean();
+                var audit =
+                        h.json.readTree(
+                                Files.readString(
+                                        candidate.directory().resolve("reconciliation.json")));
+                long snapshotLsn = audit.path("snapshotSourceLsn").asLong();
+                long afterSnapshot = writeLsns.stream().filter(lsn -> lsn > snapshotLsn).count();
+                assertThat(afterSnapshot)
+                        .as("writes committed after the candidate snapshot")
+                        .isPositive();
                 assertThat(h.indices.exists(old.index())).isTrue();
                 assertThat(
                                 h.es.indices()
@@ -309,8 +336,14 @@ class T4Faults {
                         Map.of(
                                 "rows",
                                 10000,
-                                "writesDuringRebuild",
-                                writes.get(),
+                                "committedWrites",
+                                writeLsns.size(),
+                                "writesAfterSnapshotLsn",
+                                afterSnapshot,
+                                "writerSeconds",
+                                writerNanos.get() / 1e9,
+                                "writesPerSecond",
+                                writeLsns.size() / (writerNanos.get() / 1e9),
                                 "rebuildMillis",
                                 (System.nanoTime() - start) / 1e6,
                                 "shareLockMillis",
@@ -318,11 +351,7 @@ class T4Faults {
                                 "oldIndexRetainedBeforeRetirement",
                                 true,
                                 "audit",
-                                h.json.readTree(
-                                        Files.readString(
-                                                candidate
-                                                        .directory()
-                                                        .resolve("reconciliation.json"))),
+                                audit,
                                 "reconciliation",
                                 zero));
                 oldRuntime.close();

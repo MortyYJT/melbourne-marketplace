@@ -108,6 +108,28 @@ class T4Resources implements AutoCloseable {
         }
     }
 
+    /** Cgroup v2 CPU accounting read inside the container, stamped by the container clock. */
+    Map<String, Map<String, Long>> cpuStat() throws Exception {
+        var result = new TreeMap<String, Map<String, Long>>();
+        for (var entry : containers.entrySet()) {
+            var values = new LinkedHashMap<String, Long>();
+            for (String line :
+                    command(
+                                    "docker",
+                                    "exec",
+                                    entry.getValue(),
+                                    "sh",
+                                    "-c",
+                                    "cat /sys/fs/cgroup/cpu.stat; echo wall_nanos $(date +%s%N)")
+                            .split("\n")) {
+                var pair = line.trim().split("\s+");
+                values.put(pair[0], Long.parseLong(pair[1]));
+            }
+            result.put(entry.getKey(), values);
+        }
+        return result;
+    }
+
     static String command(String... command) throws Exception {
         var process = new ProcessBuilder(command).redirectErrorStream(true).start();
         String result =
