@@ -67,8 +67,8 @@ class CdcRuntime implements AutoCloseable {
 
     void retire() throws IOException {
         try (var owned = CdcGeneration.existing(settings, json)) {
-            if (es.indices().existsAlias(a -> a.name(SearchIndex.ALIAS)).value()
-                    && es.indices()
+            if (indices.admin().existsAlias(a -> a.name(SearchIndex.ALIAS)).value()
+                    && indices.admin()
                             .getAlias(a -> a.name(SearchIndex.ALIAS))
                             .result()
                             .containsKey(settings.index()))
@@ -79,7 +79,7 @@ class CdcRuntime implements AutoCloseable {
                             + " slot_name=?",
                     rs -> {},
                     settings.slot());
-            es.indices().delete(d -> d.index(settings.index()).ignoreUnavailable(true));
+            indices.admin().delete(d -> d.index(settings.index()).ignoreUnavailable(true));
             try (var files = Files.walk(settings.directory())) {
                 for (var file : files.sorted(Comparator.reverseOrder()).toList())
                     Files.delete(file);

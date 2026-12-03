@@ -504,7 +504,7 @@ FROM source
 
     void sync() throws Exception {
         runtime.operations().barrier(Duration.ofMinutes(3));
-        es.indices().refresh(r -> r.index(current.index()));
+        indices.admin().refresh(r -> r.index(current.index()));
     }
 
     Map<String, Object> wal() {

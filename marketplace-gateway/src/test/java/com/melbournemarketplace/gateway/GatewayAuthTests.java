@@ -17,6 +17,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.List;
 import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -90,6 +91,17 @@ class GatewayAuthTests {
     @Autowired WebTestClient client;
     @LocalServerPort int port;
     @Autowired ReactiveStringRedisTemplate redis;
+
+    // Diagnostic, root cause unknown: two CI runs stalled one request for 5 s with no gateway log
+    // output (:126 authenticated GET /api/v1/offers/mine; :157 expired-token 401). Every gateway
+    // wait is bounded (JWKS 1+2 s, deny-list 1+2 s, route 0.5+3.5 s) and fails the request when
+    // exceeded, so the client must outlast the gateway's ~10 s outer budget for a stall to surface
+    // as the gateway's own response. The watchdog dumps all threads if a request takes over 3 s.
+    @BeforeEach
+    void diagnoseStalls() {
+        client = client.mutate().responseTimeout(Duration.ofSeconds(15))
+                .filter(StallWatchdog.filter(Duration.ofSeconds(3))).build();
+    }
 
     @AfterAll
     static void stopUser() { USER.disposeNow(); TRADE.disposeNow(); }

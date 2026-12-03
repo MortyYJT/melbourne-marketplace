@@ -89,9 +89,13 @@ class CdcRebuild {
         awaitSnapshot(timeout);
         long target = barrier(timeout);
         long flushedCheckpoint = progress.checkpoint.lsn();
+        // The expensive refresh happens while Listing is still writable; the one under the lock
+        // only covers writes since the barrier.
+        indices.admin().refresh(r -> r.index(settings.index()));
         // A separate admin connection pauses Listing writes; the CDC role never receives Listing
         // UPDATE.
         admin.setAutoCommit(false);
+        boolean swapSent = false;
         try {
             try (var sql = admin.createStatement()) {
                 sql.execute("SET LOCAL lock_timeout='2s'");
@@ -100,7 +104,8 @@ class CdcRebuild {
             long acquiredAt = System.nanoTime();
             // Sink ACK plus reconciliation is sufficient here; unflushed offsets replay safely.
             checkpointBarrier(Duration.ofSeconds(2));
-            es.indices().refresh(r -> r.index(settings.index()));
+            // Every ES call in the pause is short-bounded; a timeout aborts promote, releasing the lock.
+            indices.paused().refresh(r -> r.index(settings.index()));
             var report = reconcile(admin);
             if (!report.clean())
                 throw new IllegalStateException("CDC reconciliation failed: " + report);
@@ -117,12 +122,32 @@ class CdcRebuild {
             java.nio.file.Files.write(
                     settings.directory().resolve("reconciliation.json"),
                     json.writeValueAsBytes(audit));
-            indices.activate(settings.index());
+            swapSent = true;
+            indices.activateDuringPause(settings.index());
             admin.commit();
             return Duration.ofNanos(System.nanoTime() - acquiredAt);
         } catch (Exception failure) {
             admin.rollback();
-            throw failure;
+            if (!swapSent) throw failure;
+            // ES may still apply a swap whose response timed out, so the outcome is ambiguous.
+            // Either way is consistent (reconcile was clean and the candidate keeps streaming),
+            // but the caller must learn which generation the alias actually serves.
+            java.util.Set<String> serving;
+            try {
+                serving = indices.aliasTargets();
+            } catch (IOException unreadable) {
+                failure.addSuppressed(unreadable);
+                throw failure;
+            }
+            throw new IllegalStateException(
+                    "Promote aborted after the alias swap was sent; observed "
+                            + SearchIndex.ALIAS
+                            + " -> "
+                            + serving
+                            + (serving.contains(settings.index())
+                                    ? " (swap applied: candidate serves after a clean reconcile)"
+                                    : " (swap not observed; a pending update may still apply)"),
+                    failure);
         }
     }
 
