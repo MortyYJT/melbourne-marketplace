@@ -1,0 +1,13 @@
+{
+  "retries" : 4,
+  "injectedStatus" : 429,
+  "recoveryMillis" : 8889.042083,
+  "offsetUnchangedWhileHeld" : true,
+  "bulkDocumentCounts" : [ 50, 50, 50, 50, 50 ],
+  "undurableIdsBeforeRelease" : 49,
+  "reconciliation" : {
+    "changed" : 0,
+    "extra" : 0,
+    "missing" : 0
+  }
+}

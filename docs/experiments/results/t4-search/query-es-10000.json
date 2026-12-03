@@ -1,0 +1,106 @@
+{
+  "startedAt" : "2026-12-03T02:08:32.208088Z",
+  "endedAt" : "2026-12-03T02:08:52.211704Z",
+  "run" : "es",
+  "backend" : "es",
+  "rows" : 10000,
+  "concurrency" : 8,
+  "errors" : 0,
+  "firstError" : "",
+  "overall" : {
+    "p90Millis" : 15.790166,
+    "p50Millis" : 7.967,
+    "p95Millis" : 19.00225,
+    "elapsedSeconds" : 20.003474292,
+    "p99Millis" : 28.380333,
+    "throughputPerSecond" : 856.0512913923363,
+    "samples" : 17124,
+    "maxMillis" : 63.648041
+  },
+  "queries" : {
+    "geo-distance" : {
+      "p90Millis" : 15.876209,
+      "p50Millis" : 8.072584,
+      "p95Millis" : 19.081083,
+      "elapsedSeconds" : 20.003474292,
+      "p99Millis" : 29.334709,
+      "throughputPerSecond" : 285.3504304641121,
+      "samples" : 5708,
+      "maxMillis" : 61.421208
+    },
+    "filters-newest" : {
+      "p90Millis" : 15.271333,
+      "p50Millis" : 7.692458,
+      "p95Millis" : 18.337,
+      "elapsedSeconds" : 20.003474292,
+      "p99Millis" : 27.686333,
+      "throughputPerSecond" : 285.3504304641121,
+      "samples" : 5708,
+      "maxMillis" : 61.5215
+    },
+    "text-newest" : {
+      "p90Millis" : 16.135083,
+      "p50Millis" : 8.130667,
+      "p95Millis" : 19.465958,
+      "elapsedSeconds" : 20.003474292,
+      "p99Millis" : 27.923666,
+      "throughputPerSecond" : 285.3504304641121,
+      "samples" : 5708,
+      "maxMillis" : 63.648041
+    }
+  },
+  "cpuStat" : {
+    "before" : {
+      "es" : {
+        "usage_usec" : 38424810,
+        "user_usec" : 37028241,
+        "system_usec" : 1396568,
+        "nice_usec" : 0,
+        "nr_periods" : 0,
+        "nr_throttled" : 0,
+        "throttled_usec" : 0,
+        "nr_bursts" : 0,
+        "burst_usec" : 0,
+        "wall_nanos" : 1796263712201431673
+      },
+      "pg" : {
+        "usage_usec" : 43937524,
+        "user_usec" : 40333505,
+        "system_usec" : 3604018,
+        "nice_usec" : 0,
+        "nr_periods" : 0,
+        "nr_throttled" : 0,
+        "throttled_usec" : 0,
+        "nr_bursts" : 0,
+        "burst_usec" : 0,
+        "wall_nanos" : 1796263712146918381
+      }
+    },
+    "after" : {
+      "es" : {
+        "usage_usec" : 76457894,
+        "user_usec" : 73183067,
+        "system_usec" : 3274826,
+        "nice_usec" : 0,
+        "nr_periods" : 0,
+        "nr_throttled" : 0,
+        "throttled_usec" : 0,
+        "nr_bursts" : 0,
+        "burst_usec" : 0,
+        "wall_nanos" : 1796263732312838168
+      },
+      "pg" : {
+        "usage_usec" : 44080031,
+        "user_usec" : 40386622,
+        "system_usec" : 3693408,
+        "nice_usec" : 0,
+        "nr_periods" : 0,
+        "nr_throttled" : 0,
+        "throttled_usec" : 0,
+        "nr_bursts" : 0,
+        "burst_usec" : 0,
+        "wall_nanos" : 1796263732264628751
+      }
+    }
+  }
+}

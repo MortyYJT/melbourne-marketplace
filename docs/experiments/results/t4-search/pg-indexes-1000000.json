@@ -1,0 +1,16 @@
+[ {
+  "indexname" : "listings_owner_newest",
+  "indexdef" : "CREATE INDEX listings_owner_newest ON public.listings USING btree (seller_id, created_at DESC, id DESC)"
+}, {
+  "indexname" : "listings_pkey",
+  "indexdef" : "CREATE UNIQUE INDEX listings_pkey ON public.listings USING btree (id)"
+}, {
+  "indexname" : "listings_public_newest",
+  "indexdef" : "CREATE INDEX listings_public_newest ON public.listings USING btree (created_at DESC, id DESC) WHERE ((NOT archived) AND (status = ANY (ARRAY['AVAILABLE'::text, 'RESERVED'::text, 'SOLD'::text])))"
+}, {
+  "indexname" : "listings_public_price",
+  "indexdef" : "CREATE INDEX listings_public_price ON public.listings USING btree (status, price_cents, created_at DESC, id DESC) WHERE (NOT archived)"
+}, {
+  "indexname" : "listings_search_english",
+  "indexdef" : "CREATE INDEX listings_search_english ON public.listings USING gin (to_tsvector('english'::regconfig, ((title || ' '::text) || description)))"
+} ]

@@ -23,6 +23,9 @@ class CdcFaultProxy implements AutoCloseable {
 
     final AtomicReference<Mode> mode = new AtomicReference<>(Mode.NORMAL);
     final AtomicInteger calls = new AtomicInteger();
+    final AtomicInteger retryStatus = new AtomicInteger(429);
+    volatile String holdId;
+    volatile long holdVersion;
     final List<Integer> counts = Collections.synchronizedList(new ArrayList<>());
     final List<Integer> sizes = Collections.synchronizedList(new ArrayList<>());
     final CountDownLatch written = new CountDownLatch(1), release = new CountDownLatch(1);
@@ -96,13 +99,13 @@ class CdcFaultProxy implements AutoCloseable {
                                 if (count == 1)
                                     items.get(0)
                                             .withObject("index")
-                                            .put("status", 429)
+                                            .put("status", retryStatus.get())
                                             .putObject("error")
                                             .put("type", "es_rejected_execution_exception");
                                 for (int i = 1; i < count; i++)
                                     items.addObject()
                                             .putObject("index")
-                                            .put("status", 429)
+                                            .put("status", retryStatus.get())
                                             .putObject("error")
                                             .put("type", "es_rejected_execution_exception");
                                 response =
@@ -111,7 +114,7 @@ class CdcFaultProxy implements AutoCloseable {
                                                 .set("items", items)
                                                 .toString();
                             }
-                            if (current == Mode.HOLD_AFTER_WRITE) {
+                            if (current == Mode.HOLD_AFTER_WRITE && holds(lines)) {
                                 written.countDown();
                                 release.await(30, TimeUnit.SECONDS);
                             }
@@ -128,6 +131,16 @@ class CdcFaultProxy implements AutoCloseable {
                     }
                 });
         server.start();
+    }
+
+    private boolean holds(String[] lines) throws java.io.IOException {
+        if (holdId == null) return true;
+        for (int i = 0; i < lines.length; i += 2) {
+            var metadata = json.readTree(lines[i]).path("index");
+            if (metadata.path("_id").asText().equals(holdId)
+                    && metadata.path("version").asLong() >= holdVersion) return true;
+        }
+        return false;
     }
 
     String uri() {

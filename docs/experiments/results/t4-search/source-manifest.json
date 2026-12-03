@@ -1,0 +1,18 @@
+{
+  "harnessCommit": "b3dc0d736694587281c07035b6fe235a017cf9bf",
+  "sha256": {
+    "marketplace-search/src/main/java/com/melbournemarketplace/search/PgBaseline.java": "721f888354ae028048c651550e3f9bfafa58eb90774d7079c00bf2d986c2e42a",
+    "marketplace-search/src/test/java/com/melbournemarketplace/search/T4Experiment.java": "818c4275e421c4fcb32a45d28f8d835bc3818341fb307dbff41299f2e9b6da50",
+    "marketplace-search/src/test/java/com/melbournemarketplace/search/T4Faults.java": "f439e621c55f540fe98ea178919bbcadc4cab3c796bbba24243129aca29ef83a",
+    "marketplace-search/src/test/java/com/melbournemarketplace/search/T4Resources.java": "d97337ebe143b9b8f038fbe370351ab20c5d879b5d8238b893c5ba52da8eb3c2",
+    "marketplace-search/src/test/java/com/melbournemarketplace/search/T4Stats.java": "f2af8703e574f4e391d97489f9b9db27da8e26babe7d97841f1461946cef7a9d",
+    "marketplace-search/src/test/java/com/melbournemarketplace/search/T4StatsTests.java": "bca97210c4332edcdd93b6e93552c2df656c1eed50795f9b8d20422528720614",
+    "marketplace-search/src/test/java/com/melbournemarketplace/search/CdcFaultProxy.java": "adfa7250f173c7c1713d5cae5ac2f15943c3f17ffc8c2ed2a0f2083da82017ed",
+    "marketplace-search/src/test/java/com/melbournemarketplace/search/CdcCrashWorker.java": "d6be13ca85e44d25e0003c3f40ee3d9c0854d413f1d45ab3e2a4ddbcc7345f49",
+    "marketplace-search/pom.xml": "829ced155e55a77a8d9f1316941881df78355b402ecbbe07db3668a924506ef4",
+    "scripts/t4-summary.py": "0039703018d230b2e892e4bbe30aaf412ff276163e665b3b4c6b095887f606b9",
+    "scripts/t4-experiments.sh": "8c8637bbe124aacaa4e98d1381e67521a2c94ef463bd525e2787443e53df6c42"
+  },
+  "attemptShm64HarnessCommit": "90b078a",
+  "replacedContendedRunCommit": "d26e7c4"
+}

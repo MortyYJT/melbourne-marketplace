@@ -1,0 +1,8 @@
+{
+  "largestCompleted" : 100000,
+  "esState" : "InspectContainerResponse.ContainerState(status=running, running=true, paused=false, restarting=false, oomKilled=false, dead=false, pid=6432, exitCode=0, error=, startedAt=2026-12-03T01:09:11.737924678Z, finishedAt=0001-01-01T00:00:00Z, health=null)",
+  "pgState" : "InspectContainerResponse.ContainerState(status=running, running=true, paused=false, restarting=false, oomKilled=false, dead=false, pid=6730, exitCode=0, error=, startedAt=2026-12-03T01:09:19.933030001Z, finishedAt=0001-01-01T00:00:00Z, health=null)",
+  "status" : "failed",
+  "reason" : "org.opentest4j.AssertionFailedError: \nexpected: 0\n but was: 34",
+  "rows" : 1000000
+}

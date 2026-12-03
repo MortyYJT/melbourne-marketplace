@@ -1,0 +1,64 @@
+{
+  "recoveryMillis" : 10806.766708,
+  "replayedSuperseded" : 1,
+  "after" : {
+    "active" : true,
+    "wal_status" : "reserved",
+    "retained_bytes" : 1911592,
+    "lag_bytes" : 176
+  },
+  "before" : {
+    "active" : false,
+    "wal_status" : "reserved",
+    "retained_bytes" : 232,
+    "lag_bytes" : 232
+  },
+  "backlogChangedIds" : 1000,
+  "reconciliation" : {
+    "changed" : 0,
+    "extra" : 0,
+    "missing" : 0
+  },
+  "durableOffsetUnchangedOnKill" : true,
+  "pausedSamples" : [ {
+    "at" : "2026-12-03T02:10:42.149920Z",
+    "wal" : {
+      "active" : false,
+      "wal_status" : "reserved",
+      "retained_bytes" : 1905632,
+      "lag_bytes" : 1905632
+    }
+  }, {
+    "at" : "2026-12-03T02:10:43.155802Z",
+    "wal" : {
+      "active" : false,
+      "wal_status" : "reserved",
+      "retained_bytes" : 1905632,
+      "lag_bytes" : 1905632
+    }
+  }, {
+    "at" : "2026-12-03T02:10:44.164871Z",
+    "wal" : {
+      "active" : false,
+      "wal_status" : "reserved",
+      "retained_bytes" : 1905632,
+      "lag_bytes" : 1905632
+    }
+  }, {
+    "at" : "2026-12-03T02:10:45.174584Z",
+    "wal" : {
+      "active" : false,
+      "wal_status" : "reserved",
+      "retained_bytes" : 1905632,
+      "lag_bytes" : 1905632
+    }
+  }, {
+    "at" : "2026-12-03T02:10:46.187094Z",
+    "wal" : {
+      "active" : false,
+      "wal_status" : "reserved",
+      "retained_bytes" : 1905632,
+      "lag_bytes" : 1905632
+    }
+  } ]
+}
