@@ -135,7 +135,8 @@ class CdcRebuild {
             java.util.Set<String> serving;
             try {
                 serving = indices.aliasTargets();
-            } catch (IOException unreadable) {
+            } catch (Exception unreadable) {
+                // An ES error response is a RuntimeException; it must not replace the swap failure.
                 failure.addSuppressed(unreadable);
                 throw failure;
             }

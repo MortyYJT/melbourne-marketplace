@@ -298,6 +298,72 @@ class CdcIntegrationTests {
         }
     }
 
+    record SwapOutcome(Throwable failure, String oldIndex, String candidateIndex) {}
+
+    /** Promote through a proxy that delays the alias swap past the pause budget. */
+    SwapOutcome promoteWithDelayedSwap(String failingPrefix) throws Exception {
+        String id = insert();
+        var old = settings("old" + UUID.randomUUID().toString().replace("-", ""));
+        var candidate = settings("new" + UUID.randomUUID().toString().replace("-", ""));
+        var progress = new CdcProgress();
+        try (var oldEngine = engine(old, new CdcProgress());
+                var proxy = new DelayingEsProxy("http://" + ES.getHttpHostAddress());
+                var slowRest = new SearchConfiguration().searchRestClient(proxy.uri());
+                var transport =
+                        new co.elastic.clients.transport.rest_client.RestClientTransport(
+                                slowRest,
+                                new co.elastic.clients.json.jackson.JacksonJsonpMapper(json))) {
+            oldEngine.start();
+            version(old, id, 1);
+            indices.activate(old.index());
+            var slowIndices = new SearchIndex(new ElasticsearchClient(transport), json, centroids);
+            try (var owned = CdcGeneration.open(candidate, reader(candidate), indices, json);
+                    var engine = follower(candidate, progress)) {
+                engine.start();
+                var operation =
+                        new CdcRebuild(
+                                candidate, reader(candidate), es, slowIndices, mapper, json,
+                                engine, progress);
+                // The swap request times out (pause budget) but still reaches ES afterwards.
+                proxy.delayedSuffix = "/_aliases";
+                proxy.delay = Duration.ofSeconds(SearchIndex.PAUSED_SOCKET_TIMEOUT_MS / 1000 + 2);
+                proxy.failingPrefix = failingPrefix;
+                Throwable failure;
+                try (var connection = admin.getDataSource().getConnection()) {
+                    failure = catchThrowable(() -> operation.promote(connection, Duration.ofSeconds(45)));
+                }
+                return new SwapOutcome(failure, old.index(), candidate.index());
+            }
+        }
+    }
+
+    @Test
+    void swapTimeoutReadsBackWhichGenerationTheAliasServes() throws Exception {
+        var outcome = promoteWithDelayedSwap(null);
+        assertThat(outcome.failure())
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("Promote aborted after the alias swap was sent; observed "
+                        + SearchIndex.ALIAS + " -> [" + outcome.oldIndex() + "]")
+                .hasMessageContaining("swap not observed; a pending update may still apply");
+        assertThat(chain(outcome.failure())).anyMatch(java.net.SocketTimeoutException.class::isInstance);
+    }
+
+    static List<Throwable> chain(Throwable failure) {
+        var chain = new ArrayList<Throwable>();
+        for (var t = failure; t != null && !chain.contains(t); t = t.getCause()) chain.add(t);
+        return chain;
+    }
+
+    @Test
+    void aliasReadBackErrorKeepsTheOriginalFailure() throws Exception {
+        // An ES error response is a RuntimeException, not an IOException; it must not replace
+        // the swap timeout.
+        var outcome = promoteWithDelayedSwap("/_alias/");
+        assertThat(chain(outcome.failure())).anyMatch(java.net.SocketTimeoutException.class::isInstance);
+        assertThat(outcome.failure().getSuppressed())
+                .anyMatch(co.elastic.clients.elasticsearch._types.ElasticsearchException.class::isInstance);
+    }
+
     @Test
     void rebuildSwapsAliasAfterConcurrentWritesAndReportsMismatchesWithoutPatching()
             throws Exception {
