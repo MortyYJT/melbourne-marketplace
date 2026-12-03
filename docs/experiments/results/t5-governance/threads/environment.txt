@@ -1,0 +1,12 @@
+suite=threads
+workload=publish only (owner publish -> Listing -> Trade authority), open-loop 40/80/160 per s, 5 s warm-up + 15 s measured, 3 repeats
+injected=400 ms delay on every Trade /internal call at the test relay (below the 1.5 s read timeout)
+listing=2 instances; platform arm server.tomcat.threads.max=20; virtual arm spring.threads.virtual.enabled=true; Hikari max 5; governance off
+gateway=reactive Netty event loop in both arms (not a blocking thread model)
+java=21.0.13.1
+started_utc=2026-12-03T01:49:47Z
+finished_utc=2026-12-03T02:06:20Z
+git_head=2226807
+docker_server=29.6.1 vm_cpus=10 vm_memory_bytes=8321515520
+host_cpu=Apple M5 host_cpus=10 host_memory_bytes=25769803776
+host_os=26.7.3

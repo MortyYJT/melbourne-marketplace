@@ -1,0 +1,13 @@
+run,repeat,governance,fault,seconds,wall_ms,fault_started_ms,fault_restored_ms,authority_peak
+matrix-1-false-baseline,1,false,baseline,24,24000.383,NaN,NaN,1
+matrix-1-false-pool,1,false,pool,24,24017.675,4016.300,12006.485,5
+matrix-1-true-baseline,1,true,baseline,24,24000.348,NaN,NaN,1
+matrix-1-true-pool,1,true,pool,24,24000.328,4009.994,12001.833,4
+matrix-2-true-baseline,2,true,baseline,24,24021.195,NaN,NaN,1
+matrix-2-true-pool,2,true,pool,24,24000.366,4006.153,12001.837,5
+matrix-2-false-baseline,2,false,baseline,24,24001.882,NaN,NaN,1
+matrix-2-false-pool,2,false,pool,24,24001.953,4013.265,12005.675,4
+matrix-3-false-baseline,3,false,baseline,24,24001.380,NaN,NaN,1
+matrix-3-false-pool,3,false,pool,24,24000.960,4007.958,12002.305,5
+matrix-3-true-baseline,3,true,baseline,24,24011.400,NaN,NaN,1
+matrix-3-true-pool,3,true,pool,24,24020.850,4015.110,12003.992,5

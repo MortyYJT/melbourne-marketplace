@@ -1,0 +1,14 @@
+recording,cause,park_events,park_seconds,max_park_seconds
+matrix-1-false-pool.jfr,hikari-acquire,153,251.837,7.271
+matrix-1-false-pool.jfr,idle-worker,287,582.705,3.003
+matrix-1-false-pool.jfr,other,3,0.034,0.012
+matrix-1-false-pool.jfr,single-flight-join,41,24.220,6.137
+matrix-1-true-pool.jfr,hikari-acquire,143,204.615,7.250
+matrix-1-true-pool.jfr,idle-worker,284,574.988,3.029
+matrix-1-true-pool.jfr,single-flight-join,99,68.642,6.932
+matrix-2-false-pool.jfr,hikari-acquire,137,210.061,7.447
+matrix-2-false-pool.jfr,idle-worker,284,609.290,3.000
+matrix-2-false-pool.jfr,single-flight-join,66,61.890,7.054
+matrix-3-false-pool.jfr,hikari-acquire,145,207.518,7.250
+matrix-3-false-pool.jfr,idle-worker,284,614.401,2.998
+matrix-3-false-pool.jfr,single-flight-join,104,61.591,6.894

@@ -1,0 +1,32 @@
+SELECT * FROM listings WHERE NOT archived AND status='AVAILABLE' ORDER BY created_at DESC,id DESC LIMIT 10
+Limit  (cost=0.28..2.80 rows=10 width=606) (actual time=0.009..0.011 rows=10 loops=1)
+  Buffers: shared hit=4
+  ->  Index Scan using listings_public_newest on listings  (cost=0.28..1317.73 rows=5240 width=606) (actual time=0.008..0.010 rows=10 loops=1)
+        Filter: (status = 'AVAILABLE'::text)
+        Buffers: shared hit=4
+Planning:
+  Buffers: shared hit=266
+Planning Time: 0.206 ms
+Execution Time: 0.020 ms
+SELECT count(*) FROM listings WHERE NOT archived AND status='AVAILABLE'
+Aggregate  (cost=527.10..527.11 rows=1 width=8) (actual time=0.865..0.865 rows=1 loops=1)
+  Buffers: shared hit=447
+  ->  Seq Scan on listings  (cost=0.00..514.00 rows=5240 width=0) (actual time=0.004..0.741 rows=5240 loops=1)
+        Filter: ((NOT archived) AND (status = 'AVAILABLE'::text))
+        Rows Removed by Filter: 120
+        Buffers: shared hit=447
+Planning:
+  Buffers: shared hit=6
+Planning Time: 0.029 ms
+Execution Time: 0.872 ms
+SELECT * FROM listings WHERE NOT archived AND status='AVAILABLE' AND category='furniture' ORDER BY price_cents,created_at DESC,id DESC LIMIT 10
+Limit  (cost=0.28..3.04 rows=10 width=606) (actual time=0.008..0.010 rows=10 loops=1)
+  Buffers: shared hit=4
+  ->  Index Scan using listings_public_price on listings  (cost=0.28..1447.03 rows=5240 width=606) (actual time=0.007..0.009 rows=10 loops=1)
+        Index Cond: (status = 'AVAILABLE'::text)
+        Filter: ((category)::text = 'furniture'::text)
+        Buffers: shared hit=4
+Planning:
+  Buffers: shared hit=5
+Planning Time: 0.056 ms
+Execution Time: 0.016 ms

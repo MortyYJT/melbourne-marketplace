@@ -1,0 +1,26 @@
+started=2026-12-03T04:15:07.164076Z
+source=2226807 + test-only T5 harness
+java=21.0.13.1 (OpenJDK 64-Bit Server VM)
+os=Mac OS X 26.7.3 aarch64
+processes=2 Listing JVMs + 1 Trade + 1 Gateway on the macOS host (no container, no CPU quota, so no CFS throttling); loopback ports 23080-23089
+app_jvm_flags=-Xmx160m -XX:+UseSerialGC -XX:MaxMetaspaceSize=96m -XX:MaxDirectMemorySize=32m(gateway 64m) -XX:ReservedCodeCacheSize=48m -Xss512k -XX:ActiveProcessorCount=2
+app_pools=Tomcat max 50 platform threads per Listing/Trade instance; Hikari max 5/min-idle 1 per instance (server-lite value); Hikari connection-timeout default
+containers=postgres:17 384MiB shared_buffers=64MB max_connections=50; cache redis:7.4 16MiB maxmemory 8mb allkeys-lru; auth redis:7.4 32MiB maxmemory 12mb noeviction; no --cpus
+auth=64 synthetic RS256 users from a JWKS fixture; real gateway/service JWT validation and denylist reads; no User JVM
+transport=test-only round-robin HTTP relay in front of the 2 Listing JVMs; Trade relay injects authority delay and counts concurrent /internal calls; two TCP relays to the same cache Redis isolate limiter vs listing-cache callers
+mq=off; synchronous publication and Trade DB/outbox audited after each run; asynchronous Listing projection not measured
+load_generator=co-located parent JVM (-Xmx512m, ActiveProcessorCount 4), one virtual thread per scheduled operation; open-loop arrival schedule, seed 503
+load_mix=40 logical ops/s: 30% browse, 40% Zipf(1.1) detail over 63 listings, 10% offer, 10% trade (offer+accept+pay+cancel), 10% publish
+window=6 s warm-up then 24 s measured (4 s pre, 8 s fault, 12 s recovery); trade-down 30 s; governance order alternates per repetition
+jfr_on_listing_a_pool_fault=false
+faults=baseline,pool
+repeats_requested=3
+smoke=false
+started_utc=2026-12-03T04:07:53Z
+finished_utc=2026-12-03T04:16:13Z
+git_head=667963e
+docker_server=29.6.1 vm_cpus=10 vm_memory_bytes=8321515520
+host_cpu=Apple M5 host_cpus=10 host_memory_bytes=25769803776
+host_os=26.7.3
+listing_hikari_connection_timeout_ms=3000 (uncommitted variant on top of git_head; the committed value is 1000)
+correction (review): the "source=2226807" and "Hikari connection-timeout default" lines above were written by the harness template; this suite ran 667963e with the Listing value changed locally to 3000
