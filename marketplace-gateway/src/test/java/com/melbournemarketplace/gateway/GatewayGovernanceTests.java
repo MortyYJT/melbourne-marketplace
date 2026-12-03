@@ -201,6 +201,34 @@ class GatewayGovernanceTests {
     }
 
     @Test
+    void cancelledProbeDoesNotBlockLaterProbes() throws Exception {
+        // A probe whose caller disconnects never completes; its CAS slot must still expire.
+        var calls = new AtomicInteger();
+        var bucket =
+                new GatewayTokenBucket(null) {
+                    @Override
+                    Mono<Long> take(java.util.List<String> keys, java.util.List<Limit> limits) {
+                        calls.incrementAndGet();
+                        return Mono.never();
+                    }
+                };
+        var admission =
+                new GatewayGovernance().admission(bucket, problems, new SimpleMeterRegistry(), false);
+        org.springframework.cloud.gateway.filter.GatewayFilterChain chain = exchange -> Mono.empty();
+        admission.filter(request("192.0.2.6"), chain).block(Duration.ofSeconds(1));
+        Thread.sleep(1100);
+        var probe = admission.filter(request("192.0.2.6"), chain).subscribe();
+        Thread.sleep(50);
+        probe.dispose();
+        assertThat(calls).hasValue(2);
+        admission.filter(request("192.0.2.6"), chain).block(Duration.ofSeconds(1));
+        assertThat(calls).hasValue(2);
+        Thread.sleep(250);
+        admission.filter(request("192.0.2.6"), chain).subscribe().dispose();
+        assertThat(calls).hasValue(3);
+    }
+
+    @Test
     void forwardedIpIsUsedOnlyOnTrustedProxyDeployment() {
         var exchange =
                 MockServerWebExchange.from(

@@ -71,7 +71,8 @@ supports these statements:
   to 14–19% with no shared resource near exhaustion: a cost, not a win, at this load.
 - With Trade timing out, governance turned 1.5 s failures into ~12 ms failures and halved
   in-flight calls to Trade; recovery took 3–4 s longer on average (breaker open window).
-- A hung limiter Redis failed open with no errors but ~200 ms added per gateway call.
+- A hung limiter Redis failed open with no errors but ~200 ms added per gateway call
+  (M5-02F: 1 s skip plus a single re-probe).
 - No fault ever produced a DB invariant violation (48 matrix runs plus every
   comparison run).
 - The diagnosis case located a real bottleneck, but the candidate fix measured worse
@@ -94,7 +95,7 @@ multi-gateway limits.
    global per-listing limit would need a shared counter and adds a Redis hop to every
    detail read; ADR-012 chose not to.
 4. **What happens if the limiter Redis hangs?** Every admission waits up to 200 ms then
-   fails open; the queue is bounded so heap stays flat. Users see added latency, not
+   fails open (M5-02F: 1 s skip plus a single re-probe); the queue is bounded so heap stays flat. Users see added latency, not
    errors and not 429s.
 5. **Why can a breaker make things worse?** If the dependency is slow but still
    succeeding and nothing shared is exhausted, opening converts successes into 503s.

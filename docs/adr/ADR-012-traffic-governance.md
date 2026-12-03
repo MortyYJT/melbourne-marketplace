@@ -147,7 +147,10 @@ Evidence: [T5 report](../experiments/t5-governance.md) §2 and §6.
   1 s. When the window ends, only the request that wins a compare-and-set on the
   window deadline probes Redis, with the 200 ms deadline as its slot; concurrent
   requests keep skipping. A failed probe re-arms the 1 s window; any success ends the
-  degraded state. Skipped admissions count in the existing
+  degraded state. Calls already in flight when Redis hangs each still pay up to 200 ms
+  once; the one-probe-per-window behaviour applies after the first failure. A probe whose
+  caller disconnects never completes, but its slot still expires after 200 ms. Skipped
+  admissions count in the existing
   `marketplace.limiter.unavailable` metric. State is one `AtomicLong` and one flag per
   gateway; no new library. The first version re-probed with every request that arrived
   when the window ended: 15.3% of single-call operations exceeded 150 ms in the
