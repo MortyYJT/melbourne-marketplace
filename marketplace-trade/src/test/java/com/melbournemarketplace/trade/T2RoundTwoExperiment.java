@@ -43,42 +43,55 @@ class T2RoundTwoExperiment {
     static final String EXPERIMENT = "t2r2";
     static final String NAMESRV = "127.0.0.1:39876", GROUP = "listing-tradability-v1";
     static final String TOPIC = "trade_listing_tradability_v1", DLQ = "%DLQ%" + GROUP;
-    static final Network NETWORK = Network.newNetwork();
-    static final PostgreSQLContainer<?> TRADE_PG = BenchHost.pinned(new PostgreSQLContainer<>("postgres:17")
-            .withDatabaseName("trade_db").withUsername("trade_svc").withPassword("test-only-password")
-            .withCommand("postgres", "-c", "track_commit_timestamp=on", "-c", "shared_buffers=128MB", "-c", "max_connections=200"),
-            EXPERIMENT, System.getProperty("t2.tradePgCpus", "2,3"), 1024, 256);
-    static final PostgreSQLContainer<?> LISTING_PG = BenchHost.pinned(new PostgreSQLContainer<>("postgres:17")
-            .withCommand("postgres", "-c", "track_commit_timestamp=on", "-c", "shared_buffers=128MB"),
-            EXPERIMENT, System.getProperty("t2.listingPgCpus", "4,5"), 1024, 256);
-    static final GenericContainer<?> REDIS = BenchHost.pinned(new GenericContainer<>("redis:7.4").withExposedPorts(6379),
-            EXPERIMENT, System.getProperty("t2.redisCpus", "6"), 256, 0);
-    static final GenericContainer<?> NAMESRV_CONTAINER = BenchHost.pinned(new FixedHostPortGenericContainer<>("apache/rocketmq:5.3.2")
-            .withFixedExposedPort(39876, 9876).withNetwork(NETWORK).withNetworkAliases("namesrv")
-            .withEnv("JAVA_OPT_EXT", "-Xms32m -Xmx48m -Xmn16m -XX:-UseConcMarkSweepGC -XX:+UseSerialGC -XX:MaxDirectMemorySize=16m -XX:ActiveProcessorCount=2")
-            .withCommand("sh", "mqnamesrv").waitingFor(Wait.forLogMessage(".*Name Server boot success.*\\n", 1)),
-            EXPERIMENT, System.getProperty("t2.namesrvCpus", "7"), 256, 0);
-    static final GenericContainer<?> BROKER = BenchHost.pinned(new FixedHostPortGenericContainer<>("apache/rocketmq:5.3.2")
-            .withFixedExposedPort(33911, 33911).withFixedExposedPort(33909, 33909).withNetwork(NETWORK)
-            .withEnv("NAMESRV_ADDR", "namesrv:9876")
-            .withEnv("JAVA_OPT_EXT", "-Xms96m -Xmx128m -Xmn32m -XX:-UseG1GC -XX:+UseSerialGC -XX:MaxDirectMemorySize=64m -XX:ActiveProcessorCount=2")
-            .withCopyFileToContainer(MountableFile.forHostPath(Path.of("../deploy/rocketmq-broker.conf")), "/tmp/source.conf")
-            .withCommand("sh", "-c", "cat /tmp/source.conf >/tmp/broker.conf; printf '\\nlistenPort=33911\\nbrokerIP1=127.0.0.1\\n"
-                    + "messageDelayLevel=1s 1s 1s 1s 1s 1s 1s 1s 1s 1s 1s 1s 1s 1s 1s 1s 1s 1s\\n' >>/tmp/broker.conf;"
-                    + " exec sh mqbroker -c /tmp/broker.conf")
-            .waitingFor(Wait.forLogMessage(".*The broker.*boot success.*\\n", 1)).withStartupTimeout(Duration.ofMinutes(2)),
-            EXPERIMENT, System.getProperty("t2.brokerCpus", "8,9"), 512, 0);
+    /**
+     * Containers start on the first infra() call, never in a static initializer: Trade's MyBatis package
+     * scan initializes every class in this package (nested ones included) during ordinary verify.
+     */
+    static final class Infra {
+        final Network NETWORK = Network.newNetwork();
+        final PostgreSQLContainer<?> TRADE_PG = BenchHost.pinned(new PostgreSQLContainer<>("postgres:17")
+                .withDatabaseName("trade_db").withUsername("trade_svc").withPassword("test-only-password")
+                .withCommand("postgres", "-c", "track_commit_timestamp=on", "-c", "shared_buffers=128MB", "-c", "max_connections=200"),
+                EXPERIMENT, System.getProperty("t2.tradePgCpus", "2,3"), 1024, 256);
+        final PostgreSQLContainer<?> LISTING_PG = BenchHost.pinned(new PostgreSQLContainer<>("postgres:17")
+                .withCommand("postgres", "-c", "track_commit_timestamp=on", "-c", "shared_buffers=128MB"),
+                EXPERIMENT, System.getProperty("t2.listingPgCpus", "4,5"), 1024, 256);
+        final GenericContainer<?> REDIS = BenchHost.pinned(new GenericContainer<>("redis:7.4").withExposedPorts(6379),
+                EXPERIMENT, System.getProperty("t2.redisCpus", "6"), 256, 0);
+        final GenericContainer<?> NAMESRV_CONTAINER = BenchHost.pinned(new FixedHostPortGenericContainer<>("apache/rocketmq:5.3.2")
+                .withFixedExposedPort(39876, 9876).withNetwork(NETWORK).withNetworkAliases("namesrv")
+                .withEnv("JAVA_OPT_EXT", "-Xms32m -Xmx48m -Xmn16m -XX:-UseConcMarkSweepGC -XX:+UseSerialGC -XX:MaxDirectMemorySize=16m -XX:ActiveProcessorCount=2")
+                .withCommand("sh", "mqnamesrv").waitingFor(Wait.forLogMessage(".*Name Server boot success.*\\n", 1)),
+                EXPERIMENT, System.getProperty("t2.namesrvCpus", "7"), 256, 0);
+        final GenericContainer<?> BROKER = BenchHost.pinned(new FixedHostPortGenericContainer<>("apache/rocketmq:5.3.2")
+                .withFixedExposedPort(33911, 33911).withFixedExposedPort(33909, 33909).withNetwork(NETWORK)
+                .withEnv("NAMESRV_ADDR", "namesrv:9876")
+                .withEnv("JAVA_OPT_EXT", "-Xms96m -Xmx128m -Xmn32m -XX:-UseG1GC -XX:+UseSerialGC -XX:MaxDirectMemorySize=64m -XX:ActiveProcessorCount=2")
+                .withCopyFileToContainer(MountableFile.forHostPath(Path.of("../deploy/rocketmq-broker.conf")), "/tmp/source.conf")
+                .withCommand("sh", "-c", "cat /tmp/source.conf >/tmp/broker.conf; printf '\\nlistenPort=33911\\nbrokerIP1=127.0.0.1\\n"
+                        + "messageDelayLevel=1s 1s 1s 1s 1s 1s 1s 1s 1s 1s 1s 1s 1s 1s 1s 1s 1s 1s\\n' >>/tmp/broker.conf;"
+                        + " exec sh mqbroker -c /tmp/broker.conf")
+                .waitingFor(Wait.forLogMessage(".*The broker.*boot success.*\\n", 1)).withStartupTimeout(Duration.ofMinutes(2)),
+                EXPERIMENT, System.getProperty("t2.brokerCpus", "8,9"), 512, 0);
 
-    static {
-        Startables.deepStart(TRADE_PG, LISTING_PG, REDIS, NAMESRV_CONTAINER).join();
-        BROKER.dependsOn(NAMESRV_CONTAINER).start();
+        {
+            Startables.deepStart(TRADE_PG, LISTING_PG, REDIS, NAMESRV_CONTAINER).join();
+            BROKER.dependsOn(NAMESRV_CONTAINER).start();
+        }
+    }
+
+    private static Infra infra;
+
+    static synchronized Infra infra() {
+        if (infra == null) infra = new Infra();
+        return infra;
     }
 
     @DynamicPropertySource
     static void database(DynamicPropertyRegistry properties) {
-        properties.add("spring.datasource.url", TRADE_PG::getJdbcUrl);
-        properties.add("spring.datasource.username", TRADE_PG::getUsername);
-        properties.add("spring.datasource.password", TRADE_PG::getPassword);
+        properties.add("spring.datasource.url", infra().TRADE_PG::getJdbcUrl);
+        properties.add("spring.datasource.username", infra().TRADE_PG::getUsername);
+        properties.add("spring.datasource.password", infra().TRADE_PG::getPassword);
         properties.add("spring.datasource.hikari.maximum-pool-size", () -> 24);
     }
 
@@ -126,8 +139,8 @@ class T2RoundTwoExperiment {
         var command = java("160m");
         command.addAll(List.of("-Dt2.worker.dir=" + work, "-Dt2.worker.mode=" + mode, "-Dt2.worker.ready=" + ready, "-Dt2.worker.pollMs=" + pollMs,
                 "-cp", BenchHost.childClasspath(workerClasses()), T2PublisherWorker.class.getName(), "--spring.main.web-application-type=none",
-                "--spring.main.banner-mode=off", "--spring.datasource.url=" + TRADE_PG.getJdbcUrl(), "--spring.datasource.username=" + TRADE_PG.getUsername(),
-                "--spring.datasource.password=" + TRADE_PG.getPassword(), "--marketplace.mq.enabled=false", "--marketplace.trade.expiry-scan.enabled=false"));
+                "--spring.main.banner-mode=off", "--spring.datasource.url=" + infra().TRADE_PG.getJdbcUrl(), "--spring.datasource.username=" + infra().TRADE_PG.getUsername(),
+                "--spring.datasource.password=" + infra().TRADE_PG.getPassword(), "--marketplace.mq.enabled=false", "--marketplace.trade.expiry-scan.enabled=false"));
         var process = new ProcessBuilder(command).redirectErrorStream(true)
                 .redirectOutput(ProcessBuilder.Redirect.appendTo(work.resolve("publisher-" + index + ".log").toFile())).start();
         await().atMost(Duration.ofSeconds(60)).until(() -> Files.exists(work.resolve(ready)) || !process.isAlive());
@@ -163,9 +176,9 @@ class T2RoundTwoExperiment {
         Path log = work.resolve("listing.log");
         long offset = Files.exists(log) ? Files.size(log) : 0;
         var command = java("160m");
-        command.addAll(List.of("-jar", jar.toString(), "--server.port=0", "--spring.datasource.url=" + LISTING_PG.getJdbcUrl(),
-                "--spring.datasource.username=" + LISTING_PG.getUsername(), "--spring.datasource.password=" + LISTING_PG.getPassword(),
-                "--marketplace.redis.address=redis://" + REDIS.getHost() + ":" + REDIS.getMappedPort(6379),
+        command.addAll(List.of("-jar", jar.toString(), "--server.port=0", "--spring.datasource.url=" + infra().LISTING_PG.getJdbcUrl(),
+                "--spring.datasource.username=" + infra().LISTING_PG.getUsername(), "--spring.datasource.password=" + infra().LISTING_PG.getPassword(),
+                "--marketplace.redis.address=redis://" + infra().REDIS.getHost() + ":" + infra().REDIS.getMappedPort(6379),
                 "--marketplace.mq.enabled=true", "--marketplace.mq.name-server=" + NAMESRV));
         var process = new ProcessBuilder(command).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.appendTo(log.toFile())).start();
         await().atMost(Duration.ofSeconds(60)).pollInterval(Duration.ofMillis(250)).until(() -> !process.isAlive() || appended(log, offset).contains("Started ListingApplication"));
@@ -199,7 +212,7 @@ class T2RoundTwoExperiment {
     void mqadmin(String... arguments) throws Exception {
         var command = new ArrayList<>(List.of("env", "JAVA_OPT_EXT=-Xms32m -Xmx64m", "sh", "mqadmin"));
         command.addAll(List.of(arguments));
-        var result = BROKER.execInContainer(command.toArray(String[]::new));
+        var result = infra().BROKER.execInContainer(command.toArray(String[]::new));
         assertThat(result.getExitCode()).as(result.getStdout() + result.getStderr()).isZero();
     }
 
@@ -308,7 +321,7 @@ class T2RoundTwoExperiment {
         // Baselines first: a stopped container has no readable cgroup (its counters restart with it).
         var cpuBefore = BenchHost.cpuStats(containers);
         var jvmBefore = childCpu(pubs);
-        if (name.equals("broker-down")) BROKER.getDockerClient().stopContainerCmd(BROKER.getContainerId()).exec();
+        if (name.equals("broker-down")) infra().BROKER.getDockerClient().stopContainerCmd(infra().BROKER.getContainerId()).exec();
         if (name.equals("consumer-crash-before-commit")) listing.update("INSERT INTO t2r2_hold VALUES (?)", ids.getFirst());
         if (name.equals("consumer-retry-dlq")) for (UUID id : selected) listing.update("INSERT INTO t2r2_fail VALUES (?)", id);
         // A slowed consumer (50 ms per projection) keeps pulled messages queued locally, so it still
@@ -327,7 +340,7 @@ class T2RoundTwoExperiment {
                     Thread.sleep(Math.max(0, Duration.ofMinutes(outageMinutes).toMillis() - elapsed / 1_000_000));
                     evidence.put("brokerStoppedSeconds", (System.nanoTime() - phaseStart) / 1e9);
                     repairAt = System.nanoTime();
-                    BROKER.getDockerClient().startContainerCmd(BROKER.getContainerId()).exec();
+                    infra().BROKER.getDockerClient().startContainerCmd(infra().BROKER.getContainerId()).exec();
                 }
                 case "crash-before-send", "crash-before-writeback" -> {
                     var crashed = pubs.getFirst();
@@ -366,9 +379,9 @@ class T2RoundTwoExperiment {
                     await().atMost(Duration.ofSeconds(120)).until(() -> ledger.projectionEvents() - ledger.unprocessed() >= count / 2);
                     // Pull requests piggy-back offset commits, so pause the broker: the consumer keeps committing
                     // already-pulled messages in its DB but cannot report their offsets. Then SIGKILL it.
-                    var docker = BROKER.getDockerClient();
+                    var docker = infra().BROKER.getDockerClient();
                     long processedAtPause = ledger.projectionEvents() - ledger.unprocessed();
-                    docker.pauseContainerCmd(BROKER.getContainerId()).exec();
+                    docker.pauseContainerCmd(infra().BROKER.getContainerId()).exec();
                     try {
                         await().atMost(Duration.ofSeconds(30)).until(() -> listing.queryForObject(
                                 "SELECT count(*) FROM inbox WHERE received_at>=?", Long.class, ledger.listingStart) >= processedAtPause + 20);
@@ -377,7 +390,7 @@ class T2RoundTwoExperiment {
                         kill(consumer);
                     } finally {
                         listing.update("DELETE FROM t2r2_slow");
-                        docker.unpauseContainerCmd(BROKER.getContainerId()).exec();
+                        docker.unpauseContainerCmd(infra().BROKER.getContainerId()).exec();
                     }
                     repairAt = System.nanoTime();
                     consumer = consumer();
@@ -413,9 +426,9 @@ class T2RoundTwoExperiment {
                     for (UUID e : failing) before.put(e, trade.queryForObject("SELECT payload::text FROM outbox WHERE event_id=?", String.class, e));
                     Files.deleteIfExists(work.resolve("fail-active"));
                     repairAt = System.nanoTime();
-                    TRADE_PG.copyFileToContainer(MountableFile.forHostPath(Path.of("scripts/replay-outbox.sql")), "/tmp/replay-outbox.sql");
+                    infra().TRADE_PG.copyFileToContainer(MountableFile.forHostPath(Path.of("scripts/replay-outbox.sql")), "/tmp/replay-outbox.sql");
                     for (UUID e : failing) {
-                        var replay = TRADE_PG.execInContainer("psql", "-U", TRADE_PG.getUsername(), "-d", TRADE_PG.getDatabaseName(),
+                        var replay = infra().TRADE_PG.execInContainer("psql", "-U", infra().TRADE_PG.getUsername(), "-d", infra().TRADE_PG.getDatabaseName(),
                                 "-v", "ON_ERROR_STOP=1", "-v", "event_id=" + e, "-f", "/tmp/replay-outbox.sql");
                         assertThat(replay.getExitCode()).as(replay.getStderr()).isZero();
                         assertThat(replay.getStdout()).contains(e.toString()).contains("PENDING");
@@ -496,11 +509,11 @@ class T2RoundTwoExperiment {
     void roundTwo() throws Exception {
         Files.createDirectories(work);
         Files.createDirectories(output);
-        containers.putAll(Map.of("trade-pg", TRADE_PG, "listing-pg", LISTING_PG, "redis", REDIS, "namesrv", NAMESRV_CONTAINER, "broker", BROKER));
+        containers.putAll(Map.of("trade-pg", infra().TRADE_PG, "listing-pg", infra().LISTING_PG, "redis", infra().REDIS, "namesrv", infra().NAMESRV_CONTAINER, "broker", infra().BROKER));
         var pool = new com.zaxxer.hikari.HikariDataSource();
-        pool.setJdbcUrl(LISTING_PG.getJdbcUrl());
-        pool.setUsername(LISTING_PG.getUsername());
-        pool.setPassword(LISTING_PG.getPassword());
+        pool.setJdbcUrl(infra().LISTING_PG.getJdbcUrl());
+        pool.setUsername(infra().LISTING_PG.getUsername());
+        pool.setPassword(infra().LISTING_PG.getPassword());
         pool.setMaximumPoolSize(writers + 2);
         listing = new JdbcTemplate(pool);
         Flyway.configure().dataSource(pool).locations("filesystem:../marketplace-listing/src/main/resources/db/migration").load().migrate();
@@ -520,6 +533,8 @@ class T2RoundTwoExperiment {
                 "publishers", publishers, "pollMs", pollMs, "brokerMinutes", outageMinutes, "recoverySeconds", windowSeconds,
                 "scaleWindowSeconds", scaleWindowSeconds, "failedReps", failedReps));
         environment.put("firstRep", firstRep);
+        environment.put("testOnlyIndexes", trade.queryForList(
+                "SELECT indexname FROM pg_indexes WHERE schemaname='public' AND indexname LIKE 't2r2\\_%' ORDER BY 1", String.class));
         environment.put("phases", phases);
         Files.writeString(output.resolve("environment.json"), pretty.writeValueAsString(environment) + "\n");
         var replayTemplate = new RocketMQTemplate();

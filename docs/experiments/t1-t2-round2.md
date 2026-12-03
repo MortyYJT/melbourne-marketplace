@@ -495,9 +495,12 @@ was measured but is not part of any latency: invariant time was 1–70 s per fau
 phase and 157–466 s for scale, and it grows with every row left in the database
 (attempt 1 above shows the extreme), so a fresh database per repetition is the safe
 default.
-The harness now creates a test-only `outbox(aggregate_id)` index for future runs.
-It was not part of these results, so these numbers include none of its write
-overhead.
+The harness now creates a test-only `outbox(aggregate_id)` index for future runs
+(`T2Ledger.install`, test sources only; no production migration). A sanity run of
+the `duplicate` phase with it recorded the index in `environment.json`
+(`testOnlyIndexes`), reconciled to zero, and took 0.5 s for the invariant check
+against 26–67 s without it. The committed results were produced without the index,
+so they include none of its write overhead.
 
 ### Footprint and limits
 
