@@ -5,172 +5,172 @@ pg-serial is the PG run with max_parallel_workers_per_gather=0 for the baseline 
 
 | Rows | Run | Samples | P50 ms | P90 ms | P95 ms | P99 ms | Share >= 40 ms | Achieved reads/s | Errors |
 |---:|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| 10,000 | es | 14,272 | 10.08 | 18.18 | 21.44 | 31.25 | 0.3% | 713.5 | 0 |
-| 10,000 | pg | 18,541 | 7.45 | 14.93 | 18.21 | 25.19 | 0.0% | 926.7 | 0 |
-| 10,000 | pg-serial | 22,889 | 6.35 | 11.09 | 13.38 | 19.00 | 0.0% | 1144.2 | 0 |
-| 100,000 | es | 21,879 | 6.82 | 10.72 | 12.23 | 16.01 | 0.0% | 1093.6 | 0 |
-| 100,000 | pg | 3,845 | 24.27 | 104.99 | 116.16 | 133.12 | 35.7% | 191.8 | 0 |
-| 100,000 | pg-serial | 4,010 | 22.99 | 97.57 | 106.53 | 132.54 | 34.1% | 200.1 | 0 |
-| 1,000,000 | es | 9,680 | 14.31 | 29.47 | 33.67 | 42.48 | 1.6% | 483.6 | 0 |
-| 1,000,000 | pg | 240 | 209.69 | 1586.47 | 1755.51 | 2595.90 | 87.9% | 11.3 | 0 |
-| 1,000,000 | pg-serial | 96 | 61.45 | 5417.76 | 5590.42 | 5674.04 | 58.3% | 4.6 | 0 |
+| 10,000 | es | 17,124 | 7.97 | 15.79 | 19.00 | 28.38 | 0.3% | 856.1 | 0 |
+| 10,000 | pg | 21,619 | 6.70 | 11.88 | 14.22 | 20.04 | 0.0% | 1080.5 | 0 |
+| 10,000 | pg-serial | 23,039 | 6.34 | 10.87 | 13.06 | 18.60 | 0.0% | 1151.7 | 0 |
+| 100,000 | es | 24,531 | 6.16 | 9.31 | 10.48 | 13.56 | 0.0% | 1226.2 | 0 |
+| 100,000 | pg | 3,787 | 26.03 | 94.32 | 104.61 | 129.95 | 34.2% | 189.0 | 0 |
+| 100,000 | pg-serial | 3,870 | 25.00 | 90.26 | 94.11 | 132.63 | 33.3% | 193.2 | 0 |
+| 1,000,000 | es | 11,553 | 12.58 | 23.12 | 26.05 | 31.58 | 0.1% | 577.2 | 0 |
+| 1,000,000 | pg | 278 | 163.65 | 1572.61 | 1854.46 | 2057.82 | 77.0% | 13.4 | 0 |
+| 1,000,000 | pg-serial | 168 | 100.90 | 3221.63 | 3312.96 | 3481.39 | 58.3% | 7.5 | 0 |
 
 | Rows | Run | Query in mixed load | P50 ms | P90 ms | P95 ms | P99 ms |
 |---:|---|---|---:|---:|---:|---:|
-| 10,000 | es | filters-newest | 9.74 | 17.57 | 20.76 | 31.92 |
-| 10,000 | es | geo-distance | 10.19 | 18.61 | 21.89 | 31.27 |
-| 10,000 | es | text-newest | 10.27 | 18.26 | 21.45 | 31.04 |
-| 10,000 | pg | filters-newest | 6.22 | 11.61 | 13.75 | 18.50 |
-| 10,000 | pg | geo-distance | 9.68 | 19.12 | 22.36 | 28.95 |
-| 10,000 | pg | text-newest | 7.17 | 12.80 | 14.95 | 20.22 |
-| 10,000 | pg-serial | filters-newest | 5.40 | 9.25 | 11.00 | 15.20 |
-| 10,000 | pg-serial | geo-distance | 7.24 | 13.08 | 15.47 | 21.43 |
-| 10,000 | pg-serial | text-newest | 6.41 | 10.78 | 12.75 | 17.92 |
-| 100,000 | es | filters-newest | 6.52 | 10.21 | 11.69 | 15.03 |
-| 100,000 | es | geo-distance | 7.50 | 11.51 | 13.11 | 16.98 |
-| 100,000 | es | text-newest | 6.51 | 10.16 | 11.69 | 15.38 |
-| 100,000 | pg | filters-newest | 23.99 | 38.17 | 41.94 | 55.96 |
-| 100,000 | pg | geo-distance | 85.33 | 119.83 | 127.56 | 158.60 |
-| 100,000 | pg | text-newest | 10.44 | 18.06 | 20.98 | 26.48 |
-| 100,000 | pg-serial | filters-newest | 22.92 | 34.06 | 37.44 | 43.70 |
-| 100,000 | pg-serial | geo-distance | 84.04 | 113.19 | 123.93 | 145.46 |
-| 100,000 | pg-serial | text-newest | 9.94 | 15.59 | 17.93 | 22.05 |
-| 1,000,000 | es | filters-newest | 11.14 | 18.49 | 21.08 | 26.00 |
-| 1,000,000 | es | geo-distance | 25.45 | 35.73 | 39.28 | 48.87 |
-| 1,000,000 | es | text-newest | 10.87 | 17.98 | 20.67 | 25.58 |
-| 1,000,000 | pg | filters-newest | 209.69 | 1542.50 | 1690.28 | 1860.03 |
-| 1,000,000 | pg | geo-distance | 1437.83 | 1755.51 | 1866.05 | 3123.19 |
-| 1,000,000 | pg | text-newest | 46.21 | 55.90 | 59.63 | 76.99 |
-| 1,000,000 | pg-serial | filters-newest | 61.45 | 202.62 | 257.06 | 262.24 |
-| 1,000,000 | pg-serial | geo-distance | 5346.32 | 5598.19 | 5672.27 | 5674.04 |
-| 1,000,000 | pg-serial | text-newest | 24.30 | 36.37 | 49.78 | 54.07 |
+| 10,000 | es | filters-newest | 7.69 | 15.27 | 18.34 | 27.69 |
+| 10,000 | es | geo-distance | 8.07 | 15.88 | 19.08 | 29.33 |
+| 10,000 | es | text-newest | 8.13 | 16.14 | 19.47 | 27.92 |
+| 10,000 | pg | filters-newest | 5.65 | 9.87 | 11.72 | 15.80 |
+| 10,000 | pg | geo-distance | 7.69 | 13.65 | 16.36 | 22.31 |
+| 10,000 | pg | text-newest | 6.71 | 11.59 | 13.87 | 19.49 |
+| 10,000 | pg-serial | filters-newest | 5.36 | 9.25 | 10.88 | 14.62 |
+| 10,000 | pg-serial | geo-distance | 7.22 | 12.24 | 14.92 | 20.59 |
+| 10,000 | pg-serial | text-newest | 6.42 | 10.79 | 13.07 | 18.36 |
+| 100,000 | es | filters-newest | 5.78 | 8.75 | 9.84 | 12.78 |
+| 100,000 | es | geo-distance | 6.56 | 9.80 | 11.00 | 13.90 |
+| 100,000 | es | text-newest | 6.14 | 9.27 | 10.45 | 13.59 |
+| 100,000 | pg | filters-newest | 26.02 | 34.35 | 37.94 | 45.08 |
+| 100,000 | pg | geo-distance | 89.72 | 111.53 | 118.01 | 139.97 |
+| 100,000 | pg | text-newest | 9.73 | 14.86 | 16.41 | 20.99 |
+| 100,000 | pg-serial | filters-newest | 25.00 | 31.29 | 33.02 | 36.37 |
+| 100,000 | pg-serial | geo-distance | 87.00 | 96.52 | 115.17 | 143.85 |
+| 100,000 | pg-serial | text-newest | 9.42 | 13.51 | 14.99 | 18.13 |
+| 1,000,000 | es | filters-newest | 9.69 | 15.22 | 16.93 | 20.85 |
+| 1,000,000 | es | geo-distance | 20.37 | 27.45 | 29.79 | 34.61 |
+| 1,000,000 | es | text-newest | 10.20 | 15.93 | 17.97 | 22.57 |
+| 1,000,000 | pg | filters-newest | 165.45 | 1228.97 | 1520.10 | 2150.41 |
+| 1,000,000 | pg | geo-distance | 1126.44 | 1872.22 | 2009.81 | 2260.23 |
+| 1,000,000 | pg | text-newest | 32.92 | 47.71 | 53.80 | 56.96 |
+| 1,000,000 | pg-serial | filters-newest | 100.90 | 172.08 | 1234.94 | 1401.99 |
+| 1,000,000 | pg-serial | geo-distance | 3038.40 | 3390.06 | 3459.12 | 3481.75 |
+| 1,000,000 | pg-serial | text-newest | 22.95 | 41.20 | 42.88 | 44.03 |
 
 | Rows | Run | Container | Integrated CPU % (one core=100%) | Throttled periods | Throttled ms |
 |---:|---|---|---:|---:|---:|
-| 10,000 | es | es | 192.6 | 0 | 0.0 |
-| 10,000 | es | pg | 0.6 | 0 | 0.0 |
+| 10,000 | es | es | 189.1 | 0 | 0.0 |
+| 10,000 | es | pg | 0.7 | 0 | 0.0 |
 | 10,000 | pg | es | 1.1 | 0 | 0.0 |
-| 10,000 | pg | pg | 189.6 | 0 | 0.0 |
-| 10,000 | pg-serial | es | 1.6 | 0 | 0.0 |
-| 10,000 | pg-serial | pg | 191.6 | 0 | 0.0 |
-| 100,000 | es | es | 173.5 | 0 | 0.0 |
-| 100,000 | es | pg | 0.7 | 0 | 0.0 |
+| 10,000 | pg | pg | 192.3 | 0 | 0.0 |
+| 10,000 | pg-serial | es | 1.2 | 0 | 0.0 |
+| 10,000 | pg-serial | pg | 191.9 | 0 | 0.0 |
+| 100,000 | es | es | 177.3 | 0 | 0.0 |
+| 100,000 | es | pg | 0.6 | 0 | 0.0 |
 | 100,000 | pg | es | 0.9 | 0 | 0.0 |
 | 100,000 | pg | pg | 198.5 | 0 | 0.0 |
 | 100,000 | pg-serial | es | 0.8 | 0 | 0.0 |
-| 100,000 | pg-serial | pg | 198.9 | 0 | 0.0 |
+| 100,000 | pg-serial | pg | 198.6 | 0 | 0.0 |
 | 1,000,000 | es | es | 195.1 | 0 | 0.0 |
-| 1,000,000 | es | pg | 0.9 | 0 | 0.0 |
-| 1,000,000 | pg | es | 0.9 | 0 | 0.0 |
-| 1,000,000 | pg | pg | 187.4 | 0 | 0.0 |
-| 1,000,000 | pg-serial | es | 0.8 | 0 | 0.0 |
-| 1,000,000 | pg-serial | pg | 123.5 | 0 | 0.0 |
+| 1,000,000 | es | pg | 0.7 | 0 | 0.0 |
+| 1,000,000 | pg | es | 0.6 | 0 | 0.0 |
+| 1,000,000 | pg | pg | 176.7 | 0 | 0.0 |
+| 1,000,000 | pg-serial | es | 0.6 | 0 | 0.0 |
+| 1,000,000 | pg-serial | pg | 134.9 | 0 | 0.0 |
 
 | Rows | Run | Query | Custom plans | Generic plans | max_parallel_workers_per_gather |
 |---:|---|---|---:|---:|---|
-| 10,000 | pg | filters-newest | 40 | 6704 | 2 |
-| 10,000 | pg | geo-distance | 40 | 6704 | 2 |
-| 10,000 | pg | text-newest | 6746 | 0 | 2 |
-| 10,000 | pg-serial | filters-newest | 40 | 8245 | 0 |
-| 10,000 | pg-serial | geo-distance | 40 | 8244 | 0 |
-| 10,000 | pg-serial | text-newest | 8285 | 0 | 0 |
-| 100,000 | pg | filters-newest | 40 | 1363 | 2 |
-| 100,000 | pg | geo-distance | 40 | 1361 | 2 |
-| 100,000 | pg | text-newest | 1403 | 0 | 2 |
-| 100,000 | pg-serial | filters-newest | 40 | 1420 | 0 |
-| 100,000 | pg-serial | geo-distance | 40 | 1419 | 0 |
-| 100,000 | pg-serial | text-newest | 1460 | 0 | 0 |
-| 1,000,000 | pg | filters-newest | 32 | 25 | 2 |
-| 1,000,000 | pg | geo-distance | 40 | 17 | 2 |
-| 1,000,000 | pg | text-newest | 58 | 0 | 2 |
-| 1,000,000 | pg-serial | filters-newest | 9 | 0 | 0 |
-| 1,000,000 | pg-serial | geo-distance | 2 | 0 | 0 |
-| 1,000,000 | pg-serial | text-newest | 5 | 0 | 0 |
+| 10,000 | pg | filters-newest | 40 | 7700 | 2 |
+| 10,000 | pg | geo-distance | 40 | 7700 | 2 |
+| 10,000 | pg | text-newest | 7741 | 0 | 2 |
+| 10,000 | pg-serial | filters-newest | 40 | 8413 | 0 |
+| 10,000 | pg-serial | geo-distance | 40 | 8412 | 0 |
+| 10,000 | pg-serial | text-newest | 8453 | 0 | 0 |
+| 100,000 | pg | filters-newest | 40 | 1357 | 2 |
+| 100,000 | pg | geo-distance | 40 | 1356 | 2 |
+| 100,000 | pg | text-newest | 1398 | 0 | 2 |
+| 100,000 | pg-serial | filters-newest | 40 | 1385 | 0 |
+| 100,000 | pg-serial | geo-distance | 40 | 1385 | 0 |
+| 100,000 | pg-serial | text-newest | 1426 | 0 | 0 |
+| 1,000,000 | pg | filters-newest | 38 | 33 | 2 |
+| 1,000,000 | pg | geo-distance | 38 | 31 | 2 |
+| 1,000,000 | pg | text-newest | 71 | 0 | 2 |
+| 1,000,000 | pg-serial | filters-newest | 23 | 5 | 0 |
+| 1,000,000 | pg-serial | geo-distance | 26 | 1 | 0 |
+| 1,000,000 | pg-serial | text-newest | 27 | 0 | 0 |
 
 | Rows | Backend | Query (single client) | Samples | P50 ms | P95 ms | Max ms |
 |---:|---|---|---:|---:|---:|---:|
-| 10,000 | pg | text-newest | 60 | 1.93 | 2.43 | 2.66 |
-| 10,000 | pg | filters-newest | 60 | 1.15 | 1.78 | 4.08 |
-| 10,000 | pg | geo-distance | 60 | 2.99 | 3.53 | 3.96 |
-| 10,000 | es | text-newest | 60 | 2.96 | 4.26 | 4.74 |
-| 10,000 | es | filters-newest | 60 | 1.91 | 2.71 | 3.09 |
-| 10,000 | es | geo-distance | 60 | 2.32 | 3.26 | 3.55 |
-| 100,000 | pg | text-newest | 60 | 2.38 | 3.15 | 4.38 |
-| 100,000 | pg | filters-newest | 60 | 6.28 | 8.73 | 10.05 |
-| 100,000 | pg | geo-distance | 60 | 18.05 | 24.74 | 35.71 |
-| 100,000 | es | text-newest | 60 | 1.17 | 1.54 | 1.90 |
-| 100,000 | es | filters-newest | 60 | 1.23 | 2.13 | 3.05 |
-| 100,000 | es | geo-distance | 60 | 2.09 | 4.49 | 6.83 |
-| 1,000,000 | pg | text-newest | 60 | 7.90 | 9.32 | 13.01 |
-| 1,000,000 | pg | filters-newest | 60 | 102.57 | 126.00 | 138.66 |
-| 1,000,000 | pg | geo-distance | 60 | 315.43 | 349.49 | 359.25 |
-| 1,000,000 | es | text-newest | 60 | 3.18 | 4.09 | 4.33 |
-| 1,000,000 | es | filters-newest | 60 | 3.45 | 4.78 | 5.55 |
-| 1,000,000 | es | geo-distance | 60 | 10.19 | 11.42 | 13.35 |
+| 10,000 | pg | text-newest | 60 | 2.02 | 2.67 | 2.95 |
+| 10,000 | pg | filters-newest | 60 | 1.04 | 1.65 | 1.79 |
+| 10,000 | pg | geo-distance | 60 | 2.79 | 3.52 | 4.15 |
+| 10,000 | es | text-newest | 60 | 2.23 | 2.79 | 5.15 |
+| 10,000 | es | filters-newest | 60 | 1.67 | 2.32 | 6.50 |
+| 10,000 | es | geo-distance | 60 | 1.93 | 2.42 | 2.77 |
+| 100,000 | pg | text-newest | 60 | 2.68 | 2.93 | 3.12 |
+| 100,000 | pg | filters-newest | 60 | 7.01 | 7.46 | 7.63 |
+| 100,000 | pg | geo-distance | 60 | 20.80 | 22.31 | 25.29 |
+| 100,000 | es | text-newest | 60 | 2.79 | 3.29 | 3.62 |
+| 100,000 | es | filters-newest | 60 | 2.03 | 2.80 | 4.09 |
+| 100,000 | es | geo-distance | 60 | 3.35 | 4.02 | 5.09 |
+| 1,000,000 | pg | text-newest | 60 | 7.66 | 8.16 | 18.36 |
+| 1,000,000 | pg | filters-newest | 60 | 109.18 | 130.24 | 140.81 |
+| 1,000,000 | pg | geo-distance | 60 | 2471.03 | 2916.84 | 2972.34 |
+| 1,000,000 | es | text-newest | 60 | 2.73 | 3.46 | 9.81 |
+| 1,000,000 | es | filters-newest | 60 | 1.94 | 2.28 | 2.48 |
+| 1,000,000 | es | geo-distance | 60 | 7.84 | 8.71 | 9.18 |
 
 | Rows | Query | Plan | Execution ms | Planning ms | Workers launched | Scan nodes |
 |---:|---|---|---:|---:|---:|---|
-| 10,000 | text-newest | custom | 1.46 | 0.19 | 0 | Index Scan listings_public_newest; Seq Scan |
-| 10,000 | text-newest | generic | 3.47 | 0.02 | 0 | Bitmap Heap Scan; Bitmap Index Scan listings_search_english; Seq Scan |
-| 10,000 | text-newest | customSerial | 1.16 | 0.11 | 0 | Index Scan listings_public_newest; Seq Scan |
-| 10,000 | filters-newest | custom | 2.17 | 0.14 | 0 | Index Scan listings_public_newest; Seq Scan |
-| 10,000 | filters-newest | generic | 0.54 | 0.01 | 0 | Bitmap Heap Scan; Bitmap Index Scan listings_public_price; Bitmap Index Scan listings_search_english; Seq Scan |
-| 10,000 | filters-newest | customSerial | 2.92 | 0.30 | 0 | Index Scan listings_public_newest; Seq Scan |
-| 10,000 | geo-distance | custom | 2.35 | 0.18 | 0 | Bitmap Heap Scan; Bitmap Index Scan listings_search_english; Seq Scan |
-| 10,000 | geo-distance | generic | 2.86 | 0.02 | 0 | Bitmap Heap Scan; Bitmap Index Scan listings_public_price; Bitmap Index Scan listings_search_english; Seq Scan |
-| 10,000 | geo-distance | customSerial | 2.29 | 0.16 | 0 | Bitmap Heap Scan; Bitmap Index Scan listings_search_english; Seq Scan |
-| 100,000 | text-newest | custom | 1.81 | 0.16 | 0 | Index Scan listings_public_newest; Seq Scan |
-| 100,000 | text-newest | generic | 21.65 | 0.01 | 0 | Bitmap Heap Scan; Bitmap Index Scan listings_search_english; Seq Scan |
-| 100,000 | text-newest | customSerial | 1.96 | 0.12 | 0 | Index Scan listings_public_newest; Seq Scan |
-| 100,000 | filters-newest | custom | 3.36 | 0.17 | 0 | Index Scan listings_public_newest; Seq Scan |
-| 100,000 | filters-newest | generic | 7.10 | 0.01 | 0 | Bitmap Heap Scan; Bitmap Index Scan listings_public_price; Bitmap Index Scan listings_search_english; Seq Scan |
-| 100,000 | filters-newest | customSerial | 3.52 | 0.16 | 0 | Index Scan listings_public_newest; Seq Scan |
-| 100,000 | geo-distance | custom | 20.96 | 0.22 | 2 | Bitmap Heap Scan; Bitmap Index Scan listings_search_english; Seq Scan |
-| 100,000 | geo-distance | generic | 23.02 | 0.02 | 0 | Bitmap Heap Scan; Bitmap Index Scan listings_public_price; Bitmap Index Scan listings_search_english; Seq Scan |
-| 100,000 | geo-distance | customSerial | 30.43 | 0.23 | 0 | Bitmap Heap Scan; Bitmap Index Scan listings_search_english; Seq Scan |
-| 1,000,000 | text-newest | custom | 7.17 | 0.11 | 0 | Index Scan listings_public_newest; Seq Scan |
-| 1,000,000 | text-newest | generic | 456.84 | 0.01 | 2 | Bitmap Heap Scan; Bitmap Index Scan listings_search_english; Seq Scan |
-| 1,000,000 | text-newest | customSerial | 7.84 | 0.17 | 0 | Index Scan listings_public_newest; Seq Scan |
-| 1,000,000 | filters-newest | custom | 11.68 | 0.28 | 0 | Index Scan listings_public_newest; Seq Scan |
-| 1,000,000 | filters-newest | generic | 118.51 | 0.01 | 0 | Bitmap Heap Scan; Bitmap Index Scan listings_public_price; Bitmap Index Scan listings_search_english; Seq Scan |
-| 1,000,000 | filters-newest | customSerial | 12.25 | 0.14 | 0 | Index Scan listings_public_newest; Seq Scan |
-| 1,000,000 | geo-distance | custom | 550.67 | 0.32 | 2 | Bitmap Heap Scan; Bitmap Index Scan listings_search_english; Seq Scan |
-| 1,000,000 | geo-distance | generic | 2775.93 | 0.06 | 0 | Bitmap Heap Scan; Bitmap Index Scan listings_public_price; Bitmap Index Scan listings_search_english; Seq Scan |
-| 1,000,000 | geo-distance | customSerial | 421.74 | 0.26 | 0 | Bitmap Heap Scan; Bitmap Index Scan listings_search_english; Seq Scan |
+| 10,000 | text-newest | custom | 2.50 | 0.20 | 0 | Index Scan listings_public_newest; Seq Scan |
+| 10,000 | text-newest | generic | 5.12 | 0.01 | 0 | Bitmap Heap Scan; Bitmap Index Scan listings_search_english; Seq Scan |
+| 10,000 | text-newest | customSerial | 2.53 | 0.22 | 0 | Index Scan listings_public_newest; Seq Scan |
+| 10,000 | filters-newest | custom | 5.73 | 0.34 | 0 | Index Scan listings_public_newest; Seq Scan |
+| 10,000 | filters-newest | generic | 1.15 | 0.01 | 0 | Bitmap Heap Scan; Bitmap Index Scan listings_public_price; Bitmap Index Scan listings_search_english; Seq Scan |
+| 10,000 | filters-newest | customSerial | 3.98 | 0.24 | 0 | Index Scan listings_public_newest; Seq Scan |
+| 10,000 | geo-distance | custom | 3.06 | 0.33 | 0 | Bitmap Heap Scan; Bitmap Index Scan listings_search_english; Seq Scan |
+| 10,000 | geo-distance | generic | 4.28 | 0.02 | 0 | Bitmap Heap Scan; Bitmap Index Scan listings_public_price; Bitmap Index Scan listings_search_english; Seq Scan |
+| 10,000 | geo-distance | customSerial | 3.97 | 0.26 | 0 | Bitmap Heap Scan; Bitmap Index Scan listings_search_english; Seq Scan |
+| 100,000 | text-newest | custom | 1.84 | 0.17 | 0 | Index Scan listings_public_newest; Seq Scan |
+| 100,000 | text-newest | generic | 20.93 | 0.01 | 0 | Bitmap Heap Scan; Bitmap Index Scan listings_search_english; Seq Scan |
+| 100,000 | text-newest | customSerial | 1.89 | 0.10 | 0 | Index Scan listings_public_newest; Seq Scan |
+| 100,000 | filters-newest | custom | 3.34 | 0.16 | 0 | Index Scan listings_public_newest; Seq Scan |
+| 100,000 | filters-newest | generic | 6.33 | 0.01 | 0 | Bitmap Heap Scan; Bitmap Index Scan listings_public_price; Bitmap Index Scan listings_search_english; Seq Scan |
+| 100,000 | filters-newest | customSerial | 3.27 | 0.17 | 0 | Index Scan listings_public_newest; Seq Scan |
+| 100,000 | geo-distance | custom | 18.78 | 0.20 | 2 | Bitmap Heap Scan; Bitmap Index Scan listings_search_english; Seq Scan |
+| 100,000 | geo-distance | generic | 20.70 | 0.02 | 0 | Bitmap Heap Scan; Bitmap Index Scan listings_public_price; Bitmap Index Scan listings_search_english; Seq Scan |
+| 100,000 | geo-distance | customSerial | 29.30 | 0.18 | 0 | Bitmap Heap Scan; Bitmap Index Scan listings_search_english; Seq Scan |
+| 1,000,000 | text-newest | custom | 6.88 | 0.13 | 0 | Index Scan listings_public_newest; Seq Scan |
+| 1,000,000 | text-newest | generic | 430.84 | 0.01 | 2 | Bitmap Heap Scan; Bitmap Index Scan listings_search_english; Seq Scan |
+| 1,000,000 | text-newest | customSerial | 7.04 | 0.13 | 0 | Index Scan listings_public_newest; Seq Scan |
+| 1,000,000 | filters-newest | custom | 11.08 | 0.16 | 0 | Index Scan listings_public_newest; Seq Scan |
+| 1,000,000 | filters-newest | generic | 114.38 | 0.01 | 0 | Bitmap Heap Scan; Bitmap Index Scan listings_public_price; Bitmap Index Scan listings_search_english; Seq Scan |
+| 1,000,000 | filters-newest | customSerial | 11.78 | 0.14 | 0 | Index Scan listings_public_newest; Seq Scan |
+| 1,000,000 | geo-distance | custom | 313.70 | 0.23 | 2 | Bitmap Heap Scan; Bitmap Index Scan listings_search_english; Seq Scan |
+| 1,000,000 | geo-distance | generic | 2272.74 | 0.02 | 0 | Bitmap Heap Scan; Bitmap Index Scan listings_public_price; Bitmap Index Scan listings_search_english; Seq Scan |
+| 1,000,000 | geo-distance | customSerial | 1385.36 | 0.26 | 0 | Bitmap Heap Scan; Bitmap Index Scan listings_search_english; Seq Scan |
 
 | Rows | Run | RSS sum peak MiB | PSS peak MiB | Samples |
 |---:|---|---:|---:|---:|
-| 10,000 | es | 1015.4 | 993.4 | 3 |
-| 10,000 | pg | 433.0 | 74.2 | 4 |
-| 10,000 | pg-serial | 433.2 | 73.0 | 3 |
-| 100,000 | es | 1061.3 | 1038.4 | 4 |
-| 100,000 | pg | 1015.2 | 160.7 | 4 |
-| 100,000 | pg-serial | 1021.3 | 150.5 | 4 |
-| 1,000,000 | es | 1180.1 | 1157.3 | 4 |
-| 1,000,000 | pg | 2777.9 | 301.7 | 3 |
-| 1,000,000 | pg-serial | 2165.4 | 398.6 | 4 |
+| 10,000 | es | 1013.4 | 990.4 | 3 |
+| 10,000 | pg | 434.4 | 82.9 | 4 |
+| 10,000 | pg-serial | 434.9 | 82.1 | 3 |
+| 100,000 | es | 1050.6 | 1027.6 | 3 |
+| 100,000 | pg | 1035.3 | 177.5 | 3 |
+| 100,000 | pg-serial | 1030.7 | 160.2 | 3 |
+| 1,000,000 | es | 1059.9 | 1036.9 | 4 |
+| 1,000,000 | pg | 2715.9 | 306.0 | 3 |
+| 1,000,000 | pg-serial | 2165.4 | 408.7 | 4 |
 
 | Rows | PG total MiB | PG indexes MiB | PG GIN MiB | ES store MiB |
 |---:|---:|---:|---:|---:|
 | 10,000 | 12.56 | 7.11 | 4.20 | 1.99 |
-| 100,000 | 87.14 | 37.86 | 13.91 | 18.43 |
-| 1,000,000 | 828.34 | 340.80 | 102.59 | 175.28 |
+| 100,000 | 86.86 | 37.58 | 13.63 | 18.45 |
+| 1,000,000 | 828.63 | 341.10 | 102.87 | 175.36 |
 
 | Rows | Visibility samples | P50 ms | P95 ms | P99 ms | Max ms |
 |---:|---:|---:|---:|---:|---:|
-| 10,000 | 60 | 666.65 | 1080.12 | 1130.02 | 1130.02 |
-| 100,000 | 60 | 691.82 | 1056.29 | 1082.87 | 1082.87 |
-| 1,000,000 | 60 | 586.59 | 1087.35 | 1146.05 | 1146.05 |
+| 10,000 | 60 | 725.89 | 1103.04 | 1123.95 | 1123.95 |
+| 100,000 | 60 | 710.11 | 1052.94 | 1098.98 | 1098.98 |
+| 1,000,000 | 60 | 603.36 | 1097.12 | 1195.49 | 1195.49 |
 
 | Fault | Recovery/check window ms | Missing | Extra | Changed |
 |---|---:|---:|---:|---:|
-| archive | 19957.4 | 0 | 0 | 0 |
-| duplicate-out-of-order | 9837.3 | 0 | 0 | 0 |
-| kill-backlog | 10802.2 | 0 | 0 | 0 |
-| partial-429 | 8598.9 | 0 | 0 | 0 |
-| partial-503 | 8904.7 | 0 | 0 | 0 |
-| rebuild | 10145.0 | 0 | 0 | 0 |
+| archive | 20079.2 | 0 | 0 | 0 |
+| duplicate-out-of-order | 9908.0 | 0 | 0 | 0 |
+| kill-backlog | 10806.8 | 0 | 0 | 0 |
+| partial-429 | 8889.0 | 0 | 0 | 0 |
+| partial-503 | 8674.4 | 0 | 0 | 0 |
+| rebuild | 10029.7 | 0 | 0 | 0 |
 
 | Rebuild committed writes | After snapshot LSN | Writer s | Writes/s | SHARE lock ms |
 |---:|---:|---:|---:|---:|
-| 44 | 40 | 3.1 | 14.4 | 662 |
+| 43 | 40 | 3.0 | 14.3 | 636 |

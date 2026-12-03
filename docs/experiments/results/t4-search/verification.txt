@@ -2,75 +2,75 @@ JDK: Temurin 21 at configured JAVA_HOME
 Commands: ./mvnw -B clean; ./mvnw -B verify
 Opt-in T4Experiment not selected in default verify.
 
-[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.067 s -- in com.melbournemarketplace.common.ServletResourceServerTests
-[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.042 s -- in com.melbournemarketplace.common.CommonComponentsTests
-[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.003 s -- in com.melbournemarketplace.common.MessageTelemetryTests
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.035 s -- in com.melbournemarketplace.common.ServletResourceServerTests
+[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.083 s -- in com.melbournemarketplace.common.CommonComponentsTests
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.007 s -- in com.melbournemarketplace.common.MessageTelemetryTests
 [INFO] Tests run: 11, Failures: 0, Errors: 0, Skipped: 0
-[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.585 s -- in com.melbournemarketplace.gateway.GatewayApplicationTests
-[INFO] Tests run: 35, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 13.60 s -- in com.melbournemarketplace.gateway.GatewayAuthTests
-[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.186 s -- in com.melbournemarketplace.gateway.SearchDisabledTests
-[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.208 s -- in com.melbournemarketplace.gateway.SearchUnavailableTests
-[INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.240 s -- in com.melbournemarketplace.gateway.PublicHealthTests
-[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.212 s -- in com.melbournemarketplace.gateway.SearchTimeoutTests
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 3.244 s -- in com.melbournemarketplace.gateway.GatewayApplicationTests
+[INFO] Tests run: 35, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 15.17 s -- in com.melbournemarketplace.gateway.GatewayAuthTests
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.408 s -- in com.melbournemarketplace.gateway.SearchDisabledTests
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.254 s -- in com.melbournemarketplace.gateway.SearchUnavailableTests
+[INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.453 s -- in com.melbournemarketplace.gateway.PublicHealthTests
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.391 s -- in com.melbournemarketplace.gateway.SearchTimeoutTests
 [INFO] Tests run: 46, Failures: 0, Errors: 0, Skipped: 0
-[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 3.602 s -- in com.melbournemarketplace.user.MetricsTests
-[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.372 s -- in com.melbournemarketplace.user.InternalTokenServerTests
-[INFO] Tests run: 20, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.197 s -- in com.melbournemarketplace.user.CommonWebTests
-[INFO] Tests run: 18, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.773 s -- in com.melbournemarketplace.user.UserAuthTests
-[INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.363 s -- in com.melbournemarketplace.user.UserFirewallServerTests
-[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.240 s -- in com.melbournemarketplace.user.UserApplicationTests
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 6.152 s -- in com.melbournemarketplace.user.MetricsTests
+[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.766 s -- in com.melbournemarketplace.user.InternalTokenServerTests
+[INFO] Tests run: 20, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.473 s -- in com.melbournemarketplace.user.CommonWebTests
+[INFO] Tests run: 18, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 4.634 s -- in com.melbournemarketplace.user.UserAuthTests
+[INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.828 s -- in com.melbournemarketplace.user.UserFirewallServerTests
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.542 s -- in com.melbournemarketplace.user.UserApplicationTests
 [INFO] Tests run: 51, Failures: 0, Errors: 0, Skipped: 0
-[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 4.306 s -- in com.melbournemarketplace.listing.MetricsTests
-[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.342 s -- in com.melbournemarketplace.listing.ListingCacheUnavailableTests
-[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.316 s -- in com.melbournemarketplace.listing.TradabilityInboxTests
-[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.003 s -- in com.melbournemarketplace.listing.ListingApplicationTests
-[INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.672 s -- in com.melbournemarketplace.listing.ListingCacheTests
-[INFO] Tests run: 27, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.701 s -- in com.melbournemarketplace.listing.ListingCrudTests
-[INFO] Tests run: 20, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.552 s -- in com.melbournemarketplace.listing.ListingPublicationTests
-[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.003 s -- in com.melbournemarketplace.listing.TradeClientConfigurationTests
-[INFO] Tests run: 13, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 3.866 s -- in com.melbournemarketplace.listing.ListingCacheProtocolTests
-[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.104 s -- in com.melbournemarketplace.listing.ListingDatabaseBootstrapTests
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 7.906 s -- in com.melbournemarketplace.listing.MetricsTests
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.924 s -- in com.melbournemarketplace.listing.ListingCacheUnavailableTests
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.018 s -- in com.melbournemarketplace.listing.TradabilityInboxTests
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.007 s -- in com.melbournemarketplace.listing.ListingApplicationTests
+[INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.676 s -- in com.melbournemarketplace.listing.ListingCacheTests
+[INFO] Tests run: 27, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.677 s -- in com.melbournemarketplace.listing.ListingCrudTests
+[INFO] Tests run: 20, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 3.100 s -- in com.melbournemarketplace.listing.ListingPublicationTests
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.008 s -- in com.melbournemarketplace.listing.TradeClientConfigurationTests
+[INFO] Tests run: 13, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 4.002 s -- in com.melbournemarketplace.listing.ListingCacheProtocolTests
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.547 s -- in com.melbournemarketplace.listing.ListingDatabaseBootstrapTests
 [INFO] Tests run: 75, Failures: 0, Errors: 0, Skipped: 0
-[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 3.323 s -- in com.melbournemarketplace.trade.ServerObservabilityDefaultsTests
-[INFO] Tests run: 13, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.872 s -- in com.melbournemarketplace.trade.TradeFlowTests
-[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.217 s -- in com.melbournemarketplace.trade.ExpirySchedulingTests
-[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.276 s -- in com.melbournemarketplace.trade.ObservabilityTests
-[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.064 s -- in com.melbournemarketplace.trade.TradeDatabaseBootstrapTests
-[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.372 s -- in com.melbournemarketplace.trade.TradeRecoveryTests
-[INFO] Tests run: 16, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.362 s -- in com.melbournemarketplace.trade.TradabilityTests
-[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.161 s -- in com.melbournemarketplace.trade.RocketOutboxSenderTests
-[INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.152 s -- in com.melbournemarketplace.trade.ExpiryTests
-[INFO] Tests run: 9, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.613 s -- in com.melbournemarketplace.trade.OfferTests
-[INFO] Tests run: 8, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.245 s -- in com.melbournemarketplace.trade.ExpiryInboxTests
-[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.003 s -- in com.melbournemarketplace.trade.TradeApplicationTests
-[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.206 s -- in com.melbournemarketplace.trade.TradeMigrationTests
-[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.826 s -- in com.melbournemarketplace.trade.T2AuditTests
-[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.032 s -- in com.melbournemarketplace.trade.OutboxPublisherTests
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 6.000 s -- in com.melbournemarketplace.trade.ServerObservabilityDefaultsTests
+[INFO] Tests run: 13, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 3.704 s -- in com.melbournemarketplace.trade.TradeFlowTests
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.715 s -- in com.melbournemarketplace.trade.ExpirySchedulingTests
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.635 s -- in com.melbournemarketplace.trade.ObservabilityTests
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.457 s -- in com.melbournemarketplace.trade.TradeDatabaseBootstrapTests
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.857 s -- in com.melbournemarketplace.trade.TradeRecoveryTests
+[INFO] Tests run: 16, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.656 s -- in com.melbournemarketplace.trade.TradabilityTests
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.216 s -- in com.melbournemarketplace.trade.RocketOutboxSenderTests
+[INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.405 s -- in com.melbournemarketplace.trade.ExpiryTests
+[INFO] Tests run: 9, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.507 s -- in com.melbournemarketplace.trade.OfferTests
+[INFO] Tests run: 8, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.421 s -- in com.melbournemarketplace.trade.ExpiryInboxTests
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.007 s -- in com.melbournemarketplace.trade.TradeApplicationTests
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.476 s -- in com.melbournemarketplace.trade.TradeMigrationTests
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.067 s -- in com.melbournemarketplace.trade.T2AuditTests
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.059 s -- in com.melbournemarketplace.trade.OutboxPublisherTests
 [INFO] Tests run: 71, Failures: 0, Errors: 0, Skipped: 0
-[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 8.179 s -- in com.melbournemarketplace.trade.OfferListingRaceIT
-[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 67.71 s -- in com.melbournemarketplace.trade.OutboxMqIT
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 14.27 s -- in com.melbournemarketplace.trade.OfferListingRaceIT
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 69.29 s -- in com.melbournemarketplace.trade.OutboxMqIT
 [INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0
-[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.199 s -- in com.melbournemarketplace.search.MetricsTests
-[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.160 s -- in com.melbournemarketplace.search.CdcSnapshotMapperTests
-[INFO] Tests run: 9, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 9.467 s -- in com.melbournemarketplace.search.SearchTests
-[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.006 s -- in com.melbournemarketplace.search.SearchApplicationTests
-[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.135 s -- in com.melbournemarketplace.search.SearchHttpTests
-[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.221 s -- in com.melbournemarketplace.search.PgBaselineTests
-[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.003 s -- in com.melbournemarketplace.search.T4StatsTests
-[INFO] Tests run: 14, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 107.4 s -- in com.melbournemarketplace.search.CdcIntegrationTests
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.031 s -- in com.melbournemarketplace.search.MetricsTests
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.360 s -- in com.melbournemarketplace.search.CdcSnapshotMapperTests
+[INFO] Tests run: 9, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 17.22 s -- in com.melbournemarketplace.search.SearchTests
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.008 s -- in com.melbournemarketplace.search.SearchApplicationTests
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.367 s -- in com.melbournemarketplace.search.SearchHttpTests
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.782 s -- in com.melbournemarketplace.search.PgBaselineTests
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.008 s -- in com.melbournemarketplace.search.T4StatsTests
+[INFO] Tests run: 14, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 112.9 s -- in com.melbournemarketplace.search.CdcIntegrationTests
 [INFO] Tests run: 35, Failures: 0, Errors: 0, Skipped: 0
-[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.984 s -- in com.melbournemarketplace.compat.DatabaseCompatibilityIT
-[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.645 s -- in com.melbournemarketplace.compat.RedissonCompatibilityIT
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 3.092 s -- in com.melbournemarketplace.compat.DatabaseCompatibilityIT
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.761 s -- in com.melbournemarketplace.compat.RedissonCompatibilityIT
 [INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0
 [INFO] Reactor Summary for marketplace-parent 0.1.0-SNAPSHOT:
 [INFO] marketplace-parent ................................. SUCCESS [  0.001 s]
-[INFO] marketplace-common ................................. SUCCESS [  2.278 s]
-[INFO] marketplace-gateway ................................ SUCCESS [ 32.756 s]
-[INFO] marketplace-user ................................... SUCCESS [  8.255 s]
-[INFO] marketplace-listing ................................ SUCCESS [ 15.965 s]
-[INFO] marketplace-trade .................................. SUCCESS [01:32 min]
-[INFO] marketplace-search ................................. SUCCESS [02:00 min]
-[INFO] marketplace-compat ................................. SUCCESS [  4.780 s]
+[INFO] marketplace-common ................................. SUCCESS [  4.436 s]
+[INFO] marketplace-gateway ................................ SUCCESS [ 37.521 s]
+[INFO] marketplace-user ................................... SUCCESS [ 14.702 s]
+[INFO] marketplace-listing ................................ SUCCESS [ 25.049 s]
+[INFO] marketplace-trade .................................. SUCCESS [01:50 min]
+[INFO] marketplace-search ................................. SUCCESS [02:15 min]
+[INFO] marketplace-compat ................................. SUCCESS [  6.727 s]
 [INFO] BUILD SUCCESS
-[INFO] Total time:  04:36 min
-[INFO] Finished at: 2026-12-03T07:15:04+08:00
+[INFO] Total time:  05:34 min
+[INFO] Finished at: 2026-12-03T10:31:20+08:00

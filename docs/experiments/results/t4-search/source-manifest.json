@@ -10,7 +10,9 @@
     "marketplace-search/src/test/java/com/melbournemarketplace/search/CdcFaultProxy.java": "adfa7250f173c7c1713d5cae5ac2f15943c3f17ffc8c2ed2a0f2083da82017ed",
     "marketplace-search/src/test/java/com/melbournemarketplace/search/CdcCrashWorker.java": "d6be13ca85e44d25e0003c3f40ee3d9c0854d413f1d45ab3e2a4ddbcc7345f49",
     "marketplace-search/pom.xml": "829ced155e55a77a8d9f1316941881df78355b402ecbbe07db3668a924506ef4",
-    "scripts/t4-summary.py": "0039703018d230b2e892e4bbe30aaf412ff276163e665b3b4c6b095887f606b9"
+    "scripts/t4-summary.py": "0039703018d230b2e892e4bbe30aaf412ff276163e665b3b4c6b095887f606b9",
+    "scripts/t4-experiments.sh": "8c8637bbe124aacaa4e98d1381e67521a2c94ef463bd525e2787443e53df6c42"
   },
-  "attemptShm64HarnessCommit": "90b078a37deb41d1f9f02c775c14cd465e7d4403"
+  "attemptShm64HarnessCommit": "90b078a",
+  "replacedContendedRunCommit": "d26e7c4"
 }

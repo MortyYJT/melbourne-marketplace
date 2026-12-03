@@ -1,63 +1,63 @@
 {
-  "durableOffsetUnchangedOnKill" : true,
-  "reconciliation" : {
-    "extra" : 0,
-    "changed" : 0,
-    "missing" : 0
-  },
-  "backlogChangedIds" : 1000,
-  "before" : {
-    "active" : false,
-    "wal_status" : "reserved",
-    "retained_bytes" : 13856,
-    "lag_bytes" : 176
-  },
+  "recoveryMillis" : 10806.766708,
+  "replayedSuperseded" : 1,
   "after" : {
     "active" : true,
     "wal_status" : "reserved",
-    "retained_bytes" : 1925272,
+    "retained_bytes" : 1911592,
     "lag_bytes" : 176
   },
-  "replayedSuperseded" : 1,
-  "recoveryMillis" : 10802.2405,
+  "before" : {
+    "active" : false,
+    "wal_status" : "reserved",
+    "retained_bytes" : 232,
+    "lag_bytes" : 232
+  },
+  "backlogChangedIds" : 1000,
+  "reconciliation" : {
+    "changed" : 0,
+    "extra" : 0,
+    "missing" : 0
+  },
+  "durableOffsetUnchangedOnKill" : true,
   "pausedSamples" : [ {
-    "at" : "2026-12-03T01:25:11.091104Z",
+    "at" : "2026-12-03T02:10:42.149920Z",
     "wal" : {
       "active" : false,
       "wal_status" : "reserved",
-      "retained_bytes" : 1919312,
+      "retained_bytes" : 1905632,
       "lag_bytes" : 1905632
     }
   }, {
-    "at" : "2026-12-03T01:25:12.099630Z",
+    "at" : "2026-12-03T02:10:43.155802Z",
     "wal" : {
       "active" : false,
       "wal_status" : "reserved",
-      "retained_bytes" : 1919312,
+      "retained_bytes" : 1905632,
       "lag_bytes" : 1905632
     }
   }, {
-    "at" : "2026-12-03T01:25:13.107631Z",
+    "at" : "2026-12-03T02:10:44.164871Z",
     "wal" : {
       "active" : false,
       "wal_status" : "reserved",
-      "retained_bytes" : 1919312,
+      "retained_bytes" : 1905632,
       "lag_bytes" : 1905632
     }
   }, {
-    "at" : "2026-12-03T01:25:14.118589Z",
+    "at" : "2026-12-03T02:10:45.174584Z",
     "wal" : {
       "active" : false,
       "wal_status" : "reserved",
-      "retained_bytes" : 1919312,
+      "retained_bytes" : 1905632,
       "lag_bytes" : 1905632
     }
   }, {
-    "at" : "2026-12-03T01:25:15.130929Z",
+    "at" : "2026-12-03T02:10:46.187094Z",
     "wal" : {
       "active" : false,
       "wal_status" : "reserved",
-      "retained_bytes" : 1919312,
+      "retained_bytes" : 1905632,
       "lag_bytes" : 1905632
     }
   } ]

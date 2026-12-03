@@ -8,50 +8,50 @@
   "pgImageId" : "sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9",
   "esImageId" : "sha256:413d8df69823e9f41f6008f025fcbaf31a5849ab9c74894731d7ded65543cd56",
   "limits" : {
-    "esCpuset" : "4,5",
-    "esMiB" : 1280,
-    "pgShmMiB" : 256,
-    "driverHeapMiB" : 768,
-    "pgCpuset" : "2,3",
-    "driverActiveProcessors" : 4,
+    "esHeapMiB" : 512,
     "pgMiB" : 768,
-    "esHeapMiB" : 512
+    "driverActiveProcessors" : 4,
+    "pgCpuset" : "2,3",
+    "driverHeapMiB" : 768,
+    "pgShmMiB" : 256,
+    "esMiB" : 1280,
+    "esCpuset" : "4,5"
   },
-  "coResidentContainersAtStart" : "awesome_hamilton postgres:17\ntender_lalande docker.elastic.co/elasticsearch/elasticsearch:8.17.4\ntestcontainers-ryuk-ac3369c9-1cae-4878-bd62-81285c252ce7 testcontainers/ryuk:0.12.0\nvibrant_ptolemy redis:7.4\ngallant_antonelli redis:7.4\npensive_knuth postgres:17\ntestcontainers-ryuk-fbaa1ec6-88a4-4580-8b0d-048a3576f708 testcontainers/ryuk:0.12.0",
+  "coResidentContainersAtStart" : "jolly_montalcini postgres:17\ngoofy_spence docker.elastic.co/elasticsearch/elasticsearch:8.17.4\ntestcontainers-ryuk-163286fd-965e-499f-8508-4b46bb0e2dd3 testcontainers/ryuk:0.12.0",
   "concurrency" : 8,
   "measureSeconds" : 20,
   "publishSamples" : 60,
   "publishJitter" : "seed=20261203+rows; uniform 0..999ms after previous observation",
   "cache" : "warm; no host/VM page-cache eviction",
   "clockProbes" : [ {
-    "rttNanos" : 6185000,
-    "dbMinusHostMidpointNanos" : 1350500
+    "rttNanos" : 5490000,
+    "dbMinusHostMidpointNanos" : 1571000
   }, {
-    "rttNanos" : 4608000,
-    "dbMinusHostMidpointNanos" : 970000
+    "rttNanos" : 4883000,
+    "dbMinusHostMidpointNanos" : 1523500
   }, {
-    "rttNanos" : 5491000,
-    "dbMinusHostMidpointNanos" : 1012500
+    "rttNanos" : 5516000,
+    "dbMinusHostMidpointNanos" : 1761000
   }, {
-    "rttNanos" : 5682000,
-    "dbMinusHostMidpointNanos" : 1333000
+    "rttNanos" : 4855000,
+    "dbMinusHostMidpointNanos" : 1585500
   }, {
-    "rttNanos" : 5015000,
-    "dbMinusHostMidpointNanos" : 1105500
+    "rttNanos" : 4069000,
+    "dbMinusHostMidpointNanos" : 1229500
   }, {
-    "rttNanos" : 5780000,
-    "dbMinusHostMidpointNanos" : 1498000
+    "rttNanos" : 4476000,
+    "dbMinusHostMidpointNanos" : 1374000
   }, {
-    "rttNanos" : 4514000,
-    "dbMinusHostMidpointNanos" : 947000
+    "rttNanos" : 4673000,
+    "dbMinusHostMidpointNanos" : 1511500
   }, {
-    "rttNanos" : 5658000,
-    "dbMinusHostMidpointNanos" : 1501000
+    "rttNanos" : 4048000,
+    "dbMinusHostMidpointNanos" : 1223000
   }, {
-    "rttNanos" : 5520000,
-    "dbMinusHostMidpointNanos" : 1240000
+    "rttNanos" : 4422000,
+    "dbMinusHostMidpointNanos" : 1368000
   }, {
-    "rttNanos" : 5033000,
-    "dbMinusHostMidpointNanos" : 1177500
+    "rttNanos" : 4505000,
+    "dbMinusHostMidpointNanos" : 1386500
   } ]
 }

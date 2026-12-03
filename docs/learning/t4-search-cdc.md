@@ -61,7 +61,7 @@ fetch that could mix revisions. Search is never the tradability authority.
 - Prepared statements change plans. pgjdbc server-prepares a statement after five
   executions; PostgreSQL then tries five custom plans and may keep a cached
   generic plan. That plan ignores parameter selectivity and can be ten times
-  slower (here 118 ms vs 12 ms at 1M). EXPLAIN the generic plan as well as the
+  slower (here 114 ms vs 11 ms for filters and 2.27 s vs 0.31 s for geo at 1M). EXPLAIN the generic plan as well as the
   custom one, and check pg_prepared_statements' generic_plans/custom_plans.
 - A CFS CPU quota is not the same as having that many CPUs. A two-CPU quota lets
   bursts run on more CPUs, then throttles the whole cgroup until the 100 ms
@@ -79,12 +79,14 @@ fetch that could mix revisions. Search is never the tradability authority.
 ## What the measured evidence says
 
 The formal run reached 1M rows inside the local caps. ES's mixed-load P95 stayed
-between 12 and 34 ms at every scale. PG's P95 was 18 ms at 10k (comparable to
-ES), 116 ms at 100k and 1.76 s at 1M. The 1M PG number is saturated closed-loop
-latency: eight clients on two pinned CPUs and a 768 MiB container, with
-single-client medians of 8 ms (text), 103 ms (filters, on a generic plan) and
-315 ms (geo). The geo bitmap heap scan reads about 0.48 GiB of heap that does
-not fit the PG container's page cache. ES also had more memory (1.25 GiB versus
+between 10 and 26 ms at every scale. PG's P95 was 14 ms at 10k (comparable to
+ES), 105 ms at 100k and 1.85 s at 1M. The 1M PG number is saturated closed-loop
+latency: eight clients on two pinned CPUs and a 768 MiB container. Per query,
+the custom plans cost 7 ms (text), 11 ms (filters) and 314 ms (geo). The
+generic plans PostgreSQL cached after pgjdbc's server-side prepare cost 114 ms
+(filters) and 2.27 s (geo), and the single-client loop ran on those. The geo
+bitmap heap scan reads about 0.48 GiB of heap that does not fit the PG
+container's page cache. ES also had more memory (1.25 GiB versus
 768 MiB) and about a GiB more process memory, so PG's absolute numbers depend
 on that budget. The source/index data matched and all six 10k fault cases
 recovered cleanly.
@@ -102,10 +104,10 @@ uncontrolled.
 1. **How did you avoid an unindexed SQL strawman, and why was PG slow at 1M?** I
    called the existing PG query implementation, applied the real migrations and
    FTS/GIN setup, used pooled connections and EXPLAINed PgBaseline's exact SQL as
-   custom, generic and serial plans. The 1.76 s P95 is queueing: per-query cost
-   was 8–315 ms single-client. Geo reads ~0.48 GiB of heap that does not fit a
-   768 MiB container, and filters ran a generic plan ten times slower than its
-   custom plan. I would not claim PG "cannot" do 1M; I would say this budget
+   custom, generic and serial plans. The 1.85 s P95 is queueing plus plan
+   choice: the custom plans cost 7–314 ms, but the plan cache sometimes kept
+   generic plans that were 7–10 times slower, and geo reads ~0.48 GiB of heap
+   that does not fit a 768 MiB container. I would not claim PG "cannot" do 1M; I would say this budget
    and plan cache could not, and name what to change (memory, plan_cache_mode or
    a stored tsvector/PostGIS design) for a separate run.
 2. **Why not compare relevance scores?** PG ts_rank_cd and Lucene BM25 use different

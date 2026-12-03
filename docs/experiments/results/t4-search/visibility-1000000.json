@@ -1,10 +1,10 @@
 {
-  "maxMillis" : 1146.047,
+  "p90Millis" : 1020.579,
+  "p50Millis" : 603.358,
+  "p95Millis" : 1097.12,
+  "elapsedSeconds" : 67.262396625,
+  "p99Millis" : 1195.487,
+  "throughputPerSecond" : 0.8920288751307931,
   "samples" : 60,
-  "throughputPerSecond" : 0.8964078946710693,
-  "p99Millis" : 1146.047,
-  "elapsedSeconds" : 66.933814792,
-  "p95Millis" : 1087.349,
-  "p50Millis" : 586.59,
-  "p90Millis" : 1002.123
+  "maxMillis" : 1195.487
 }

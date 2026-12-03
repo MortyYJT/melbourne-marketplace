@@ -1,24 +1,24 @@
 {
-  "committedWrites" : 44,
-  "rows" : 10000,
-  "writesPerSecond" : 14.400191916855931,
-  "oldIndexRetainedBeforeRetirement" : true,
-  "shareLockMillis" : 662,
-  "writesAfterSnapshotLsn" : 40,
+  "audit" : {
+    "index" : "listings-v1-g352a203f230b44fab63c",
+    "slot" : "marketplace_search_g352a203f230b44fab63c",
+    "catchupTargetLsn" : 46038960,
+    "flushedCheckpointLsn" : 46040808,
+    "checkpointLsn" : 46076456,
+    "reconciledAt" : "2026-12-03T02:12:04.054054Z",
+    "snapshotSourceLsn" : 46001400
+  },
+  "writerSeconds" : 3.0054065,
+  "rebuildMillis" : 10029.703542,
   "reconciliation" : {
-    "extra" : 0,
     "changed" : 0,
+    "extra" : 0,
     "missing" : 0
   },
-  "rebuildMillis" : 10144.986167,
-  "writerSeconds" : 3.055514833,
-  "audit" : {
-    "index" : "listings-v1-g31cbe8d1f36349ae9589",
-    "slot" : "marketplace_search_g31cbe8d1f36349ae9589",
-    "catchupTargetLsn" : 46040568,
-    "flushedCheckpointLsn" : 46040568,
-    "checkpointLsn" : 46078112,
-    "reconciledAt" : "2026-12-03T01:26:33.455803Z",
-    "snapshotSourceLsn" : 46003104
-  }
+  "writesAfterSnapshotLsn" : 40,
+  "shareLockMillis" : 636,
+  "oldIndexRetainedBeforeRetirement" : true,
+  "writesPerSecond" : 14.30754874590176,
+  "rows" : 10000,
+  "committedWrites" : 43
 }
