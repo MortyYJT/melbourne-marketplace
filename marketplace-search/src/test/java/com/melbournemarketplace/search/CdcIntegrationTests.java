@@ -626,7 +626,9 @@ class CdcIntegrationTests {
      * engine's stored LSN advanced at about 10 s intervals through heartbeat control records, each
      * a position before any later bad record. A byte comparison therefore cannot tell a legitimate
      * advance from a harmful one. Possible causes of the original flake include heartbeat-driven
-     * flushes landing between the two reads; the flake was not reproduced.
+     * flushes landing between the two reads; the flake was not reproduced here. In full verifies
+     * the old TRUNCATE assertion failed 2 of 6 times, both at about 10.6 s of test time, which is
+     * consistent with the 10 s heartbeat.
      *
      * <p>A restart on the same file must hit the same bad record again; if the offset had advanced
      * past it, the second engine would stream on. Each halt is identified by its root cause,
