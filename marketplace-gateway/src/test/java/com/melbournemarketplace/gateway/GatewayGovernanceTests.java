@@ -137,6 +137,38 @@ class GatewayGovernanceTests {
     }
 
     @Test
+    void hungLimiterIsSkippedBrieflyAfterAFailure() throws Exception {
+        // T5: a hung limiter Redis added the 200 ms deadline to every gateway call.
+        var calls = new AtomicInteger();
+        var hung =
+                new GatewayTokenBucket(null) {
+                    @Override
+                    Mono<Long> take(java.util.List<String> keys, java.util.List<Limit> limits) {
+                        calls.incrementAndGet();
+                        return Mono.never();
+                    }
+                };
+        var meters = new SimpleMeterRegistry();
+        var admission = new GatewayGovernance().admission(hung, problems, meters, false);
+        var forwarded = new AtomicInteger();
+        org.springframework.cloud.gateway.filter.GatewayFilterChain chain =
+                exchange -> {
+                    forwarded.incrementAndGet();
+                    return Mono.empty();
+                };
+        admission.filter(request("192.0.2.4"), chain).block(Duration.ofSeconds(1));
+        long started = System.nanoTime();
+        admission.filter(request("192.0.2.4"), chain).block(Duration.ofSeconds(1));
+        assertThat(Duration.ofNanos(System.nanoTime() - started)).isLessThan(Duration.ofMillis(50));
+        assertThat(calls).hasValue(1);
+        Thread.sleep(1100);
+        admission.filter(request("192.0.2.4"), chain).block(Duration.ofSeconds(1));
+        assertThat(calls).hasValue(2);
+        assertThat(forwarded).hasValue(3);
+        assertThat(meters.get("marketplace.limiter.unavailable").counter().count()).isEqualTo(3);
+    }
+
+    @Test
     void forwardedIpIsUsedOnlyOnTrustedProxyDeployment() {
         var exchange =
                 MockServerWebExchange.from(

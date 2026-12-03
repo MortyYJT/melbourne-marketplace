@@ -86,10 +86,14 @@ class GatewayGovernance {
     }
 
     static class Admission implements GlobalFilter, Ordered {
+        // After a limiter failure, admit without Redis for this long instead of paying the
+        // 200 ms deadline on every request while it is hung (T5).
+        static final long SKIP_NANOS = Duration.ofSeconds(1).toNanos();
         final GatewayTokenBucket bucket;
         final GatewayProblems problems;
         final MeterRegistry meters;
         final boolean trustProxy;
+        volatile long skipUntil = System.nanoTime();
 
         Admission(
                 GatewayTokenBucket bucket,
@@ -161,10 +165,15 @@ class GatewayGovernance {
                 keys.add("gov:v1:auth:" + operation + ":" + identity);
                 limits.add(limit);
             }
+            if (System.nanoTime() - skipUntil < 0) {
+                meters.counter("marketplace.limiter.unavailable", "tier", tier).increment();
+                return chain.filter(exchange);
+            }
             return bucket.take(keys, limits)
                     .timeout(Duration.ofMillis(200))
                     .onErrorResume(
                             error -> {
+                                skipUntil = System.nanoTime() + SKIP_NANOS;
                                 meters.counter("marketplace.limiter.unavailable", "tier", tier)
                                         .increment();
                                 return Mono.just(0L);
