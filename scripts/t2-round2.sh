@@ -10,6 +10,13 @@ for port in 39876 33909 33911; do
     if lsof -nP -iTCP:"$port" -sTCP:LISTEN >/dev/null 2>&1; then echo "Port $port is in use" >&2; exit 2; fi
 done
 # run.txt goes where the harness writes (paths in -Dt2.output are relative to marketplace-trade/).
+# A leftover consumer from an interrupted run keeps competing in the same consumer group (one queue,
+# so it can starve the new consumer) and invalidates the run. Refuse to start next to one.
+if pgrep -f "marketplace-listing-.*jar|T2PublisherWorker" >/dev/null; then
+    echo "A Listing consumer or publisher worker from an earlier run is still alive; stop it first" >&2
+    pgrep -fl "marketplace-listing-.*jar|T2PublisherWorker" >&2
+    exit 2
+fi
 out=docs/experiments/results/t2-round2
 for arg in "$@"; do
     case "$arg" in -Dt2.output=*) out="marketplace-trade/${arg#-Dt2.output=}" ;; esac

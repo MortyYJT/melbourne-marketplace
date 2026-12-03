@@ -122,6 +122,7 @@ final class BenchHost {
                 .map(String::trim)
                 .filter(line -> line.matches("\\d+\\s+\\S+\\s+\\S*java.*"))
                 .filter(line -> !own.contains(Long.parseLong(line.split("\\s+")[0])))
+                .map(line -> line.replace(System.getProperty("user.home"), "~"))
                 .map(line -> line.length() > 160 ? line.substring(0, 160) : line)
                 .toList();
         var result = new LinkedHashMap<String, Object>();

@@ -65,9 +65,12 @@ def t2(root):
              '| Phase | Rep | Trades | Outbox events | Projection events | Repair→drained s | Peak unsent | Peak unprocessed |'
              ' Outbox retries | Duplicate deliveries | Duplicate effects | Publish/s | E2E P50 ms | E2E P95 ms | E2E P99 ms |',
              '|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|']
+    byphase = {}
     for path in sorted(root.glob('phase-*.json')):
         phase = json.loads(path.read_text())
+        assert phase['status'] == 'complete', path
         r = phase['reconciliation']
+        byphase.setdefault(phase['phase'], []).append((phase, r))
         raw = root / f"latency-{phase['phase']}-rep{phase['repetition']}.csv.gz"
         with gzip.open(raw, 'rt') as stream:
             nanos = [int(row['latencyNanos']) for row in csv.DictReader(stream)]
@@ -78,6 +81,23 @@ def t2(root):
                      f" | {fmt(phase['repairToDrainedSeconds'], 1)} | {r['peakUnsent']:,} | {r['peakUnprocessed']:,}"
                      f" | {r['outboxRetries']:,} | {r['duplicateDeliveryAttempts']:,} | {r['duplicateEffects']}"
                      f" | {fmt(r.get('publishPerSecond'), 1)} | {fmt(e.get('p50Millis'))} | {fmt(e.get('p95Millis'))} | {fmt(e.get('p99Millis'))} |")
+    # Median (min-max) across repetitions; no single best run is selected.
+    def spread(values):
+        values = sorted(values)
+        n = len(values)
+        median = values[n // 2] if n % 2 else (values[n // 2 - 1] + values[n // 2]) / 2
+        return f"{median:,.1f} ({values[0]:,.1f}–{values[-1]:,.1f})"
+    lines += ['', '### Median (min–max) across repetitions', '',
+              '| Phase | Reps | Repair→drained s | Peak unsent | Peak unprocessed | Outbox retries | Publish/s | E2E P50 ms | E2E P95 ms |',
+              '|---|---:|---:|---:|---:|---:|---:|---:|---:|']
+    for name, runs in byphase.items():
+        pick = lambda f: [f(ph, r) for ph, r in runs if f(ph, r) is not None]
+        lines.append(f"| {name} | {len(runs)} | {spread(pick(lambda ph, r: ph['repairToDrainedSeconds']))}"
+                     f" | {spread(pick(lambda ph, r: r['peakUnsent']))} | {spread(pick(lambda ph, r: r['peakUnprocessed']))}"
+                     f" | {spread(pick(lambda ph, r: r['outboxRetries']))}"
+                     f" | {spread(pick(lambda ph, r: r.get('publishPerSecond')) or [0])}"
+                     f" | {spread(pick(lambda ph, r: r['endToEndLatency'].get('p50Millis')))}"
+                     f" | {spread(pick(lambda ph, r: r['endToEndLatency'].get('p95Millis')))} |")
     return lines
 
 

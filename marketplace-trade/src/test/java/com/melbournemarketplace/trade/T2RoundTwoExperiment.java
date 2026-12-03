@@ -100,6 +100,8 @@ class T2RoundTwoExperiment {
     // drain in minutes, not within the 180 s fault window. The scale phase gets its own bound.
     final int scaleWindowSeconds = Integer.getInteger("t2.scaleWindowSeconds", 1800);
     final int failedReps = Integer.getInteger("t2.failedReps", 1);
+    // A resumed run (e.g. after an interrupted invocation) continues at this repetition number.
+    final int firstRep = Integer.getInteger("t2.firstRep", 1);
     final List<String> phases = List.of(System.getProperty("t2.phases", String.join(",", ALL_PHASES)).split(","));
     static final List<String> ALL_PHASES = List.of("scale", "crash-before-send", "broker-down", "lost-send-ack",
             "crash-before-writeback", "consumer-crash-before-commit", "consumer-crash-after-commit", "consumer-retry-dlq",
@@ -517,6 +519,7 @@ class T2RoundTwoExperiment {
         environment.put("parameters", Map.of("reps", repetitions, "scaleEvents", scaleEvents, "faultTrades", faultTrades, "writers", writers,
                 "publishers", publishers, "pollMs", pollMs, "brokerMinutes", outageMinutes, "recoverySeconds", windowSeconds,
                 "scaleWindowSeconds", scaleWindowSeconds, "failedReps", failedReps));
+        environment.put("firstRep", firstRep);
         environment.put("phases", phases);
         Files.writeString(output.resolve("environment.json"), pretty.writeValueAsString(environment) + "\n");
         var replayTemplate = new RocketMQTemplate();
@@ -540,7 +543,7 @@ class T2RoundTwoExperiment {
         var results = new ArrayList<Map<String, Object>>();
         try {
             consumer = consumer();
-            for (int rep = 1; rep <= repetitions; rep++)
+            for (int rep = firstRep; rep <= repetitions; rep++)
                 for (String name : phases)
                     if (!name.equals("outbox-failed-replay") || rep <= failedReps)
                         results.add(phase(name, rep, replaySender, dlq));
