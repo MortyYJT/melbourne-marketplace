@@ -41,35 +41,33 @@ class GatewayColdStartProbe {
             var results = new ArrayList<String>();
             // One context per JVM: closing a context disposes reactor-netty's shared global resources,
             // after which a second context in the same JVM failed every JWKS fetch (503) in a trial run.
-            for (int i = 0; i < 1; i++) {
-                boolean governed = Boolean.getBoolean("probe.governance");
-                long boot = System.nanoTime();
-                // Command-line arguments: builder properties() are defaults that application.yml overrides.
-                var settings = Map.of(
-                        "server.port", "0",
-                        "marketplace.services.trade-url", "http://localhost:" + stub.port(),
-                        "marketplace.services.listing-url", "http://localhost:" + stub.port(),
-                        "marketplace.services.user-url", "http://localhost:" + stub.port(),
-                        "marketplace.auth.jwk-set-uri", "http://localhost:" + stub.port() + "/.well-known/jwks.json",
-                        "marketplace.auth.jwks-refresh-interval", "3s",
-                        "marketplace.redis.address", "redis://" + denylist.getHost() + ":" + denylist.getMappedPort(6379),
-                        "marketplace.governance.enabled", Boolean.toString(governed),
-                        "marketplace.governance.redis-address", "redis://" + limiter.getHost() + ":" + limiter.getMappedPort(6379));
-                try (var context = new SpringApplicationBuilder(GatewayApplication.class)
-                        .run(settings.entrySet().stream().map(e -> "--" + e.getKey() + "=" + e.getValue()).toArray(String[]::new))) {
-                    double bootSeconds = (System.nanoTime() - boot) / 1e9;
-                    String base = "http://localhost:" + context.getEnvironment().getProperty("local.server.port");
-                    var timings = new LinkedHashMap<String, String>();
-                    String valid = token(keys, 900), expired = token(keys, -60);
-                    timings.put("anonymous-401", time(http, base, null, 401));
-                    timings.put("bearer-proxied-200", time(http, base, valid, 200));
-                    timings.put("expired-401", time(http, base, expired, 401));
-                    timings.put("bearer-proxied-200-warm", time(http, base, token(keys, 900), 200));
-                    String line = String.format(Locale.ROOT, "PROBE context=%d governance=%s boot=%.2fs first-requests-ms=%s",
-                            i, governed, bootSeconds, timings);
-                    System.out.println(line);
-                    results.add(line);
-                }
+            boolean governed = Boolean.getBoolean("probe.governance");
+            long boot = System.nanoTime();
+            // Command-line arguments: builder properties() are defaults that application.yml overrides.
+            var settings = Map.of(
+                    "server.port", "0",
+                    "marketplace.services.trade-url", "http://localhost:" + stub.port(),
+                    "marketplace.services.listing-url", "http://localhost:" + stub.port(),
+                    "marketplace.services.user-url", "http://localhost:" + stub.port(),
+                    "marketplace.auth.jwk-set-uri", "http://localhost:" + stub.port() + "/.well-known/jwks.json",
+                    "marketplace.auth.jwks-refresh-interval", "3s",
+                    "marketplace.redis.address", "redis://" + denylist.getHost() + ":" + denylist.getMappedPort(6379),
+                    "marketplace.governance.enabled", Boolean.toString(governed),
+                    "marketplace.governance.redis-address", "redis://" + limiter.getHost() + ":" + limiter.getMappedPort(6379));
+            try (var context = new SpringApplicationBuilder(GatewayApplication.class)
+                    .run(settings.entrySet().stream().map(e -> "--" + e.getKey() + "=" + e.getValue()).toArray(String[]::new))) {
+                double bootSeconds = (System.nanoTime() - boot) / 1e9;
+                String base = "http://localhost:" + context.getEnvironment().getProperty("local.server.port");
+                var timings = new LinkedHashMap<String, String>();
+                String valid = token(keys, 900), expired = token(keys, -60);
+                timings.put("anonymous-401", time(http, base, null, 401));
+                timings.put("bearer-proxied-200", time(http, base, valid, 200));
+                timings.put("expired-401", time(http, base, expired, 401));
+                timings.put("bearer-proxied-200-warm", time(http, base, token(keys, 900), 200));
+                String line = String.format(Locale.ROOT, "PROBE governance=%s boot=%.2fs first-requests-ms=%s",
+                        governed, bootSeconds, timings);
+                System.out.println(line);
+                results.add(line);
             }
             System.out.println("PROBE SUMMARY\n" + String.join("\n", results));
         } finally {
