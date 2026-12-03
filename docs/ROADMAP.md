@@ -122,3 +122,15 @@ lightweight stack unless memory measurements allow more (PRD D10/D11).
   scale, real broker redelivery, FAILED/DLQ replay).
 - M5-05 Final reports and resume evidence: per-topic reports, architecture overview, 4–5
   evidence-backed resume bullets drafted for the owner's review.
+
+## M6 — Product front end (after M5)
+Owner decision 2026-12-03: the public URL must work as a normal marketplace page. Plain
+HTML/CSS/ES modules, no framework or build step (about six views; nginx serves static files).
+Focus: colour, motion and layout.
+- M6-01 Front-end product pass: the marketplace is the home page (project page moves to
+  `/about` with current status); split `demo.js` into per-view modules; design tokens, layout
+  and motion (respecting `prefers-reduced-motion`); plain-language copy (no internal IDs,
+  category keys or projection wording); silent token refresh; trade status refresh; mobile
+  layout; labelled sample listings and removal of test leftovers.
+- M6-02 Listing photos: upload, size/type limits and storage on the server (design first;
+  memory and disk budget on the shared host).
