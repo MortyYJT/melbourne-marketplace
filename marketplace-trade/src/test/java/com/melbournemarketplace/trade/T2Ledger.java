@@ -21,6 +21,9 @@ final class T2Ledger implements AutoCloseable {
     static void install(JdbcTemplate trade, JdbcTemplate listing) {
         // Phase scoping is by time; without these indexes every 1 s sample would scan the whole outbox.
         trade.execute("CREATE INDEX t2r2_outbox_occurred ON outbox(occurred_at)");
+        // TradeInvariants queries the outbox per trade by aggregate_id; without this, every check scans
+        // the whole table and a 100k-event repetition spends minutes (hours once rows accumulate).
+        trade.execute("CREATE INDEX t2r2_outbox_aggregate ON outbox(aggregate_id)");
         listing.execute("CREATE INDEX t2r2_inbox_received ON inbox(received_at)");
         trade.execute("CREATE TABLE t2r2_sent(event_id uuid NOT NULL, sent_at timestamptz NOT NULL DEFAULT clock_timestamp())");
         trade.execute("CREATE FUNCTION t2r2_track_sent() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN"
