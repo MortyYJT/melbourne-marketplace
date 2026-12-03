@@ -3,7 +3,7 @@
 Status: **first half of M5-05**, written from merged evidence on main e47c06b.
 
 - T1 and T2 still await their M5-04 rounds; the marked placeholders below will hold them.
-- M5-02F is **pending review** and not merged.
+- M5-02F is merged (2026-12-03); its single re-probe is test-verified, not load-measured.
 - This report contains no resume bullets; those are drafted for the owner in M5-05 after T1/T2.
 
 Every number below is copied from the linked report. Where a report gives a range or
@@ -19,7 +19,7 @@ System overview: [ARCHITECTURE.md](ARCHITECTURE.md). Learning notes: [`docs/lear
 | T2 | Do Trade's events reach Listing exactly in effect, through faults? | [t2-round1.md](experiments/t2-round1.md) | round 1 merged; round 2 pending (M5-04) |
 | T3 | What does a two-level cache buy, and at what staleness? | [t3-cache.md](experiments/t3-cache.md) | merged |
 | T4 | PostgreSQL vs Elasticsearch search, and CDC correctness | [t4-search.md](experiments/t4-search.md) | merged (local only) |
-| T5 | Does traffic governance protect normal traffic under faults? | [t5-governance.md](experiments/t5-governance.md), [m5-02f-remeasure.md](experiments/m5-02f-remeasure.md) (pending M5-02F merge) | T5 merged; M5-02F fixes pending review |
+| T5 | Does traffic governance protect normal traffic under faults? | [t5-governance.md](experiments/t5-governance.md), [m5-02f-remeasure.md](experiments/m5-02f-remeasure.md) | T5 and M5-02F merged |
 
 ---
 
@@ -273,7 +273,7 @@ had 0 violations.
   JFR caused Metaspace OOM in 2 of 3 governed environments. In production Listing used
   90.1 MiB after 4 h. Main commit 262c500 raised the cap to 128m.
 
-**M5-02F fixes (pending review; [m5-02f-remeasure.md](experiments/m5-02f-remeasure.md), pending M5-02F merge).**
+**M5-02F fixes ([m5-02f-remeasure.md](experiments/m5-02f-remeasure.md)).**
 These lie on the M5-02F branch until it merges. Changes:
 - breaker on failures only;
 - DB unavailable → 503 with `Retry-After`;
@@ -316,6 +316,6 @@ Same harness, 3 repetitions, 30 audits with 0 violations:
   missed the 95% reference.
 - T4: at 10k PostgreSQL was as good as Elasticsearch. Its 1M results are dominated by memory
   limits and generic-plan regressions, not by the engine alone.
-- T5: governance hurt publish success under a slow-but-healthy Trade (fixed in M5-02F,
-  pending review), and the hot-key caps showed no non-hot benefit.
+- T5: governance hurt publish success under a slow-but-healthy Trade (fixed in M5-02F;
+  re-measured 18.8% → 67.7% publish success), and the hot-key caps showed no non-hot benefit.
 - T5: the one case-study optimisation (Hikari 1 s) measured worse and was reverted.
