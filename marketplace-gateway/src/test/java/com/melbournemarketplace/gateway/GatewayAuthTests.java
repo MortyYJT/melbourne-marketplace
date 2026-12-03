@@ -17,6 +17,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.List;
 import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -90,6 +91,16 @@ class GatewayAuthTests {
     @Autowired WebTestClient client;
     @LocalServerPort int port;
     @Autowired ReactiveStringRedisTemplate redis;
+
+    // An authenticated proxied request chains three bounded waits in the gateway: JWKS refresh
+    // (1 s connect + 2 s response; this class refreshes every 3 s), the Redis deny-list check
+    // (1 s connect + 2 s command) and the upstream route (0.5 s connect + 3.5 s response). Their
+    // worst case (~10 s) exceeds WebTestClient's 5 s default, so a slow CI runner timed out the
+    // client before the gateway answered. Waiting longer lets the gateway's own outcome be asserted.
+    @BeforeEach
+    void allowTheGatewaysOwnBudgets() {
+        client = client.mutate().responseTimeout(Duration.ofSeconds(15)).build();
+    }
 
     @AfterAll
     static void stopUser() { USER.disposeNow(); TRADE.disposeNow(); }
