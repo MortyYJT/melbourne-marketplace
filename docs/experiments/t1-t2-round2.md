@@ -1,10 +1,11 @@
 # T1 benchmark round and T2 round 2: method (draft, no results yet)
 
-Status: the harnesses, scripts and this method are ready, and a reduced-size
-pilot has run (2026-12-03, exclusive window; results under `target/`, not
-committed). **No formal run has been made.** Durations below come from the
-pilot and are scheduling estimates, not reported measurements. Results, tables and conclusions will be added after the formal
-runs; nothing here may be quoted as a performance figure.
+Status: both formal runs are done (2026-12-03/04). Results are in
+[T1 results](#t1-results-formal-run-2026-12-03) and [T2 results](#t2-results-formal-run)
+below; raw files are in `results/t1-round1/` and `results/t2-round2/`, and
+`scripts/t1-t2-summary.py` recomputes every quantile from them. Method sections
+describe what the harness does; where the formal run deviated, the results
+sections say so.
 
 Scope: PRD §T1, §T2, the §7.3 experiment rules and the T1/T2 rows of its
 experiment table. Prior art reused: the M3-06 invariant oracle
@@ -78,6 +79,9 @@ performance measurement, and the report discloses the single repetition. Reports
   interpolation (`BenchStats`, unit-tested). `scripts/t1-t2-summary.py`
   recomputes every quantile from the committed raw CSVs and fails on any
   mismatch.
+- **Local paths.** The committed raw files had the home directory and checkout
+  path replaced by `~` and `<repo>` before committing; the foreign-load probe now
+  does this at record time.
 - **Raw results and reruns.** Per-request and per-event CSVs, per-batch/phase
   JSON, backlog time series, environment and run metadata are written to
   `docs/experiments/results/t1-round1/` and `…/t2-round2/`. PRD §7.3 names a
@@ -168,6 +172,75 @@ Limits:
   `OfferListingRaceIT`).
 - The listings are synthetic, and each batch starts from fresh listings in a
   growing database.
+
+## T1 results (formal run, 2026-12-03)
+
+Raw data: [results/t1-round1/](results/t1-round1/) (per-request CSVs, per-repetition
+JSON, summary, [tables.md](results/t1-round1/tables.md)). Two Trade JVMs, one pinned
+PG (CPUs 2,3, 1 GiB, 256 MiB /dev/shm), 4 × 2,500 competing requests per
+repetition, warm-up + 3 repetitions per arrival rate, 239 s in total. No foreign
+container was recorded at any batch boundary; the only other JVM was an idle IDE
+extension. Values are the **median (min–max) of the three repetitions**; latency
+is from each request's scheduled send.
+
+**Correctness: every batch of every repetition passed.** Exactly one Trade per
+contested listing, with every loser `409 LISTING_LOCKED`; duplicate keys returned
+the same trade ID (201 replay) or `REQUEST_IN_PROGRESS`, with one completed
+receipt per key; every pay/cancel race ended CANCELLED, with exactly one refund
+when payment won; all 100 late accepts after the sale got `LISTING_SOLD`;
+TradeInvariants passed on every listing. 0 errors, 0 timeouts, 0 deadlocks,
+0 throttled periods, no claim left IN_PROGRESS.
+
+| Rate | Batch | Completed/s | Effective/s | P50 ms | P95 ms | P99 ms | Final-commit P95 ms | Peak lock waiters | PG CPU % |
+|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1,000/s | single-listing | 999.6 (999.6–999.7) | 0.4 | 3.1 (2.8–33.1) | 10.0 (8.4–90.0) | 33.4 (12.1–120.8) | 7.4 | 17 (4–18) | 46 |
+| 1,000/s | distributed | 999.5 (996.1–999.7) | 99.9 | 3.2 | 7.9 (7.4–10.9) | 18.2 | 18.2 | 0 | 48 |
+| 1,000/s | duplicate-keys | 1,000.0 | 100.0 | 1.6 | 6.5 (6.1–7.9) | 9.6 (9.1–35.8) | 11.7 | 0 | 29 |
+| 1,000/s | pay-cancel | 998.0 | 754.9 (738.6–795.6) | 8.1 | 16.4 (12.4–30.6) | 33.9 | — | 3 | 100 |
+| 4,000/s | single-listing | 1,183.9 (1,135.8–1,202.1) | 0.5 | 806 | 1,460 (1,431–1,561) | 1,534 | 22.0 | 18 | 64 |
+| 4,000/s | distributed | 2,107.3 (1,908.3–2,135.3) | 210.7 | 359 | 630 (611–742) | 781 | 275 | 0 | 118 |
+| 4,000/s | duplicate-keys | 3,311.7 (3,061.1–3,382.3) | 331.2 | 124 | 302 (286–359) | 413 | 235 | 1 | 101 |
+| 4,000/s | pay-cancel | 1,372.0 (1,320.0–1,385.7) | 1,191.4 | 659 | 1,188 (1,167–1,249) | 1,265 | — | 1 | 152 |
+
+Effective/s counts correct business outcomes only: one reservation per contested
+listing, one per duplicate-key offer, and for pay/cancel each completed
+cancellation plus each payment that won. Final-commit latency is the winner's
+trade-row commit time on the DB clock (offset probed per batch, about −0.3 ms)
+minus its scheduled send; for synchronous V0 it is the same order as the 201
+latency, so there is no hidden asynchronous gap.
+
+What this shows, within this setup:
+
+- **1,000/s is below capacity for every batch**, including 2,500 accepts on one
+  listing: completed throughput equals the arrival rate, and P95 stays under
+  about 16 ms (median of repetitions). One repetition of single-listing showed a
+  90 ms P95 (P50 33 ms), so the hot-row case has the widest spread.
+- **4,000/s is overload.** Completed throughput is bounded at about 1,180/s on one
+  hot listing, 2,100/s across 250 listings, 3,300/s for duplicate keys and
+  1,370/s for pay/cancel. The open-loop queue grows, P95 reaches 0.3–1.5 s, and
+  still nothing fails or is wrongly accepted.
+- **The hot-row limit is lock serialization, not database CPU.** On the single
+  listing, PG used about 0.64 of one core while 18 backends waited on the row
+  lock, i.e. the two 10-connection pools minus the two holders. Mean time in
+  the authority `SELECT … FOR UPDATE` was about 13.5–14 ms at 4,000/s. At
+  1,000/s it was 0.6–0.8 ms in two repetitions and 13 ms in the first, the same
+  repetition with the 90 ms P95, so the hot row can queue even at 1,000/s.
+  Distributed contention showed no lock waiters at all.
+- **V2 decision input.** The database is not CPU-saturated at these rates, but
+  every loser of a hot listing still queues for the row lock and a pool
+  connection before being rejected. A Redis Lua fast-reject (PRD V2) would target
+  exactly that queueing. Whether ~1,200 rejected requests/s on one listing is a
+  realistic demand is a product question; this run does not justify building V2
+  by itself. V1 (optimistic-only) would remove the lock wait but adds retries,
+  and it needs a production change to measure.
+
+Limits: one host, with the Trade JVMs and load driver unpinned on macOS (each
+Trade JVM used 0.34–1.6 cores per batch); synthetic listings; one Hikari
+pool size (10 per instance); two arrival rates, not a sweep. Two earlier formal
+runs the same day were discarded: the child Trade JVMs had the test classpath,
+and Trade's MyBatis package scan initialized test classes that started stray
+Testcontainers inside them. The harness now excludes test classes from child
+JVMs.
 
 ## T2 round 2: scale and the PRD fault list
 
@@ -282,6 +355,167 @@ Deviations and caveats to keep in the report:
   instances, or long outages beyond the backoff ladder (except the FAILED
   drill).
 
+## T2 results (formal run)
+
+Raw data: [results/t2-round2/](results/t2-round2/) (per-event latency CSVs, backlog
+time series, per-phase JSON with reconciliation, cgroup and child-JVM CPU, evidence
+and foreign-load records; [tables.md](results/t2-round2/tables.md)). Sizes are as
+planned: the scale phase writes **100,002 outbox rows** (14,286 trades × 7 events)
+of which **42,858** are tradability projection events that the Listing consumer
+must process; each fault phase uses 1,000 trades (7,000 outbox rows, 3,000
+projection events). Three repetitions of every phase; the FAILED drill ran once
+(lead decision, below). Values are the **median (min–max) of the repetitions**.
+End-to-end latency is outbox `occurred_at` → first successful consumer commit.
+
+**Correctness: all 31 phase runs passed.** In every run, within its recovery
+window, all of these were zero: unsent outbox rows, missing and extra processed
+event IDs (exact set comparison), duplicate business side effects (same
+listing/version applied twice), projection regressions (a lower version applied
+after a higher one) and FAILED rows left over. TradeInvariants passed on every
+trade, and every Listing projection equals the Trade authority (AVAILABLE, v3).
+
+| Phase | Reps | Outbox rows | Consumed | Repair→drained s | Peak unsent | Peak unprocessed | Outbox retries | Duplicate deliveries | Publish/s | E2E P50 s | E2E P95 s | Reordered listings |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| scale | 3 | 100,002 | 42,858 | 166 (154–167) | 82,694 (65,265–83,314) | 35,437 (27,972–35,704) | 0 | 0 | 444 (336–484) | 96.9 (90.1–103.4) | 159.2 (147.2–161.2) | 0 |
+| crash-before-send | 3 | 7,000 | 3,000 | 56 (50–57) | 6,068 (5,735–6,275) | 2,602 (2,462–2,690) | 8 (3–10) | 0 | 117 | 8.6 (8.3–13.9) | 13.4 (12.9–18.4) | 3 (0–10) |
+| crash-before-writeback | 3 | 7,000 | 3,000 | 56 (53–57) | 6,122 (5,925–6,216) | 2,626 (2,539–2,662) | 8 (6–8) | 1 | 117 | 10.5 (8.5–12.0) | 16.0 (13.5–16.7) | 1 (0–4) |
+| broker-down | 3 | 7,000 | 3,000 | 43 (23–44) | 7,000 | 3,000 | 31,948 (20,417–34,360) | 0 | 223 (221–360) | 83.6 (69.8–86.3) | 96.0 (81.1–96.4) | 499 (465–506) |
+| lost-send-ack | 3 | 7,000 | 3,000 | 14 (12–16) | 4,792 (4,667–5,498) | 2,049 (1,997–2,341) | 25 | 25 | 303 (278–457) | 8.8 (6.4–9.3) | 13.3 (11.4–15.1) | 0 |
+| consumer-crash-before-commit | 3 | 7,000 | 3,000 | 19 (12–22) | 4,842 (4,744–5,432) | 2,999 (2,995–3,000) | 0 | 0 | 315 (301–462) | 18.6 (9.1–22.0) | 18.8 (11.4–22.6) | 0 |
+| consumer-crash-after-commit | 3 | 7,000 | 3,000 | 17 (8–24) | 4,846 (4,697–5,412) | 2,848 (2,830–2,928) | 0 | 12 (10–18) | 334 (330–471) | 37.1 (33.5–43.0) | 37.6 (33.6–44.2) | 0 |
+| consumer-retry-dlq | 3 | 7,000 | 3,000 | 1 | 4,971 (4,451–5,492) | 2,140 (1,928–2,367) | 0 | 0 | 349 (279–460) | 7.8 (6.4–8.4) | 12.0 (11.3–12.5) | 3 (1–3) |
+| out-of-order | 3 | 7,000 | 3,000 | 15 (14–17) | 5,038 (4,929–5,640) | 2,317 (2,278–2,544) | 1,000 | 0 | 309 (281–411) | 9.8 (8.8–11.3) | 17.9 (14.6–19.6) | 1,000 |
+| duplicate | 3 | 7,000 | 3,000 | 13 (12–14) | 4,792 (4,572–5,429) | 2,053 (1,956–2,323) | 0 | 3,000 | 322 (318–471) | 7.7 (6.2–7.9) | 11.8 (11.0–12.7) | 0 |
+| outbox-failed-replay | 1 | 7,000 | 3,000 | 1 | 5,352 | 2,297 | — | 0 | 8 | 6.8 | 11.5 | 0 |
+
+Repair→drained is the time from the repair action (or, for the finite injections,
+the end of writes) until unsent and unprocessed both reached zero. "Peak" values
+are 1 s samples of rows not yet SENT, or not yet processed by the consumer; unsent
+counts also include lifecycle and expiry rows that no consumer reads. Outbox
+retries are attempts − 1 summed over the phase's rows (the replay SQL resets
+attempts, so the drill's count is not meaningful). Publish/s is SENT rows divided
+by the span between the first and last SENT; it is conditional on the 25 ms poll
+interval and two publishers (the production default of a 1 s poll with batches of
+10 caps one instance at about 10 events/s). Reordered listings are listings where
+the v3 snapshot committed in the consumer before v2. It is also non-zero in
+phases where a retry or resend delays one snapshot (broker-down, crashes, DLQ),
+and none of these reorderings caused a regression.
+
+What each phase showed:
+
+- **Scale (100,002 events, no limit hit).** Publishing held 336–484 events/s;
+  the single-threaded Listing consumer was the bottleneck: 42,858 events took
+  3.5–5 minutes end to end (about 140–210 events/s, derived from seed + drain
+  time: 226, 299 and 207 s), so up to 35k projection events were queued at once and
+  end-to-end P95 was 147–161 s. That latency is consumer queueing, not publish
+  delay. The trade PG used 1.1–1.5 of its two pinned CPUs, the Listing PG 3–5%, the
+  broker 12–22%, with no CPU throttling anywhere; the consumer JVM used 26–56
+  CPU-seconds and each publisher 16–34. One repetition was slower (rep 2: 336
+  events/s, seed 132 s versus 53–60 s, invariant check 466 s versus 157–189 s);
+  no foreign load was recorded and the cause is unknown, which is why the spread
+  is reported.
+- **Crash after commit, before send / before write-back.** The killed publisher
+  left its leased batch SENDING; the second publisher could not claim it, so
+  recovery waited for the real 60 s lease (repair→drained 50–57 s after the
+  restart). The affected events waited about 60 s end to end (max 60.0–60.1 s),
+  above P99. Before-send: 0 consumer deliveries until the resend, then exactly
+  one. Before-write-back: the already-sent event was redelivered with the same
+  ID (1 duplicate delivery), applied once.
+- **Broker down.** A 60 s outage caused 20k–34k backoff retries across the 7,000
+  rows (exponential, 1–2 s base). After the broker restarted, everything drained
+  in 23–44 s; end-to-end P95 81–96 s (max 82–101 s). Nothing was lost or
+  duplicated.
+- **Lost send ACK.** 25 events were sent successfully and then reported as failed:
+  all 25 were redelivered with the same IDs (25 duplicate deliveries) and applied
+  once.
+- **Consumer crash before commit (real broker redelivery).** A trigger held the
+  first listing's projection transaction; the consumer was SIGKILLed and the
+  backend terminated. All 3 held events had no inbox row after the kill, each had
+  been published exactly once, and all 3 were committed after restart:
+  redelivery by the broker, not a resend.
+- **Consumer crash after commit, before ACK/offset.** With the broker paused so
+  that offsets could not be reported, the consumer committed 21 more events
+  locally before SIGKILL. After restart, 10–18 events were delivered again and
+  skipped by the inbox; duplicate effects 0.
+- **ACK failure → retries → DLQ → replay.** Five listings' projection
+  transactions failed. All 15 of their events reached the dead-letter topic
+  `%DLQ%listing-tradability-v1` in 70–94 s (reconsume count 17), because the
+  test broker uses a 1 s retry ladder instead of the default one; production
+  would take hours. Their bodies were republished with unchanged event IDs and
+  each was applied once. There is no production tool for this step (the outbox
+  replay SQL only handles rows that never reached SENT); the harness
+  republishes the DLQ message itself.
+- **Out of order.** Each repetition forced 1,000/1,000 listings' v2 snapshot to fail
+  its first send, so the cancellation (v3) overtook the reservation (v2). The
+  consumer applied v3 first and skipped v2: 0 regressions, 0 duplicate effects.
+- **Duplicates.** All 3,000 projection events were republished in 5.6–5.8 s with
+  unchanged IDs: 3,000 duplicate deliveries, 0 effects.
+- **Outbox FAILED and replay (once).** Five v1 snapshots kept failing until they
+  reached FAILED through the production backoff after 821 s (13.7 min, attempt
+  10; nothing accelerated in SQL). `marketplace-trade/scripts/replay-outbox.sql`
+  then requeued each one with its event ID and payload unchanged (checked
+  byte-for-byte), and all were applied once within 1.2 s. As agreed, this is a
+  timer-driven correctness drill with a single repetition, not a performance
+  measurement.
+
+### Attempts that were invalid or interrupted
+
+The committed results come from four invocations: 1 = repetition 1 (all ten phases),
+2 = repetition 2, 3 = repetition 3, 4 = the FAILED drill. Each started from empty
+databases. The record of what did not count:
+
+1. **Earlier T1 runs (two) and the T2 pilot were contaminated by my own harness.**
+   The child Trade/publisher JVMs ran on the full test classpath, and Trade's
+   MyBatis package scan initialized every test class, which started stray
+   Testcontainers inside them. T1 was rerun after excluding `test-classes` from
+   child classpaths; only the clean rerun is committed.
+2. **Invocation 1 was killed during repetition 1's FAILED drill** when the agent
+   session was replaced (22:18). Repetition 1's ten phases had completed and are
+   kept; the drill was run later in invocation 4.
+3. **Repetition 3, attempt 1 (interrupted at 23:29).** In invocation 2 the scale phase of repetition 3 spent more than
+   25 minutes in the post-phase TradeInvariants reconciliation. The outbox held
+   263k rows by then, and the checker's per-trade query on `outbox(aggregate_id)` is
+   unindexed, so each of 14,286 checks scanned the whole table while the trade PG
+   sat at 200% CPU. It would have needed about another hour. I stopped it.
+4. **Repetition 3, attempt 2 (stopped at 00:02).** The `pkill` I used to stop attempt 1
+   missed the Listing consumer of invocation 2: its command line has a relative jar path. It
+   stayed alive in the same consumer group, pointing at a database that no longer
+   existed, and held the topic's single queue while failing every message, so the
+   new scale phase could never drain. Repetitions 1 and 2 were unaffected (no
+   leftover process existed before them). `scripts/t2-round2.sh` now refuses to
+   start while a Listing consumer or publisher worker is alive.
+5. **Repetition 3 final (invocation 3, 02:11–02:29, 1,090 s) and the FAILED drill
+   (invocation 4, 02:29–02:44, 873 s)** ran on a verified-clean machine.
+
+### Reconciliation scan cost
+
+TradeInvariants runs after every phase and, for the same oracle that checked the
+race suite, queries the outbox per trade with no index on `aggregate_id`. That cost
+was measured but is not part of any latency: invariant time was 1–70 s per fault
+phase and 157–466 s for scale, and it grows with every row left in the database
+(attempt 1 above shows the extreme), so a fresh database per repetition is the safe
+default.
+The harness now creates a test-only `outbox(aggregate_id)` index for future runs.
+It was not part of these results, so these numbers include none of its write
+overhead.
+
+### Footprint and limits
+
+Each invocation also ran one idle unlabeled `postgres:17` container (0.04–0.5% CPU),
+created at the start of the invocation, most likely by Spring's MyBatis package
+scan initializing TradeInfrastructureTest inside the harness JVM itself (the same
+mechanism that contaminated the child JVMs); it is recorded as a foreign container
+in the phase records. The only other Java process
+was an idle IDE extension. Containers were pinned to cpusets with no CFS quota (trade
+PG 2,3; Listing PG 4,5; Redis 6; NameServer 7; broker 8,9), and no throttled period
+was recorded. Limits: one local host with host-run JVMs; one queue per topic and
+one consumer process with a single effective thread; the test-only audit triggers
+add writes to every send, inbox insert and projection update; the broker retry
+ladder is shortened; consumer CPU, publish rate and queueing are specific to the
+25 ms poll and two publishers; no power loss, broker disk loss, PG failover,
+multiple consumers or outages longer than the backoff ladder (except the FAILED
+drill) were tested.
+
 ## Pilot findings and runtime estimate
 
 The pilot ran T1 with 500-request batches at 1,000/s and 4,000/s (warm-up plus
@@ -315,6 +549,12 @@ What the pilot showed (indicative only; the formal runs replace these):
 | T2 nine faults, per repetition | pilot about 6.5 min at 200 trades, mostly fixed lease/outage/DLQ waits; 1,000 trades adds consumer time | about 8 min |
 | T2 FAILED drill, once | real backoff to attempt 10 | 10–18 min |
 | **T2 total** | 3 × (scale + faults) + FAILED + start-up | **about 55–60 min** |
+
+Actual formal run times: T1 239 s for both rates (the committed run). T2 was
+four invocations: repetition 1 about 23 min before it was interrupted, repetition
+2 about 33 min, repetition 3 18 min and the FAILED drill 14.5 min; the aborted
+attempts above cost roughly two further hours. The estimate for a clean T2 (about
+55–60 min) held for the final invocations.
 
 Suggested windows: T1 formal (~8 min), then T2 in one window (~60 min) or split
 into scale + faults (~40 min) and the FAILED drill (~20 min).

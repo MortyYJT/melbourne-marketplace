@@ -1,0 +1,6 @@
+command=scripts/t2-round2.sh -Dt2.firstRep=3 -Dt2.reps=3
+started_utc=2026-12-03T18:11:06Z
+finished_utc=2026-12-03T18:29:16Z
+elapsed_wall_seconds=1090
+exit_code=0
+leftover_t2r2_containers=0

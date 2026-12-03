@@ -1,0 +1,6 @@
+command=scripts/t2-round2.sh -Dt2.firstRep=2 -Dt2.reps=3
+started_utc=2026-12-03T14:27:04Z
+interrupted_utc=2026-12-03T15:33Z (by the operator)
+reason=scale phase of repetition 3 spent >25 min in TradeInvariants reconciliation: outbox accumulated 263k rows across
+  repetitions in this invocation and the per-trade outbox query is unindexed (O(n^2)); PG container pinned at 200% CPU.
+result=repetition 2 complete (10 phases passed); repetition 3 rerun in a fresh invocation
