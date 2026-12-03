@@ -33,8 +33,9 @@ trades or move money inconsistently (PRD §3.4, INV-01..08).
 
 **Design chosen.** Trade's PostgreSQL row is the only authority
 ([ADR-002](adr/ADR-002-tradability-authority.md)):
-- An accept is a conditional `UPDATE tradable_listings … WHERE status='ELIGIBLE'` in the
-  same transaction as the trade insert and its outbox events.
+- An accept takes a pessimistic row lock on the authority row (`SELECT … FOR UPDATE`) and then
+  applies a version-guarded conditional `UPDATE tradable_listings … WHERE status='ELIGIBLE'
+  AND version=?`, in the same transaction as the trade insert and its outbox events.
 - The partial unique index `one_active_trade_per_listing` is a second line of defence.
 - Commands are idempotency-keyed with leases, so a crashed caller's claim is fenced
   ([ADR-006](adr/ADR-006-idempotency.md)).

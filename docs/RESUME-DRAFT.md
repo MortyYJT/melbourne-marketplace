@@ -79,7 +79,7 @@ a 25 ms poll and two publishers.
    redelivery harmless: the inbox skips repeats and older snapshots cannot overwrite newer state.
 2. *What happens if the publisher dies after sending but before marking SENT?* The row stays
    SENDING until its 60 s lease expires, another publisher resends it with the same event ID, and the
-   consumer deduplicates it. Measured: recovery 50–57 s, 1 duplicate delivery, applied once.
+   consumer deduplicates it. Measured for the crash before write-back: recovery 53–57 s, 1 duplicate delivery, applied once.
 3. *What would be wrong with this evidence?* The consumer is single-threaded, so end-to-end latency
    at scale measures queueing; one repetition may have run on a loaded host; the DLQ ladder was
    shortened; and DLQ replay has no production tool. Source: [t2 learning notes](learning/t2-reliable-events.md).
@@ -89,9 +89,10 @@ a 25 ms poll and two publishers.
 ## 3. T1 — Trade concurrency (rank 2)
 
 **Bullet.** Implemented the offer-accept path with PostgreSQL as the single authority for "can this
-listing be traded" (conditional update, partial unique index, keyed idempotency with leases) and
-verified it with 10,000 competing requests across two Trade instances: in every batch of every
-repetition exactly one trade was created per contested listing, with 0 errors, 0 timeouts and
+listing be traded" (pessimistic row lock `SELECT … FOR UPDATE`, a version-guarded conditional update,
+a partial unique index, keyed idempotency with leases) and verified it with 10,000 competing requests
+per run (4 batches of 2,500) across two Trade instances: in every batch of every repetition exactly
+one trade was created per contested listing, with 0 errors, 0 timeouts and
 0 deadlocks; a deterministic 137-test race suite covers the PRD's race inventory (local, synthetic data).
 
 **Exact evidence.**
@@ -122,8 +123,10 @@ repetition exactly one trade was created per contested listing, with 0 errors, 0
 - Crash windows beyond forced SQL failures and fenced stale callers (no JVM-kill experiment in M3-06).
 
 **Likely follow-ups.**
-1. *What prevents overselling?* A conditional authority transition (`ELIGIBLE → RESERVED`) and the
-   partial unique index `one_active_trade_per_listing`, in the same local transaction; SOLD is terminal.
+1. *What prevents overselling?* The accept first takes a pessimistic row lock on the authority row
+   (`SELECT … FOR UPDATE`), then applies a version-guarded conditional update (`ELIGIBLE → RESERVED`), with
+   the partial unique index `one_active_trade_per_listing` as a second line, all in one local transaction;
+   SOLD is terminal. This is not optimistic concurrency: losers queue for the row lock (follow-up 3).
 2. *Why not just use a Redis lock?* An expired holder can resume; the DB guards must still reject its
    obsolete intent, and Redis cannot commit the Trade database atomically. A test-only expired Redisson
    holder shows that it cannot steal the reservation.
@@ -140,7 +143,9 @@ repetition exactly one trade was created per contested listing, with 0 errors, 0
 versioning, per-item ACK before the offset advances, alias-swap rebuild) and measured it against a
 PostgreSQL full-text baseline at 10,000 / 100,000 / 1,000,000 rows: under 8 closed-loop clients the
 mixed-query P95 was 26.05 ms (ES) vs 1,854.46 ms (PG) at 1M rows, while at 10k the two were comparable
-(PG 14.22 ms, ES 19.00 ms); six CDC fault drills at 10k reconciled to 0 missing / 0 extra / 0 changed
+(PG 14.22 ms, ES 19.00 ms). The 1M gap is not a per-query cost: PG ran under a smaller memory budget
+(768 MiB for 828.63 MiB of table and indexes, versus a 1,280 MiB ES container), the figure is saturated
+closed-loop latency, and cached generic plans made it worse. Six CDC fault drills at 10k reconciled to 0 missing / 0 extra / 0 changed
 documents, and commit-to-searchable P95 was about 1.05–1.10 s (local only, not deployed).
 
 **Exact evidence.**
@@ -177,14 +182,18 @@ a 1,280 MiB container vs PG's 768 MiB plus a 256 MiB /dev/shm.
 
 **Likely follow-ups.**
 1. *Why was PostgreSQL so slow at 1M?* Queueing under 8 clients on two pinned CPUs, plus plan choice
-   (the plan cache kept generic plans 7–10 times slower than custom ones) and a geo scan reading about
-   0.48 GiB of heap that does not fit a 768 MiB container. I would name what to change (memory,
-   `plan_cache_mode`, a stored tsvector or PostGIS design) for a separate run.
+   (the plan cache kept generic plans 7–10 times slower than custom ones). The table plus indexes is
+   828 MiB, which does not fit the page cache under the 768 MiB container cap (128 MiB `shared_buffers`), so
+   each geo query reads about 62k 8-KiB heap blocks (~0.48 GiB) from outside shared buffers. I would name
+   what to change (memory, `plan_cache_mode`, a stored tsvector or PostGIS design) for a separate run.
 2. *Why can a 10 ms query return old data?* Query time and commit-to-visible are different clocks: CDC
    processing, ES acknowledgement and refresh all sit in between. I measured visibility separately (P95 about 1 s).
 3. *What proves safe recovery after a crash?* A child JVM is killed after an ES write but before the
-   ACK; the offset bytes stay unchanged; restart replays the revision as an external-version conflict and
-   reconciliation returns zero differences. Source: [t4 learning notes](learning/t4-search-cdc.md).
+   ACK; restart replays that revision as an external-version conflict and reconciliation returns zero
+   differences. The offset file is not required to stay byte-identical: it legitimately changes while an
+   engine runs (heartbeat control records about every 10 s, always positions before any bad record). The
+   invariant is that the stored offset never passes an unacknowledged record, shown by restarting and
+   hitting that record again. Source: [t4 learning notes](learning/t4-search-cdc.md).
 
 ---
 
@@ -194,9 +203,12 @@ a 1,280 MiB container vs PG's 768 MiB plus a 256 MiB /dev/shm.
 limits, a Listing→Trade bulkhead and circuit breaker, explicit time budgets) and measured it on versus off
 in a 48-run fault matrix (3 repetitions, rejections counted separately from errors): found that the
 breaker made publishing worse under a slow-but-healthy downstream (publish success 18.8% during the
-fault), then removed the slow-call rule and re-measured 67.7% with recovery 3,670 ± 3,200 ms → 0; a
-hung-limiter fix cut single-call median latency from 175–191 ms to 12–19 ms; 0 database-invariant
-violations in any run (local, 40 ops/s mixed load).
+fault), then removed the slow-call rule and re-measured 67.7% with recovery 3,670 ± 3,200 ms → 0 —
+ungoverned publishing stayed at 100%, and the remaining governed failures are bulkhead 503s, so governance
+still costs publishes under a slow Trade; a first hung-limiter fix cut single-call median latency from
+175–191 ms to 12–19 ms, but whole-run P99 stayed at 223 ms with 15.3% of calls over 150 ms, and the
+shipped single-probe version is test-verified only; 0 database-invariant violations in any run (local,
+40 ops/s mixed load).
 
 **Exact evidence.**
 - [t5-governance.md](experiments/t5-governance.md), raw [results/t5-governance/matrix/](experiments/results/t5-governance/matrix/):
@@ -289,5 +301,5 @@ hit rate; HTTP-level or multi-process behaviour (the run uses two contexts in on
   comparison (V1) or a V2 build, which needs a production change; T4 fault recovery at 100k and 1M;
   a multi-threaded consumer rerun for T2's end-to-end latency; a load measurement of the single-request
   limiter re-probe.
-- Nothing in this file is a statement of production performance; the public server runs the same code
-  but none of these experiments ran against it.
+- Nothing in this file is a statement of production performance; the public server runs code from main,
+  release v0.10.0 (1259762), but none of these experiments ran against it.
