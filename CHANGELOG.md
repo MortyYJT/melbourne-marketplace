@@ -6,6 +6,21 @@ of the Maven artifact version. See the [release steps](deploy/README.md#release-
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-03
+
+### Fixed
+- A slow but healthy Trade no longer trips the Listing→Trade circuit breaker: the breaker now
+  opens only on failures (timeouts and errors). Measured locally, publish success during a
+  1.2 s Trade slowdown rose from 18.8% to 67.7%.
+- When the database is temporarily unavailable (connection-pool or statement timeout), services
+  answer 503 with `Retry-After: 1` and log one line, instead of 500 with a stack trace.
+- If the gateway's limiter Redis hangs, the gateway skips it for 1 s after a failure and then
+  lets a single request probe it, instead of making every request wait up to 200 ms.
+- JVM Metaspace cap raised from 96 MiB to 128 MiB; Listing had reached 94% of the old cap.
+
+### Changed
+- Architecture overview and README describe what actually runs on the server versus locally.
+
 ## [0.8.0] - 2026-12-03
 
 ### Added
@@ -93,7 +108,8 @@ of the Maven artifact version. See the [release steps](deploy/README.md#release-
 - First server deployment and correlated firewall errors.
 - Deployed commit: `71c7b16`.
 
-[Unreleased]: https://github.com/MortyYJT/melbourne-marketplace/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/MortyYJT/melbourne-marketplace/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/MortyYJT/melbourne-marketplace/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/MortyYJT/melbourne-marketplace/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/MortyYJT/melbourne-marketplace/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/MortyYJT/melbourne-marketplace/compare/v0.5.0...v0.6.0
