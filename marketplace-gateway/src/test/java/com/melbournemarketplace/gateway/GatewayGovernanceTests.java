@@ -169,6 +169,38 @@ class GatewayGovernanceTests {
     }
 
     @Test
+    void onlyOneRequestReprobesAHungLimiterWhenTheSkipWindowEnds() throws Exception {
+        // Review: at window expiry every concurrent request re-probed and paid the 200 ms deadline.
+        var calls = new AtomicInteger();
+        var hung = new java.util.concurrent.atomic.AtomicBoolean(true);
+        var bucket =
+                new GatewayTokenBucket(null) {
+                    @Override
+                    Mono<Long> take(java.util.List<String> keys, java.util.List<Limit> limits) {
+                        calls.incrementAndGet();
+                        return hung.get() ? Mono.never() : Mono.just(0L);
+                    }
+                };
+        var meters = new SimpleMeterRegistry();
+        var admission = new GatewayGovernance().admission(bucket, problems, meters, false);
+        org.springframework.cloud.gateway.filter.GatewayFilterChain chain = exchange -> Mono.empty();
+        admission.filter(request("192.0.2.5"), chain).block(Duration.ofSeconds(1));
+        Thread.sleep(1100);
+        reactor.core.publisher.Flux.range(0, 10)
+                .flatMap(i -> admission.filter(request("192.0.2.5"), chain))
+                .blockLast(Duration.ofSeconds(1));
+        assertThat(calls).hasValue(2);
+        hung.set(false);
+        Thread.sleep(1100);
+        admission.filter(request("192.0.2.5"), chain).block(Duration.ofSeconds(1));
+        assertThat(calls).hasValue(3);
+        reactor.core.publisher.Flux.range(0, 10)
+                .flatMap(i -> admission.filter(request("192.0.2.5"), chain))
+                .blockLast(Duration.ofSeconds(1));
+        assertThat(calls).hasValue(13);
+    }
+
+    @Test
     void forwardedIpIsUsedOnlyOnTrustedProxyDeployment() {
         var exchange =
                 MockServerWebExchange.from(

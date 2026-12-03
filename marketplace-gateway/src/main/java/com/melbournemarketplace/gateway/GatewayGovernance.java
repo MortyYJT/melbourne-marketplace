@@ -28,6 +28,7 @@ import reactor.core.publisher.Mono;
 
 import java.time.Duration;
 import java.util.*;
+import java.util.concurrent.atomic.AtomicLong;
 
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnProperty(name = "marketplace.governance.enabled", havingValue = "true")
@@ -86,14 +87,17 @@ class GatewayGovernance {
     }
 
     static class Admission implements GlobalFilter, Ordered {
-        // After a limiter failure, admit without Redis for this long instead of paying the
-        // 200 ms deadline on every request while it is hung (T5).
+        // After a limiter failure, admit without Redis for 1 s instead of paying the deadline on
+        // every request while it is hung (T5). Then exactly one request (the CAS winner) probes;
+        // the rest keep skipping until the probe succeeds or re-arms the window.
         static final long SKIP_NANOS = Duration.ofSeconds(1).toNanos();
+        static final Duration DEADLINE = Duration.ofMillis(200);
         final GatewayTokenBucket bucket;
         final GatewayProblems problems;
         final MeterRegistry meters;
         final boolean trustProxy;
-        volatile long skipUntil = System.nanoTime();
+        final AtomicLong skipUntil = new AtomicLong();
+        volatile boolean degraded;
 
         Admission(
                 GatewayTokenBucket bucket,
@@ -165,15 +169,20 @@ class GatewayGovernance {
                 keys.add("gov:v1:auth:" + operation + ":" + identity);
                 limits.add(limit);
             }
-            if (System.nanoTime() - skipUntil < 0) {
-                meters.counter("marketplace.limiter.unavailable", "tier", tier).increment();
-                return chain.filter(exchange);
+            if (degraded) {
+                long until = skipUntil.get(), now = System.nanoTime();
+                if (now - until < 0 || !skipUntil.compareAndSet(until, now + DEADLINE.toNanos())) {
+                    meters.counter("marketplace.limiter.unavailable", "tier", tier).increment();
+                    return chain.filter(exchange);
+                }
             }
             return bucket.take(keys, limits)
-                    .timeout(Duration.ofMillis(200))
+                    .timeout(DEADLINE)
+                    .doOnSuccess(wait -> degraded = false)
                     .onErrorResume(
                             error -> {
-                                skipUntil = System.nanoTime() + SKIP_NANOS;
+                                skipUntil.set(System.nanoTime() + SKIP_NANOS);
+                                degraded = true;
                                 meters.counter("marketplace.limiter.unavailable", "tier", tier)
                                         .increment();
                                 return Mono.just(0L);
