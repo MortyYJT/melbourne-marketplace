@@ -54,8 +54,18 @@ IDs and duplicate projection effects after recovery. Broker recovery was 34.687 
 the publisher restart's max event latency was 60.084 s despite P99 27.972 s. These
 numbers describe that local run only. The measurements distinguish
 all outbox sends from the Listing projection path's processing and duplicate
-business effects. They do not establish the PRD's 100,000-event acceptance scale,
+business effects. Round 1 does not establish the PRD's 100,000-event acceptance scale,
 production SLOs, arbitrary-failure exactly-once semantics or transactional-MQ speed.
+
+[Round 2](../experiments/t1-t2-round2.md) reached that scale: 100,002 outbox rows (14,286
+trades, 42,858 projection events consumed) plus nine faults at 1,000 trades each, three
+repetitions, and a FAILED-outbox drill run once. All 31 phase runs reconciled to zero unsent
+rows, missing or extra processed IDs, duplicate effects and projection regressions. It added
+real broker redelivery after consumer crashes, dead-lettering after repeated ACK failure
+(with a shortened 1 s retry ladder) and a replay with unchanged event IDs. Its caveats: the
+single-threaded Listing consumer was the bottleneck, so end-to-end P95 of 147–161 s at scale is
+queueing; repetition 2 is possibly contended; DLQ replay has no production tool; the publish
+rate depends on a 25 ms poll.
 
 In round 1, consumer-ack is re-publication of 25 committed event IDs (models the
 inbox effect of a lost consumer ACK; not RocketMQ broker redelivery). The duplicate
@@ -80,6 +90,7 @@ and consumer-ack phases share this mechanism and differ only in count (600 vs 25
    it is not permission to discard it. Operators inspect/replay FAILED/DLQ records.
 9. **How does expiry recover from lost delivery?** Guarded timer checks plus the
    independent DB scan; both use the same authority-first transaction.
-10. **What would you put on a resume?** Only the scale/window and zero-loss/duplicate
-    result actually measured in round 1, alongside its latency/backlog limits—not
-    the PRD's candidate scale or a claim of universal exactly-once delivery.
+10. **What would you put on a resume?** The scale, fault list and zero-loss/duplicate
+    result actually measured in round 2 (100,002 outbox rows, nine faults, 31 passing runs),
+    with its conditions (local, synthetic, single consumer thread, shortened retry ladder),
+    not a claim of universal exactly-once delivery or production throughput.

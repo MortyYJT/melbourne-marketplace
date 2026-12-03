@@ -85,8 +85,9 @@ latency: eight clients on two pinned CPUs and a 768 MiB container. Per query,
 the custom plans cost 7 ms (text), 11 ms (filters) and 314 ms (geo). The
 generic plans PostgreSQL cached after pgjdbc's server-side prepare cost 114 ms
 (filters) and 2.27 s (geo), and the single-client loop ran on those. The geo
-bitmap heap scan reads about 0.48 GiB of heap that does not fit the PG
-container's page cache. ES also had more memory (1.25 GiB versus
+bitmap heap scan reads about 62k 8-KiB heap blocks (~0.48 GiB) per execution from
+outside shared buffers, because the 828 MiB of table and indexes does not fit the page
+cache under the 768 MiB container cap (128 MiB shared_buffers). ES also had more memory (1.25 GiB versus
 768 MiB) and about a GiB more process memory, so PG's absolute numbers depend
 on that budget. The source/index data matched and all six 10k fault cases
 recovered cleanly.
@@ -106,8 +107,9 @@ uncontrolled.
    FTS/GIN setup, used pooled connections and EXPLAINed PgBaseline's exact SQL as
    custom, generic and serial plans. The 1.85 s P95 is queueing plus plan
    choice: the custom plans cost 7–314 ms, but the plan cache sometimes kept
-   generic plans that were 7–10 times slower, and geo reads ~0.48 GiB of heap
-   that does not fit a 768 MiB container. I would not claim PG "cannot" do 1M; I would say this budget
+   generic plans that were 7–10 times slower, and the 828 MiB of table and indexes
+   does not fit the page cache under a 768 MiB container, so each geo query reads
+   ~0.48 GiB of heap from outside shared buffers. I would not claim PG "cannot" do 1M; I would say this budget
    and plan cache could not, and name what to change (memory, plan_cache_mode or
    a stored tsvector/PostGIS design) for a separate run.
 2. **Why not compare relevance scores?** PG ts_rank_cd and Lucene BM25 use different
@@ -118,8 +120,12 @@ uncontrolled.
    refresh must expose it. I measured a separate commit-timestamp-to-alias-visible
    distribution, including polling uncertainty.
 4. **What proves safe recovery after a crash?** The child JVM is killed after an ES
-   write but before ACK; offset bytes stay unchanged. Restart replays that revision
-   as an external-version conflict and reconciliation returns zero differences.
+   write but before ACK. Restart replays that revision as an external-version conflict
+   and reconciliation returns zero differences. The offset file is not required to stay
+   byte-identical: it legitimately changes while an engine runs (heartbeat control records
+   about every 10 s, always positions before any bad record). The invariant is that the
+   stored offset never passes an unacknowledged record, shown by restarting and hitting
+   that record again.
 5. **What happens on partial Bulk failure?** A transient item failure holds the
    callback offset. Replaying a chunk can repeat successful items; their equal
    versions are superseded. A mapping error halts instead of DLQ-and-advance.

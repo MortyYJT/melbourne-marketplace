@@ -48,9 +48,17 @@ The invariant checker reads actual occupation, accepted-offer money, audits and
 exact event effects. SQL failure/reclaim represents crash windows, not a JVM kill.
 [T2 round 1](../experiments/t2-round1.md) adds real broker/consumer/publisher-process
 fault evidence: 1,200 real Trade records with simulated payment/cancellation across six faults, with no
-reconciled money/occupation/event invariant violations. These are local
-correctness/recovery experiments, not a 10,000-
-request T1 load test, QPS result or pessimistic-vs-optimistic speed comparison.
+reconciled money/occupation/event invariant violations.
+
+[Round 2](../experiments/t1-t2-round2.md) adds the 10,000-request run: four batches of 2,500
+competing requests on two Trade instances against one pinned PostgreSQL, open loop, warm-up
+plus 3 repetitions at 1,000/s and 4,000/s. Every batch of every repetition passed: exactly one
+Trade per contested listing, 0 errors, 0 timeouts, 0 deadlocks. 1,000/s kept up in every batch
+(completed throughput equals the arrival rate); at 4,000/s the hot listing completed about
+1,180/s. That ceiling is lock serialization on the authority row (PG used about 0.64 of one
+core while 18 backends waited), it includes the host-to-Docker round trip, and the 4,000/s
+latencies are from a 0.625 s burst, not a steady state. V1 (optimistic-only) was not compared
+and V2 (Redis Lua) was not built. These are local experiments on synthetic data.
 
 ## Likely questions
 

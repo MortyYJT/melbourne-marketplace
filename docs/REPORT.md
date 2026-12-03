@@ -1,10 +1,12 @@
 # Melbourne Marketplace — technical report (T1–T5)
 
-Status: **first half of M5-05**, written from merged evidence on main e47c06b.
+Status: **M5-05 final report**, written from merged evidence on main 1259762.
 
-- T1 and T2 still await their M5-04 rounds; the marked placeholders below will hold them.
-- M5-02F is merged (2026-12-03); its single re-probe is test-verified, not load-measured.
-- This report contains no resume bullets; those are drafted for the owner in M5-05 after T1/T2.
+- All five topics now have merged evidence. T1 and T2 round 2 come from
+  [t1-t2-round2.md](experiments/t1-t2-round2.md); T5 includes the merged M5-02F fixes (its
+  single re-probe is test-verified, not load-measured).
+- Resume wording is drafted separately in [RESUME-DRAFT.md](RESUME-DRAFT.md) for the
+  owner's review. It is a draft, not final text.
 
 Every number below is copied from the linked report. Where a report gives a range or
 a qualifier, it is kept. Ranges marked "across uniform and Zipf" are the union of the
@@ -15,8 +17,8 @@ System overview: [ARCHITECTURE.md](ARCHITECTURE.md). Learning notes: [`docs/lear
 
 | Topic | Question | Main evidence | State |
 | --- | --- | --- | --- |
-| T1 | One listing, many buyers: exactly one trade? | [m3-06-concurrency.md](testing/m3-06-concurrency.md) | correctness suite merged; 10k-request round pending (M5-04) |
-| T2 | Do Trade's events reach Listing exactly in effect, through faults? | [t2-round1.md](experiments/t2-round1.md) | round 1 merged; round 2 pending (M5-04) |
+| T1 | One listing, many buyers: exactly one trade? | [m3-06-concurrency.md](testing/m3-06-concurrency.md), [t1-t2-round2.md](experiments/t1-t2-round2.md) | correctness suite and 10,000-request round merged |
+| T2 | Do Trade's events reach Listing exactly in effect, through faults? | [t2-round1.md](experiments/t2-round1.md), [t1-t2-round2.md](experiments/t1-t2-round2.md) | rounds 1 and 2 merged |
 | T3 | What does a two-level cache buy, and at what staleness? | [t3-cache.md](experiments/t3-cache.md) | merged |
 | T4 | PostgreSQL vs Elasticsearch search, and CDC correctness | [t4-search.md](experiments/t4-search.md) | merged (local only) |
 | T5 | Does traffic governance protect normal traffic under faults? | [t5-governance.md](experiments/t5-governance.md), [m5-02f-remeasure.md](experiments/m5-02f-remeasure.md) | T5 and M5-02F merged |
@@ -31,8 +33,9 @@ trades or move money inconsistently (PRD §3.4, INV-01..08).
 
 **Design chosen.** Trade's PostgreSQL row is the only authority
 ([ADR-002](adr/ADR-002-tradability-authority.md)):
-- An accept is a conditional `UPDATE tradable_listings … WHERE status='ELIGIBLE'` in the
-  same transaction as the trade insert and its outbox events.
+- An accept takes a pessimistic row lock on the authority row (`SELECT … FOR UPDATE`) and then
+  applies a version-guarded conditional `UPDATE tradable_listings … WHERE status='ELIGIBLE'
+  AND version=?`, in the same transaction as the trade insert and its outbox events.
 - The partial unique index `one_active_trade_per_listing` is a second line of defence.
 - Commands are idempotency-keyed with leases, so a crashed caller's claim is fenced
   ([ADR-006](adr/ADR-006-idempotency.md)).
@@ -42,7 +45,7 @@ creation (the PRD's T1-V2) was not adopted; [ADR-003](adr/ADR-003-trade-states.m
 revisited if it were. The suite includes an expired Redisson holder that resumes and cannot
 steal the reservation, to show that the database, not a lock, arbitrates.
 
-**Evidence (correctness, not throughput).** [m3-06-concurrency.md](testing/m3-06-concurrency.md):
+**Evidence, part 1: deterministic races.** [m3-06-concurrency.md](testing/m3-06-concurrency.md):
 - `OrderedRace` forces each ordering deterministically, using a held authority row and
   observed lock waits. "No sleeps or random repetitions choose the winner."
 - The suite covers every PRD §3.4 race, including real Listing HTTP and RocketMQ
@@ -52,14 +55,78 @@ steal the reservation, to show that the database, not a lock, arbitrates.
 - "No production correctness bug was found." The report states its durations are not
   throughput measurements.
 
+**Evidence, part 2: 10,000 competing requests on two Trade instances.**
+[t1-t2-round2.md](experiments/t1-t2-round2.md), raw data in
+[results/t1-round1/](experiments/results/t1-round1/).
+- **Setup:** two Trade JVMs and one pinned PostgreSQL 17 (CPUs 2,3, 1 GiB, 256 MiB
+  /dev/shm), real HTTP, round-robin across instances. Each repetition fires 10,000
+  requests in four batches of 2,500 (single hot listing; 250 listings × 10 offers;
+  duplicate keys; pay/cancel races). The load is open loop, with latency measured from
+  each request's scheduled send. Warm-up plus 3 repetitions per arrival rate; 239 s in
+  total. Governance (T5) was off so it could not hide contention.
+- **Correctness: every batch of every repetition passed.** Exactly one Trade per
+  contested listing, with every loser `409 LISTING_LOCKED`; duplicate keys returned the
+  same trade ID or `REQUEST_IN_PROGRESS`; every pay/cancel race ended CANCELLED with
+  exactly one refund when payment won; all 100 late accepts after the sale got
+  `LISTING_SOLD`; `TradeInvariants` passed on every listing. 0 errors, 0 timeouts,
+  0 deadlocks, 0 throttled periods, no claim left IN_PROGRESS.
+
+Median (min–max) of three repetitions:
+
+| Rate | Batch | Completed/s | Effective/s | P50 ms | P95 ms | P99 ms | Peak lock waiters | PG CPU % |
+|---:|---|---:|---:|---:|---:|---:|---:|---:|
+| 1,000/s | single-listing | 999.6 (999.6–999.7) | 0.4 | 3.1 (2.8–33.1) | 10.0 (8.4–90.0) | 33.4 (12.1–120.8) | 17 (4–18) | 46 |
+| 1,000/s | distributed | 999.5 (996.1–999.7) | 99.9 | 3.2 | 7.9 (7.4–10.9) | 18.2 | 0 | 48 |
+| 1,000/s | duplicate-keys | 1,000.0 | 100.0 | 1.6 | 6.5 (6.1–7.9) | 9.6 (9.1–35.8) | 0 | 29 |
+| 1,000/s | pay-cancel | 998.0 | 754.9 (738.6–795.6) | 8.1 | 16.4 (12.4–30.6) | 33.9 | 3 | 100 |
+| 4,000/s | single-listing | 1,183.9 (1,135.8–1,202.1) | 0.5 | 806 | 1,460 (1,431–1,561) | 1,534 | 18 | 64 |
+| 4,000/s | distributed | 2,107.3 (1,908.3–2,135.3) | 210.7 | 359 | 630 (611–742) | 781 | 0 | 118 |
+| 4,000/s | duplicate-keys | 3,311.7 (3,061.1–3,382.3) | 331.2 | 124 | 302 (286–359) | 413 | 1 | 101 |
+| 4,000/s | pay-cancel | 1,372.0 (1,320.0–1,385.7) | 1,191.4 | 659 | 1,188 (1,167–1,249) | 1,265 | 1 | 152 |
+
+- **1,000/s is below capacity for every batch**, including 2,500 accepts on one listing:
+  completed throughput equals the arrival rate, and P95 stays under about 16 ms (median
+  of repetitions). One repetition of single-listing showed a 90 ms P95 (P50 33 ms), so the
+  hot-row case has the widest spread.
+- **4,000/s is overload.** Completed throughput is bounded at about 1,180/s on one hot
+  listing, 2,100/s across 250 listings, 3,300/s for duplicate keys and 1,370/s for
+  pay/cancel. Still nothing fails or is wrongly accepted.
+- **The 4,000/s latencies are not steady-state percentiles.** They come from a
+  2,500-request burst (0.625 s of arrivals at 4,000/s) and show how far a short overload
+  backs up. The throughput ceilings (requests over the batch makespan) are unaffected.
+- **The hot-row ceiling is about 1,180/s and includes the host↔Docker Desktop round trip**
+  of every lock holder (about 0.3–0.7 ms per probe in these runs), so a server in the
+  same network segment as its database will differ.
+- **The hot-row limit is lock serialization, not database CPU.** On the single listing, PG
+  used about 0.64 of one core while 18 backends waited on the row lock. Mean time in the
+  authority `SELECT … FOR UPDATE` was about 13.5–14 ms at 4,000/s. At 1,000/s it was
+  0.6–0.8 ms in two repetitions and 13 ms in the first, the same repetition with the
+  90 ms P95, so the hot row can queue even at 1,000/s.
+
+**Alternatives.** A Redis Lua pre-reservation with asynchronous order creation (PRD T1-V2)
+was **not built**, and an optimistic-only V1 was **not compared**: the code has no such
+variant and the step added none. T1 measured V0 only and recorded the lock-wait and DB-load
+evidence that a V2 proposal would need. The report states that this run does not justify
+building V2 by itself. [ADR-003](adr/ADR-003-trade-states.md) would be revisited if it were
+built. A test-only expired Redisson holder that resumes cannot steal the reservation, to show
+that the database, not a lock, arbitrates.
+
 **Cost.** Every accept takes a row lock on the authority row and writes trade, offer, outbox
-and idempotency rows in one transaction. The suite does not measure that cost.
+and idempotency rows in one transaction. Measured: on a hot listing every loser queues for
+the row lock and a pool connection before being rejected, which is where the roughly
+1,180/s ceiling comes from; PG CPU was not the limit there.
 
-**Limits.** Crash windows use forced SQL failures and fenced stale callers, not OS/JVM kills.
-The V0 path has no Redis/ES reservation, so there is no Lua test.
-
-> **Placeholder — M5-04 T1 round:** 10,000 competing requests, ≥ 2 Trade instances;
-> duplicate valid trades, effective throughput, accept latency, lock waits. Not yet measured.
+**Limits.**
+- One host, with the Trade JVMs and load driver unpinned on macOS (each Trade JVM used
+  0.34–1.6 cores per batch); synthetic listings; one Hikari pool size (10 per instance);
+  two arrival rates, not a sweep.
+- The pay/cancel pair arrives 1 ms apart, so the server decides the order.
+- Timeout-vs-payment and accept-vs-unpublish races are not repeated at 10,000 scale; they
+  stay covered deterministically by M3-06. Crash windows there use forced SQL failures and
+  fenced stale callers, not OS/JVM kills.
+- Invalid attempts, disclosed in the source: two earlier formal T1 runs the same day were
+  discarded, because the child Trade JVMs had the test classpath and Trade's MyBatis
+  package scan started stray Testcontainers inside them. Only the clean rerun is committed.
 
 ---
 
@@ -79,8 +146,8 @@ side effects.
 loses or invents events on a crash. CDC-based relay is used for search (T4), not for these
 domain events.
 
-**Evidence.** [t2-round1.md](experiments/t2-round1.md): 200 real Trade records per fault, six
-faults, 1,200 Trades, 8,400 outbox records and 3,600 Listing projection events.
+**Evidence, round 1.** [t2-round1.md](experiments/t2-round1.md): 200 real Trade records per
+fault, six faults, 1,200 Trades, 8,400 outbox records and 3,600 Listing projection events.
 - Formal rerun: PASS, six cases in 478 seconds. All six reconciled within their 180-second
   recovery windows, and all 1,200 Trades passed the DB invariant checker.
 - Unprocessed / unsent / duplicate effects after recovery: **0 / 0 / 0** in every case.
@@ -94,20 +161,84 @@ faults, 1,200 Trades, 8,400 outbox records and 3,600 Listing projection events.
 | consumer-ack | 0.560 | 0 | 7213.645 |
 | trade-restart | 51.082 | 5 | 27971.907 |
 
-**Cost.** Each Trade produces seven events. Broker recovery included backoff tails (4,831
-extra outbox attempts), not just broker boot time. Restart recovery waits for the real
-60-second lease.
+**Evidence, round 2.** [t1-t2-round2.md](experiments/t1-t2-round2.md), raw data in
+[results/t2-round2/](experiments/results/t2-round2/).
+- **Setup:** real business transactions through the Trade beans, two publisher JVMs running the
+  production outbox publisher, the packaged Listing JVM as consumer, RocketMQ 5.3.2. The scale
+  phase writes **100,002 outbox rows** (14,286 trades × 7 events), of which **42,858** are
+  tradability projection events the Listing consumer must process. Each fault phase uses
+  1,000 trades (7,000 outbox rows, 3,000 projection events). Three repetitions of every phase;
+  the outbox-FAILED drill ran once. Values are the median (min–max).
+- **Correctness: all 31 phase runs passed.** In every run, within its recovery window (180 s
+  after the repair action), unsent outbox rows, missing and extra processed event IDs,
+  duplicate business side effects, projection regressions and leftover FAILED rows were all
+  zero. `TradeInvariants` passed on every trade, and every Listing projection equals the Trade
+  authority (AVAILABLE, v3).
 
-**Limits (from the report).**
-- One recorded local run per fault, in a fixed sequence, with one Listing consumer process.
-- No confidence interval, production SLO or universal exactly-once promise.
-- Not performed: power loss, broker disk corruption, 16-retry DLQ exhaustion, and the
-  100k-event test.
-- Consumer-ack is modelled by re-publication, not RocketMQ broker redelivery.
-- A longer outage can exhaust ten outbox attempts and require the FAILED-row replay workflow.
+| Phase | Reps | Repair→drained s | Outbox retries | Duplicate deliveries | Publish/s | E2E P50 s | E2E P95 s | Reordered listings |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| scale | 3 | 166 (154–167) | 0 | 0 | 444 (336–484) | 96.9 (90.1–103.4) | 159.2 (147.2–161.2) | 0 |
+| crash-before-send | 3 | 56 (50–57) | 8 (3–10) | 0 | 117 | 8.6 (8.3–13.9) | 13.4 (12.9–18.4) | 3 (0–10) |
+| crash-before-writeback | 3 | 56 (53–57) | 8 (6–8) | 1 | 117 | 10.5 (8.5–12.0) | 16.0 (13.5–16.7) | 1 (0–4) |
+| broker-down | 3 | 43 (23–44) | 31,948 (20,417–34,360) | 0 | 223 (221–360) | 83.6 (69.8–86.3) | 96.0 (81.1–96.4) | 499 (465–506) |
+| lost-send-ack | 3 | 14 (12–16) | 25 | 25 | 303 (278–457) | 8.8 (6.4–9.3) | 13.3 (11.4–15.1) | 0 |
+| consumer-crash-before-commit | 3 | 19 (12–22) | 0 | 0 | 315 (301–462) | 18.6 (9.1–22.0) | 18.8 (11.4–22.6) | 0 |
+| consumer-crash-after-commit | 3 | 17 (8–24) | 0 | 12 (10–18) | 334 (330–471) | 37.1 (33.5–43.0) | 37.6 (33.6–44.2) | 0 |
+| consumer-retry-dlq | 3 | 1 | 0 | 0 | 349 (279–460) | 7.8 (6.4–8.4) | 12.0 (11.3–12.5) | 3 (1–3) |
+| out-of-order | 3 | 15 (14–17) | 1,000 | 0 | 309 (281–411) | 9.8 (8.8–11.3) | 17.9 (14.6–19.6) | 1,000 |
+| duplicate | 3 | 13 (12–14) | 0 | 3,000 | 322 (318–471) | 7.7 (6.2–7.9) | 11.8 (11.0–12.7) | 0 |
+| outbox-failed-replay | 1 | 1 | — | 0 | 8 | 6.8 | 11.5 | 0 |
 
-> **Placeholder — M5-04 T2 round 2:** larger scale, real broker redelivery, FAILED/DLQ replay.
-> Not yet measured.
+What the phases showed:
+- **Scale (100,002 events, no limit hit).** Publishing held 336–484 events/s. The
+  single-threaded Listing consumer was the bottleneck: 42,858 events took 3.5–5 minutes end to
+  end, so up to 35k projection events were queued at once. **End-to-end P95 of 147–161 s is
+  consumer queueing, not publish delay.**
+- **Crash before send / before write-back.** Recovery waited for the real 60 s lease
+  (repair→drained 50–57 s). Before-send: 0 consumer deliveries until the resend, then exactly
+  one. Before-write-back: the already-sent event was redelivered with the same ID (1 duplicate
+  delivery), applied once.
+- **Broker down.** A 60 s outage caused 20k–34k backoff retries across the 7,000 rows. After the
+  restart everything drained in 23–44 s. Nothing was lost or duplicated.
+- **Real broker redelivery.** Consumer crash before commit: all 3 held events had no inbox row
+  after the kill, each had been published exactly once, and all 3 were committed after restart.
+  Consumer crash after commit: 10–18 events were delivered again and skipped by the inbox;
+  duplicate effects 0.
+- **ACK failure → retries → DLQ → replay.** Five listings' transactions failed; all 15 of their
+  events reached the dead-letter topic in 70–94 s (reconsume count 17), because the test broker
+  uses a 1 s retry ladder instead of the default; production would take hours. Their bodies were
+  republished with unchanged event IDs and each was applied once.
+- **Out of order / duplicates.** 1,000/1,000 listings had their v3 cancellation overtake the v2
+  reservation: 0 regressions, 0 duplicate effects. All 3,000 projection events republished with
+  unchanged IDs: 3,000 duplicate deliveries, 0 effects.
+- **Outbox FAILED and replay (once).** Five v1 snapshots reached FAILED through the production
+  backoff after 821 s (13.7 min); `replay-outbox.sql` requeued each with its event ID and payload
+  unchanged, and all were applied once within 1.2 s. A timer-driven correctness drill with a
+  single repetition, not a performance measurement.
+
+**Cost.** Each Trade produces seven events. Broker recovery included backoff tails (round 1: 4,831
+extra outbox attempts; round 2: 20k–34k retries), not just broker boot time. Restart recovery waits
+for the real 60-second lease. The publish rate is conditional on the 25 ms poll and two
+publishers: the production default of a 1 s poll with batches of 10 caps one instance at about
+10 events/s.
+
+**Limits (from the reports).**
+- Local, one host with host-run JVMs; one queue per topic and one consumer process with a single
+  effective thread; no confidence interval, production SLO or universal exactly-once promise.
+- **Repetition 2's scale-phase performance is possibly contended.** The host load average at its
+  start was 10.47/9.58/8.41 for an unknown reason (publish rate 336/s, seed 132 s). The medians
+  and ranges include it; correctness is unaffected.
+- The broker retry ladder is shortened for the whole run. Test-only audit triggers and indexes add
+  writes to every send, inbox insert and projection update, so figures are not production capacity.
+- **DLQ replay has no production tool.** The documented outbox replay SQL covers only FAILED rows;
+  a SENT row that dead-lettered at the consumer needs the harness's own republish. That is a
+  finding in itself.
+- Not covered: broker disk loss, power loss, PG failover, multiple consumer instances, or outages
+  longer than the backoff ladder (except the FAILED drill).
+- Invalid attempts, disclosed in the source: two earlier T1 runs and the T2 pilot were contaminated
+  by the harness's own child-JVM classpath; one repetition-3 attempt was interrupted by a slow
+  unindexed reconciliation scan; another was lost to a stray consumer process. Only the clean
+  invocations are committed.
 
 ---
 
@@ -273,8 +404,8 @@ had 0 violations.
   JFR caused Metaspace OOM in 2 of 3 governed environments. In production Listing used
   90.1 MiB after 4 h. Main commit 262c500 raised the cap to 128m.
 
-**M5-02F fixes ([m5-02f-remeasure.md](experiments/m5-02f-remeasure.md)).**
-These lie on the M5-02F branch until it merges. Changes:
+**M5-02F fixes (merged; [m5-02f-remeasure.md](experiments/m5-02f-remeasure.md)).**
+Changes:
 - breaker on failures only;
 - DB unavailable → 503 with `Retry-After`;
 - 1 s limiter skip after a failure, then a single-request re-probe (added after review).
@@ -312,6 +443,12 @@ Same harness, 3 repetitions, 30 audits with 0 violations:
 
 ## Negative and null results (kept on purpose)
 
+- T1: V1 (optimistic-only) was not compared and V2 (Redis Lua) was not built; the 10,000-request
+  run does not justify building V2 by itself. The 4,000/s latencies are a burst, not steady state.
+  Two earlier formal T1 runs were discarded as contaminated by the harness.
+- T2: the Listing consumer is effectively single-threaded and was the bottleneck at scale, so the
+  scale-phase end-to-end P95 (147–161 s) measures queueing. DLQ replay has no production tool.
+  Repetition 2 of the scale phase is possibly contended.
 - T3: no throughput or latency improvement was measured, and E's hit rate (85.9% / 90.6%)
   missed the 95% reference.
 - T4: at 10k PostgreSQL was as good as Elasticsearch. Its 1M results are dominated by memory

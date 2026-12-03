@@ -94,7 +94,8 @@ stateDiagram-v2
     CANCELLED --> [*]
 ```
 
-The accept is a conditional update of `tradable_listings` (`ELIGIBLE → RESERVED`). A partial
+The accept takes a pessimistic row lock on `tradable_listings` (`SELECT … FOR UPDATE`), then applies a
+version-guarded conditional update (`ELIGIBLE → RESERVED`). A partial
 unique index allows at most one active trade per listing. `SOLD` is terminal.
 
 ## 5. Cross-cutting decisions
