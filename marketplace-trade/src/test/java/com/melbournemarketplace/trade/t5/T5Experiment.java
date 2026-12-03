@@ -53,7 +53,7 @@ public final class T5Experiment {
                     String tag = "matrix-" + repeat + "-" + enabled;
                     try (var env = new T5Environment(enabled, tag, false, 50)) {
                         Runtime.getRuntime().addShutdownHook(new Thread(() -> env.apps.forEach(app -> app.process().destroyForcibly())));
-                        environment(env, smoke, faults);
+                        environment(env, smoke, faults, repeats);
                         for (String fault : faults) runFault(env, smoke, repeat, enabled, tag, fault, requests, metrics, runs, audits);
                     }
                 }
@@ -194,7 +194,7 @@ public final class T5Experiment {
             }
         }
     }
-    static void environment(T5Environment env, boolean smoke, List<String> faults) throws Exception {
+    static void environment(T5Environment env, boolean smoke, List<String> faults, int repeats) throws Exception {
         String text = "started=" + Instant.now() + "\nsource=2226807 + test-only T5 harness\njava=" + System.getProperty("java.version")
                 + " (" + System.getProperty("java.vm.name") + ")\nos=" + System.getProperty("os.name") + " " + System.getProperty("os.version") + " " + System.getProperty("os.arch")
                 + "\nprocesses=2 Listing JVMs + 1 Trade + 1 Gateway on the macOS host (no container, no CPU quota, so no CFS throttling); loopback ports " + env.base + "-" + (env.base + 9)
@@ -207,7 +207,7 @@ public final class T5Experiment {
                 + "\nload_generator=co-located parent JVM (-Xmx512m, ActiveProcessorCount 4), one virtual thread per scheduled operation; open-loop arrival schedule, seed 503"
                 + "\nload_mix=40 logical ops/s: 30% browse, 40% Zipf(1.1) detail over 63 listings, 10% offer, 10% trade (offer+accept+pay+cancel), 10% publish"
                 + "\nwindow=6 s warm-up then 24 s measured (4 s pre, 8 s fault, 12 s recovery); trade-down 30 s; governance order alternates per repetition"
-                + "\njfr_on_listing_a_pool_fault=" + jfr + "\nfaults=" + String.join(",", faults) + "\nrepeats_requested=" + (smoke ? 1 : 3) + "\nsmoke=" + smoke + "\n";
+                + "\njfr_on_listing_a_pool_fault=" + jfr + "\nfaults=" + String.join(",", faults) + "\nrepeats_requested=" + repeats + "\nsmoke=" + smoke + "\n";
         Files.writeString(T5Environment.RESULTS.resolve("environment.txt"), text);
     }
 }
