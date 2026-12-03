@@ -61,6 +61,7 @@ class CdcIntegrationTests {
     @Autowired CdcSnapshotMapper mapper;
     @Autowired ElasticsearchClient es;
     @Autowired RestClient rest;
+    @Autowired Centroids centroids;
     @TempDir Path state;
     static JdbcTemplate admin;
 
@@ -231,6 +232,70 @@ class CdcIntegrationTests {
 
     CdcRebuild rebuild(CdcSettings s, CdcEngine engine, CdcProgress p) {
         return new CdcRebuild(s, reader(s), es, indices, mapper, json, engine, p);
+    }
+
+    @Test
+    void promoteAbortsAndReleasesTheWritePauseWhenElasticsearchStallsInsideIt() throws Exception {
+        String id = insert();
+        var old = settings("old" + UUID.randomUUID().toString().replace("-", ""));
+        var candidate = settings("new" + UUID.randomUUID().toString().replace("-", ""));
+        var progress = new CdcProgress();
+        try (var oldEngine = engine(old, new CdcProgress());
+                var proxy = new DelayingEsProxy("http://" + ES.getHttpHostAddress());
+                var slowRest = new SearchConfiguration().searchRestClient(proxy.uri());
+                var transport =
+                        new co.elastic.clients.transport.rest_client.RestClientTransport(
+                                slowRest,
+                                new co.elastic.clients.json.jackson.JacksonJsonpMapper(json));
+                var pool = java.util.concurrent.Executors.newSingleThreadExecutor()) {
+            oldEngine.start();
+            version(old, id, 1);
+            indices.activate(old.index());
+            var slowIndices =
+                    new SearchIndex(new ElasticsearchClient(transport), json, centroids);
+            try (var owned = CdcGeneration.open(candidate, reader(candidate), indices, json);
+                    var engine = follower(candidate, progress)) {
+                engine.start();
+                var operation =
+                        new CdcRebuild(
+                                candidate, reader(candidate), es, slowIndices, mapper, json,
+                                engine, progress);
+                // Refresh stalls longer than the pause budget; the pre-lock refresh may wait.
+                proxy.delay = Duration.ofSeconds(SearchIndex.PAUSED_SOCKET_TIMEOUT_MS / 1000 + 3);
+                var promoting =
+                        pool.submit(
+                                () -> {
+                                    try (var connection = admin.getDataSource().getConnection()) {
+                                        return operation.promote(connection, Duration.ofSeconds(45));
+                                    }
+                                });
+                long first = 0, last = 0;
+                while (!promoting.isDone()) {
+                    boolean locked =
+                            admin.queryForObject(
+                                    "SELECT count(*)>0 FROM pg_locks l JOIN pg_class c ON"
+                                            + " c.oid=l.relation WHERE c.relname='listings' AND"
+                                            + " l.mode='ShareLock' AND l.granted",
+                                    Boolean.class);
+                    if (locked) {
+                        if (first == 0) first = System.nanoTime();
+                        last = System.nanoTime();
+                    }
+                    Thread.sleep(20);
+                }
+                var failure = catchThrowable(() -> promoting.get());
+                var chain = new ArrayList<Throwable>();
+                for (var t = failure; t != null && !chain.contains(t); t = t.getCause()) chain.add(t);
+                assertThat(chain).anyMatch(java.net.SocketTimeoutException.class::isInstance);
+                var held = Duration.ofNanos(last - first);
+                System.out.println("CDC aborted promote: SHARE lock observed for " + held.toMillis() + " ms");
+                // checkpoint barrier (<= 2 s) + paused refresh budget (3 s), with polling slack
+                assertThat(first).as("the write pause was taken").isPositive();
+                assertThat(held).isLessThan(Duration.ofSeconds(6));
+                admin.update("UPDATE listings SET content_version=content_version+1 WHERE id=?::uuid", id);
+                assertThat(indices.aliasTargets()).containsExactly(old.index());
+            }
+        }
     }
 
     @Test

@@ -22,16 +22,23 @@ public class SearchIndex {
     // Index create/alias/refresh/delete wait for cluster-state updates and shard allocation, which
     // can take seconds on a busy host; they get ES's own 30 s ack budget, not the 2 s query timeout.
     // A per-request RequestConfig replaces the client default, so the connect timeout is repeated.
-    private static final RestClientOptions ADMIN =
-            new RestClientOptions(
-                    RequestOptions.DEFAULT.toBuilder()
-                            .setRequestConfig(
-                                    RequestConfig.custom()
-                                            .setConnectTimeout(1000)
-                                            .setSocketTimeout(35_000)
-                                            .build())
-                            .build(),
-                    false);
+    private static final RestClientOptions ADMIN = options(35_000);
+    // While a rebuild holds the SHARE lock every Listing write waits (and holds a pool connection),
+    // so calls made inside that pause get a short bound: a timeout aborts and releases the lock.
+    static final int PAUSED_SOCKET_TIMEOUT_MS = 3000;
+    private static final RestClientOptions PAUSED = options(PAUSED_SOCKET_TIMEOUT_MS);
+
+    private static RestClientOptions options(int socketTimeoutMillis) {
+        return new RestClientOptions(
+                RequestOptions.DEFAULT.toBuilder()
+                        .setRequestConfig(
+                                RequestConfig.custom()
+                                        .setConnectTimeout(1000)
+                                        .setSocketTimeout(socketTimeoutMillis)
+                                        .build())
+                        .build(),
+                false);
+    }
     private final ElasticsearchClient es;
     private final ObjectMapper json;
     private final Centroids centroids;
@@ -47,6 +54,17 @@ public class SearchIndex {
         return es.indices().withTransportOptions(ADMIN);
     }
 
+    /** Index calls made while Listing writes are paused; bounded by PAUSED_SOCKET_TIMEOUT_MS. */
+    ElasticsearchIndicesClient paused() {
+        return es.indices().withTransportOptions(PAUSED);
+    }
+
+    /** Indices the read alias currently serves (read with the admin budget). */
+    java.util.Set<String> aliasTargets() throws IOException {
+        if (!admin().existsAlias(a -> a.name(ALIAS)).value()) return java.util.Set.of();
+        return admin().getAlias(a -> a.name(ALIAS)).result().keySet();
+    }
+
     public String create(String run) throws IOException {
         if (!run.matches("[a-z0-9-]+"))
             throw new IllegalArgumentException("Invalid index generation");
@@ -60,7 +78,16 @@ public class SearchIndex {
     boolean exists(String name) throws IOException { return admin().exists(e -> e.index(name)).value(); }
 
     public void activate(String name) throws IOException {
-        admin().updateAliases(
+        swapAlias(admin(), name);
+    }
+
+    /** The atomic alias swap inside a rebuild's write pause. */
+    void activateDuringPause(String name) throws IOException {
+        swapAlias(paused(), name);
+    }
+
+    private static void swapAlias(ElasticsearchIndicesClient client, String name) throws IOException {
+        client.updateAliases(
                         a ->
                                 a.actions(
                                                 x ->
