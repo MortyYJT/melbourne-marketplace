@@ -1,4 +1,4 @@
-package com.melbournemarketplace.trade;
+package com.melbournemarketplace.user.mybatis;
 
 import java.sql.*;
 import java.util.UUID;

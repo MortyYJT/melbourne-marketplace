@@ -38,7 +38,9 @@ logging:
       console: ecs
 
 mybatis-plus:
-  type-handlers-package: com.melbournemarketplace.listing
+  # Only the handler package: the scan initializes every class it finds, so a wider package also runs
+  # static initializers of anything else on the classpath (including test classes).
+  type-handlers-package: com.melbournemarketplace.listing.mybatis
 
 management:
   endpoints:
