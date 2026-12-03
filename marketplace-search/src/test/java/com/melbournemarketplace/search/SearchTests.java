@@ -54,7 +54,7 @@ class SearchTests {
 
     @AfterEach
     void delete() throws Exception {
-        es.indices().delete(d -> d.index(index));
+        indexer.admin().delete(d -> d.index(index));
     }
 
     Snapshot snapshot(
@@ -85,7 +85,7 @@ class SearchTests {
     }
 
     void refresh() throws Exception {
-        es.indices().refresh(r -> r.index(index));
+        indexer.admin().refresh(r -> r.index(index));
     }
 
     SearchQuery query(
@@ -117,7 +117,7 @@ class SearchTests {
     @Test
     void strictMappingEnglishAnalyzerAndExternalVersion() throws Exception {
         var tokens =
-                es.indices()
+                indexer.admin()
                         .analyze(
                                 a ->
                                         a.index(index)
@@ -155,7 +155,7 @@ class SearchTests {
                 .isInstanceOf(ElasticsearchException.class)
                 .hasMessageContaining("document_parsing_exception");
         assertThat(
-                        es.indices()
+                        indexer.admin()
                                 .getMapping(m -> m.index(index))
                                 .get(index)
                                 .mappings()
@@ -438,7 +438,7 @@ class SearchTests {
                                                     doc.toString())));
             refresh();
         } else {
-            es.indices()
+            indexer.admin()
                     .putSettings(
                             s ->
                                     s.index(index)

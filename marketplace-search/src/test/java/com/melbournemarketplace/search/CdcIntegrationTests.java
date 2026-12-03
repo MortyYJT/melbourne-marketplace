@@ -280,13 +280,13 @@ class CdcIntegrationTests {
                 run.set(false);
                 writer.get(10, java.util.concurrent.TimeUnit.SECONDS);
                 operation.barrier(Duration.ofSeconds(20));
-                es.indices().refresh(r -> r.index(candidate.index()));
-                assertThat(es.indices().getAlias(a -> a.name(SearchIndex.ALIAS)).result().keySet())
+                indices.admin().refresh(r -> r.index(candidate.index()));
+                assertThat(indices.admin().getAlias(a -> a.name(SearchIndex.ALIAS)).result().keySet())
                         .containsExactly(candidate.index());
                 assertThat(operation.reconcile().clean()).isTrue();
                 assertThat(indices.exists(old.index())).isTrue();
                 es.delete(d -> d.index(candidate.index()).id(id));
-                es.indices().refresh(r -> r.index(candidate.index()));
+                indices.admin().refresh(r -> r.index(candidate.index()));
                 assertThat(operation.reconcile().missing()).containsExactly(id);
                 assertThat(es.get(g -> g.index(candidate.index()).id(id), Map.class).found())
                         .isFalse();
@@ -653,7 +653,7 @@ class CdcIntegrationTests {
                     .allSatisfy(count -> assertThat(count).isLessThanOrEqualTo(100));
             assertThat(proxy.sizes)
                     .allSatisfy(size -> assertThat(size).isLessThanOrEqualTo(1024 * 1024));
-            es.indices().refresh(r -> r.index(index));
+            indices.admin().refresh(r -> r.index(index));
             assertThat(es.count(c -> c.index(index)).count()).isEqualTo(201);
         }
     }

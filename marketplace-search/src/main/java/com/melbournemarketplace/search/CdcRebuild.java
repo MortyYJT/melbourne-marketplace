@@ -100,7 +100,7 @@ class CdcRebuild {
             long acquiredAt = System.nanoTime();
             // Sink ACK plus reconciliation is sufficient here; unflushed offsets replay safely.
             checkpointBarrier(Duration.ofSeconds(2));
-            es.indices().refresh(r -> r.index(settings.index()));
+            indices.admin().refresh(r -> r.index(settings.index()));
             var report = reconcile(admin);
             if (!report.clean())
                 throw new IllegalStateException("CDC reconciliation failed: " + report);

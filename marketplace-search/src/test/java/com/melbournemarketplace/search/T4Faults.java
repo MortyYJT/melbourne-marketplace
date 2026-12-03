@@ -326,7 +326,7 @@ class T4Faults {
                         .isPositive();
                 assertThat(h.indices.exists(old.index())).isTrue();
                 assertThat(
-                                h.es.indices()
+                                h.indices.admin()
                                         .getAlias(a -> a.name(SearchIndex.ALIAS))
                                         .result()
                                         .keySet())
