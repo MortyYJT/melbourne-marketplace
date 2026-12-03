@@ -6,6 +6,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.sql.SQLTransientConnectionException;
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.QueryTimeoutException;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
@@ -25,6 +26,28 @@ class DatabaseUnavailableTests {
         }
     }
 
+    @RestController
+    static class StatementController {
+        @GetMapping("/statement")
+        String statement() {
+            // Shape of MyBatis/Spring's statement-timeout translation: a multi-line message.
+            throw new QueryTimeoutException(
+                    "\n### Error querying database.  Cause: timeout\n### SQL: SELECT id FROM listings WHERE id=?",
+                    new java.sql.SQLException("ERROR: canceling statement due to statement timeout"));
+        }
+    }
+
+    @Test
+    void statementTimeoutIsLoggedOnOneLine(CapturedOutput output) throws Exception {
+        MockMvcBuilders.standaloneSetup(new StatementController())
+                .setControllerAdvice(new CommonExceptionHandler()).build()
+                .perform(get("/statement"))
+                .andExpect(status().isServiceUnavailable());
+        assertThat(output).contains("Database unavailable (QueryTimeoutException): "
+                + "ERROR: canceling statement due to statement timeout");
+        assertThat(output).doesNotContain("### SQL");
+    }
+
     @Test
     void poolAcquireTimeoutIs503WithRetryAfterAndNoStackTrace(CapturedOutput output) throws Exception {
         MockMvcBuilders.standaloneSetup(new PoolController())
@@ -34,7 +57,7 @@ class DatabaseUnavailableTests {
                 .andExpect(header().string("Retry-After", "1"))
                 .andExpect(content().contentTypeCompatibleWith("application/problem+json"))
                 .andExpect(jsonPath("$.code").value("UPSTREAM_UNAVAILABLE"));
-        assertThat(output).contains("Database connection unavailable");
+        assertThat(output).contains("Database unavailable (SQLTransientConnectionException): pool - Connection is not available");
         assertThat(output).doesNotContain("\tat ");
     }
 }
