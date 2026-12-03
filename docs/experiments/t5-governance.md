@@ -475,7 +475,7 @@ and similar).
   on the server. The harness was not changed to 128m, so the reported numbers match
   the cap they were measured under.
 - **DB unavailability answers 500 with a full stack trace** (named follow-up, unchanged
-  in M5-03; addressed in M5-02F). This already happens in production today with the
+  in M5-03; tracked in M5-02F, in progress). This already happens in production today with the
   30 s pool wait: under a table lock, `ListingMapper.find` fails after its 2 s
   statement timeout as `org.springframework.dao.QueryTimeoutException` (the 52
   matrix 500s). With a shorter pool wait (case-after), acquisition failures arrive
