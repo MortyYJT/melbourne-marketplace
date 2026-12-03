@@ -123,7 +123,7 @@ class T2RoundTwoExperiment {
         Files.deleteIfExists(work.resolve(ready));
         var command = java("160m");
         command.addAll(List.of("-Dt2.worker.dir=" + work, "-Dt2.worker.mode=" + mode, "-Dt2.worker.ready=" + ready, "-Dt2.worker.pollMs=" + pollMs,
-                "-cp", System.getProperty("java.class.path"), T2PublisherWorker.class.getName(), "--spring.main.web-application-type=none",
+                "-cp", BenchHost.childClasspath(workerClasses()), T2PublisherWorker.class.getName(), "--spring.main.web-application-type=none",
                 "--spring.main.banner-mode=off", "--spring.datasource.url=" + TRADE_PG.getJdbcUrl(), "--spring.datasource.username=" + TRADE_PG.getUsername(),
                 "--spring.datasource.password=" + TRADE_PG.getPassword(), "--marketplace.mq.enabled=false", "--marketplace.trade.expiry-scan.enabled=false"));
         var process = new ProcessBuilder(command).redirectErrorStream(true)
@@ -132,6 +132,18 @@ class T2RoundTwoExperiment {
         assertThat(process.isAlive()).as("publisher %d (%s) startup; inspect %s", index, mode, work).isTrue();
         running.add(process);
         return process;
+    }
+
+    /** Only the worker class is copied from test-classes; see BenchHost.childClasspath. */
+    Path workerClasses() throws java.io.IOException {
+        var directory = work.resolve("worker-classes");
+        var name = T2PublisherWorker.class.getName().replace('.', '/') + ".class";
+        var target = directory.resolve(name);
+        Files.createDirectories(target.getParent());
+        try (var input = T2PublisherWorker.class.getClassLoader().getResourceAsStream(name)) {
+            Files.copy(input, target, StandardCopyOption.REPLACE_EXISTING);
+        }
+        return directory;
     }
 
     List<Process> publishers(String firstMode, String othersMode) throws Exception {

@@ -42,6 +42,23 @@ final class BenchHost {
         return result;
     }
 
+    /**
+     * Classpath for child Trade JVMs without test-classes. Trade's MyBatis type-handler package scan
+     * loads and initializes every class in com.melbournemarketplace.trade, so test classes on a
+     * child's classpath started their static Testcontainers (stray PG/Redis/RocketMQ) per child.
+     * Extra directories (e.g. one copied worker class) are prepended.
+     */
+    static String childClasspath(java.nio.file.Path... extra) {
+        String full = System.getProperty("surefire.test.class.path", System.getProperty("java.class.path"));
+        var entries = new ArrayList<String>();
+        for (var directory : extra) entries.add(directory.toAbsolutePath().toString());
+        for (String entry : full.split(java.io.File.pathSeparator))
+            if (!entry.replace('\\', '/').replaceAll("/$", "").endsWith("/test-classes")) entries.add(entry);
+        if (entries.stream().anyMatch(e -> e.contains("surefirebooter")))
+            throw new IllegalStateException("Child classpath needs the real test classpath, not the surefire booter jar");
+        return String.join(java.io.File.pathSeparator, entries);
+    }
+
     /** Total CPU time of a host child process (the Trade/Listing JVMs are not containers). */
     static long processCpuNanos(Process process) {
         var reported = process.info().totalCpuDuration();
@@ -81,10 +98,26 @@ final class BenchHost {
         // The Maven process that launched this fork is ours too; other Maven runs are foreign load.
         for (var parent = ProcessHandle.current().parent(); parent.isPresent(); parent = parent.get().parent())
             own.add(parent.get().pid());
-        var containers = Arrays.stream(command("docker", "ps", "--format", "{{.Names}} {{.Image}} {{.Label \"" + LABEL + "\"}}")
+        // Name, image, experiment label and creation time identify the owner; CPU shows whether it competes.
+        var listed = Arrays.stream(command("docker", "ps", "--format",
+                                "{{.ID}} {{.Names}} {{.Image}} [{{.Label \"" + LABEL + "\"}}] created={{.CreatedAt}}")
                         .split("\n"))
-                .filter(line -> !line.isBlank() && !line.endsWith(" " + experiment) && !line.contains("testcontainers/ryuk"))
+                .filter(line -> !line.isBlank() && !line.contains("[" + experiment + "]") && !line.contains("testcontainers/ryuk"))
                 .toList();
+        var cpu = new HashMap<String, String>();
+        if (!listed.isEmpty()) {
+            var stats = new ArrayList<>(List.of("docker", "stats", "--no-stream", "--format", "{{.ID}} {{.CPUPerc}}"));
+            listed.forEach(line -> stats.add(line.split(" ")[0]));
+            try {
+                for (String row : command(stats.toArray(String[]::new)).split("\n"))
+                    if (row.contains(" ")) cpu.put(row.substring(0, row.indexOf(' ')), row.substring(row.indexOf(' ') + 1));
+            } catch (Exception exited) { /* a container stopped between ps and stats */ }
+        }
+        var containers = listed.stream().map(line -> {
+            String id = line.split(" ")[0];
+            return line + " cpu=" + cpu.entrySet().stream().filter(e -> id.startsWith(e.getKey()) || e.getKey().startsWith(id))
+                    .map(Map.Entry::getValue).findFirst().orElse("gone");
+        }).toList();
         var jvms = Arrays.stream(command("ps", "-Ao", "pid=,pcpu=,command=").split("\n"))
                 .map(String::trim)
                 .filter(line -> line.matches("\\d+\\s+\\S+\\s+\\S*java.*"))

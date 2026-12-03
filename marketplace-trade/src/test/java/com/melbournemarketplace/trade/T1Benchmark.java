@@ -116,7 +116,7 @@ class T1Benchmark {
         try (var socket = new ServerSocket(0)) { port = socket.getLocalPort(); }
         Path log = logs.resolve("trade-" + index + ".log");
         var command = new ArrayList<>(List.of(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
-                "-Xmx" + instanceHeapMiB + "m", "-XX:ActiveProcessorCount=2", "-cp", System.getProperty("java.class.path"),
+                "-Xmx" + instanceHeapMiB + "m", "-XX:ActiveProcessorCount=2", "-cp", BenchHost.childClasspath(),
                 TradeApplication.class.getName(), "--server.port=" + port, "--spring.main.banner-mode=off",
                 "--spring.datasource.url=" + pg.getJdbcUrl(), "--spring.datasource.username=" + pg.getUsername(),
                 "--spring.datasource.password=" + pg.getPassword(), "--marketplace.auth.jwk-set-uri=" + http.jwksUri(),
