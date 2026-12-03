@@ -1,0 +1,256 @@
+{
+  "single-listing" : {
+    "effectivePerSecond" : {
+      "repetitions" : 3,
+      "median" : 0.4735643270190466,
+      "min" : 0.45430137947732535,
+      "max" : 0.48083155971600405
+    },
+    "completedPerSecond" : {
+      "repetitions" : 3,
+      "median" : 1183.9108175476165,
+      "min" : 1135.7534486933134,
+      "max" : 1202.0788992900102
+    },
+    "rejectionRate" : {
+      "repetitions" : 3,
+      "median" : 0.9996,
+      "min" : 0.9996,
+      "max" : 0.9996
+    },
+    "pgCpuPercentOfOneCore" : {
+      "repetitions" : 3,
+      "median" : 63.77560375241057,
+      "min" : 62.69100482982398,
+      "max" : 64.3858528599914
+    },
+    "acceptanceLatency.p50Millis" : {
+      "repetitions" : 3,
+      "median" : 806.216292,
+      "min" : 803.836167,
+      "max" : 922.95575
+    },
+    "acceptanceLatency.p95Millis" : {
+      "repetitions" : 3,
+      "median" : 1459.993458,
+      "min" : 1431.006833,
+      "max" : 1561.313666
+    },
+    "acceptanceLatency.p99Millis" : {
+      "repetitions" : 3,
+      "median" : 1534.328917,
+      "min" : 1531.622042,
+      "max" : 1630.954375
+    },
+    "finalCommitLatency.p50Millis" : {
+      "repetitions" : 3,
+      "median" : 21.980916,
+      "min" : 11.729458,
+      "max" : 22.259625
+    },
+    "finalCommitLatency.p95Millis" : {
+      "repetitions" : 3,
+      "median" : 21.980916,
+      "min" : 11.729458,
+      "max" : 22.259625
+    },
+    "finalCommitLatency.p99Millis" : {
+      "repetitions" : 3,
+      "median" : 21.980916,
+      "min" : 11.729458,
+      "max" : 22.259625
+    },
+    "peakLockWaiters" : {
+      "repetitions" : 3,
+      "median" : 18.0,
+      "min" : 18.0,
+      "max" : 18.0
+    }
+  },
+  "distributed" : {
+    "effectivePerSecond" : {
+      "repetitions" : 3,
+      "median" : 210.72598056368247,
+      "min" : 190.82928513749113,
+      "max" : 213.53002384424863
+    },
+    "completedPerSecond" : {
+      "repetitions" : 3,
+      "median" : 2107.2598056368247,
+      "min" : 1908.2928513749112,
+      "max" : 2135.3002384424863
+    },
+    "rejectionRate" : {
+      "repetitions" : 3,
+      "median" : 0.9,
+      "min" : 0.9,
+      "max" : 0.9
+    },
+    "pgCpuPercentOfOneCore" : {
+      "repetitions" : 3,
+      "median" : 117.73157288658713,
+      "min" : 113.33663940381693,
+      "max" : 140.79758363192926
+    },
+    "acceptanceLatency.p50Millis" : {
+      "repetitions" : 3,
+      "median" : 358.878125,
+      "min" : 337.377667,
+      "max" : 445.8385
+    },
+    "acceptanceLatency.p95Millis" : {
+      "repetitions" : 3,
+      "median" : 630.366166,
+      "min" : 610.740458,
+      "max" : 742.211792
+    },
+    "acceptanceLatency.p99Millis" : {
+      "repetitions" : 3,
+      "median" : 780.531791,
+      "min" : 720.380167,
+      "max" : 846.591542
+    },
+    "finalCommitLatency.p50Millis" : {
+      "repetitions" : 3,
+      "median" : 75.820166,
+      "min" : 74.472083,
+      "max" : 84.756125
+    },
+    "finalCommitLatency.p95Millis" : {
+      "repetitions" : 3,
+      "median" : 274.858166,
+      "min" : 255.738083,
+      "max" : 298.714125
+    },
+    "finalCommitLatency.p99Millis" : {
+      "repetitions" : 3,
+      "median" : 346.692125,
+      "min" : 343.331083,
+      "max" : 403.484166
+    },
+    "peakLockWaiters" : {
+      "repetitions" : 3,
+      "median" : 0.0,
+      "min" : 0.0,
+      "max" : 1.0
+    }
+  },
+  "duplicate-keys" : {
+    "effectivePerSecond" : {
+      "repetitions" : 3,
+      "median" : 331.16643759243925,
+      "min" : 306.1078932369134,
+      "max" : 338.23495904617965
+    },
+    "completedPerSecond" : {
+      "repetitions" : 3,
+      "median" : 3311.6643759243925,
+      "min" : 3061.0789323691342,
+      "max" : 3382.3495904617967
+    },
+    "rejectionRate" : {
+      "repetitions" : 3,
+      "median" : 0.0128,
+      "min" : 0.006,
+      "max" : 0.0204
+    },
+    "pgCpuPercentOfOneCore" : {
+      "repetitions" : 3,
+      "median" : 100.73199878196387,
+      "min" : 96.770785381317,
+      "max" : 108.8804444426447
+    },
+    "acceptanceLatency.p50Millis" : {
+      "repetitions" : 3,
+      "median" : 124.205125,
+      "min" : 105.651208,
+      "max" : 187.205167
+    },
+    "acceptanceLatency.p95Millis" : {
+      "repetitions" : 3,
+      "median" : 301.838958,
+      "min" : 285.61625,
+      "max" : 359.3415
+    },
+    "acceptanceLatency.p99Millis" : {
+      "repetitions" : 3,
+      "median" : 413.141542,
+      "min" : 407.220708,
+      "max" : 456.130125
+    },
+    "finalCommitLatency.p50Millis" : {
+      "repetitions" : 3,
+      "median" : 65.562958,
+      "min" : 61.142458,
+      "max" : 111.980875
+    },
+    "finalCommitLatency.p95Millis" : {
+      "repetitions" : 3,
+      "median" : 234.698458,
+      "min" : 186.690958,
+      "max" : 268.709875
+    },
+    "finalCommitLatency.p99Millis" : {
+      "repetitions" : 3,
+      "median" : 305.497458,
+      "min" : 267.599958,
+      "max" : 376.168875
+    },
+    "peakLockWaiters" : {
+      "repetitions" : 3,
+      "median" : 1.0,
+      "min" : 0.0,
+      "max" : 2.0
+    }
+  },
+  "pay-cancel" : {
+    "effectivePerSecond" : {
+      "repetitions" : 3,
+      "median" : 1191.415006999769,
+      "min" : 1164.210429055102,
+      "max" : 1219.9752803852946
+    },
+    "completedPerSecond" : {
+      "repetitions" : 3,
+      "median" : 1371.9656920771176,
+      "min" : 1319.9664728515895,
+      "max" : 1385.7056796743466
+    },
+    "rejectionRate" : {
+      "repetitions" : 3,
+      "median" : 0.1196,
+      "min" : 0.118,
+      "max" : 0.1316
+    },
+    "pgCpuPercentOfOneCore" : {
+      "repetitions" : 3,
+      "median" : 152.08326747929598,
+      "min" : 151.21518989676025,
+      "max" : 154.8339563317346
+    },
+    "acceptanceLatency.p50Millis" : {
+      "repetitions" : 3,
+      "median" : 658.644334,
+      "min" : 609.825791,
+      "max" : 711.279125
+    },
+    "acceptanceLatency.p95Millis" : {
+      "repetitions" : 3,
+      "median" : 1187.720375,
+      "min" : 1166.479916,
+      "max" : 1248.582792
+    },
+    "acceptanceLatency.p99Millis" : {
+      "repetitions" : 3,
+      "median" : 1265.310917,
+      "min" : 1249.088041,
+      "max" : 1339.527125
+    },
+    "peakLockWaiters" : {
+      "repetitions" : 3,
+      "median" : 1.0,
+      "min" : 1.0,
+      "max" : 1.0
+    }
+  }
+}

@@ -1,0 +1,6 @@
+command=scripts/t1-benchmark.sh -Dt1.rates=1000,4000
+started_utc=2026-12-03T13:25:41Z
+finished_utc=2026-12-03T13:29:40Z
+elapsed_wall_seconds=239
+exit_code=0
+leftover_t1_containers=0

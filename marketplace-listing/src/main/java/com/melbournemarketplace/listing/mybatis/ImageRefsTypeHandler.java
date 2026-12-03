@@ -1,4 +1,4 @@
-package com.melbournemarketplace.listing;
+package com.melbournemarketplace.listing.mybatis;
 
 import java.sql.*;
 import java.util.List;

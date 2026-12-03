@@ -1,0 +1,43 @@
+{
+  "java" : "21.0.13.1+2-LTS",
+  "os" : "Mac OS X 26.7.3 aarch64",
+  "host" : "Apple M5\n25769803776\n10",
+  "docker" : "29.6.1 8321515520 10",
+  "driverAvailableProcessors" : 10,
+  "driverMaxHeapBytes" : 6442450944,
+  "loadAverage" : "{ 10.47 9.58 8.41 }",
+  "foreignLoadAtStart" : {
+    "at" : "2026-12-03T14:28:01.044036Z",
+    "foreignContainers" : [ "7ff7d2368de7 quirky_murdock postgres:17 [] created=2026-12-03 22:27:36 +0800 CST cpu=0.05%" ],
+    "foreignJavaProcesses" : [ "39825   0.0 ~/.vscode/extensions/oracle.sql-developer-26.3.1-darwin-arm64/dbtools/jdk/Contents/Home/bin/java -Djava.net.useSystemProxies=true --" ]
+  },
+  "postgres" : "PostgreSQL 17.12 (Debian 17.12-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "images" : {
+    "rocketmq" : "apache/rocketmq:5.3.2",
+    "redis" : "redis:7.4",
+    "postgres" : "postgres:17"
+  },
+  "cpusets" : {
+    "listing-pg" : "4,5",
+    "trade-pg" : "2,3",
+    "broker" : "8,9",
+    "redis" : "6",
+    "namesrv" : "7"
+  },
+  "childHeaps" : "publishers/consumer -Xmx160m, host JVMs, not pinned",
+  "brokerMessageDelayLevel" : "1s x18 (test-only; shortens reconsume/DLQ timing)",
+  "parameters" : {
+    "scaleWindowSeconds" : 1800,
+    "failedReps" : 1,
+    "scaleEvents" : 100000,
+    "recoverySeconds" : 180,
+    "pollMs" : 25,
+    "writers" : 8,
+    "publishers" : 2,
+    "reps" : 3,
+    "faultTrades" : 1000,
+    "brokerMinutes" : 1
+  },
+  "firstRep" : 2,
+  "phases" : [ "scale", "crash-before-send", "broker-down", "lost-send-ack", "crash-before-writeback", "consumer-crash-before-commit", "consumer-crash-after-commit", "consumer-retry-dlq", "out-of-order", "duplicate", "outbox-failed-replay" ]
+}

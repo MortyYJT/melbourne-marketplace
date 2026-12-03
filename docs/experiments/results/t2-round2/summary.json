@@ -1,0 +1,65 @@
+{
+  "outbox-failed-replay" : {
+    "repairToDrainedSeconds" : {
+      "repetitions" : 1,
+      "median" : 1.224675708,
+      "min" : 1.224675708,
+      "max" : 1.224675708
+    },
+    "peakUnsent" : {
+      "repetitions" : 1,
+      "median" : 5352.0,
+      "min" : 5352.0,
+      "max" : 5352.0
+    },
+    "peakUnprocessed" : {
+      "repetitions" : 1,
+      "median" : 2297.0,
+      "min" : 2297.0,
+      "max" : 2297.0
+    },
+    "outboxRetries" : {
+      "repetitions" : 1,
+      "median" : 0.0,
+      "min" : 0.0,
+      "max" : 0.0
+    },
+    "duplicateDeliveryAttempts" : {
+      "repetitions" : 1,
+      "median" : 0.0,
+      "min" : 0.0,
+      "max" : 0.0
+    },
+    "publishPerSecond" : {
+      "repetitions" : 1,
+      "median" : 8.467617632222774,
+      "min" : 8.467617632222774,
+      "max" : 8.467617632222774
+    },
+    "endToEnd.p50Millis" : {
+      "repetitions" : 1,
+      "median" : 6839.056,
+      "min" : 6839.056,
+      "max" : 6839.056
+    },
+    "endToEnd.p95Millis" : {
+      "repetitions" : 1,
+      "median" : 11500.827,
+      "min" : 11500.827,
+      "max" : 11500.827
+    },
+    "endToEnd.p99Millis" : {
+      "repetitions" : 1,
+      "median" : 11891.172,
+      "min" : 11891.172,
+      "max" : 11891.172
+    },
+    "endToEnd.maxMillis" : {
+      "repetitions" : 1,
+      "median" : 826855.514,
+      "min" : 826855.514,
+      "max" : 826855.514
+    },
+    "missingExtraUnsentDuplicateEffects" : [ [ 0, 0, 0, 0 ] ]
+  }
+}

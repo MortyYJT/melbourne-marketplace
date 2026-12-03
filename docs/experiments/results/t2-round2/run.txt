@@ -1,0 +1,6 @@
+command=scripts/t2-round2.sh -Dt2.phases=outbox-failed-replay -Dt2.reps=1
+started_utc=2026-12-03T18:29:19Z
+finished_utc=2026-12-03T18:43:52Z
+elapsed_wall_seconds=873
+exit_code=0
+leftover_t2r2_containers=0

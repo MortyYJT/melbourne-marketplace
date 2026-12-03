@@ -27,7 +27,7 @@ interface ListingMapper {
             INSERT INTO listings (id, seller_id, title, description, category, condition, price_cents,
                 image_refs, suburb, status, content_version, tradability_version, archived, created_at, updated_at)
             VALUES (#{id}, #{owner}, #{input.title}, #{input.description}, #{input.category}, #{input.condition},
-                #{input.priceCents}, #{input.imageRefs,jdbcType=ARRAY,typeHandler=com.melbournemarketplace.listing.ImageRefsTypeHandler}, #{input.suburb}, 'DRAFT', 1, 0, false, now(), now())
+                #{input.priceCents}, #{input.imageRefs,jdbcType=ARRAY,typeHandler=com.melbournemarketplace.listing.mybatis.ImageRefsTypeHandler}, #{input.suburb}, 'DRAFT', 1, 0, false, now(), now())
             """)
     int insert(@Param("id") UUID id, @Param("owner") UUID owner, @Param("input") ListingInput input);
 
@@ -57,7 +57,7 @@ interface ListingMapper {
                 description=COALESCE(#{patch.description}, description),
                 category=COALESCE(#{patch.category}, category), condition=COALESCE(#{patch.condition}, condition),
                 price_cents=COALESCE(#{patch.priceCents}, price_cents),
-                image_refs=COALESCE(#{patch.imageRefs,jdbcType=ARRAY,typeHandler=com.melbournemarketplace.listing.ImageRefsTypeHandler}, image_refs), suburb=COALESCE(#{patch.suburb}, suburb),
+                image_refs=COALESCE(#{patch.imageRefs,jdbcType=ARRAY,typeHandler=com.melbournemarketplace.listing.mybatis.ImageRefsTypeHandler}, image_refs), suburb=COALESCE(#{patch.suburb}, suburb),
                 content_version=content_version+1, updated_at=clock_timestamp()
             WHERE id=#{id} AND content_version=#{patch.expectedContentVersion}
             """)

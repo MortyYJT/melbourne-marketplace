@@ -1,0 +1,193 @@
+{
+  "phase" : "consumer-crash-before-commit",
+  "repetition" : 3,
+  "trades" : 1000,
+  "foreignLoadBefore" : {
+    "at" : "2026-12-03T18:23:34.867927Z",
+    "foreignContainers" : [ "2d601d61a7af naughty_kare postgres:17 [] created=2026-12-04 02:11:16 +0800 CST cpu=0.00%" ],
+    "foreignJavaProcesses" : [ "39825   0.0 ~/.vscode/extensions/oracle.sql-developer-26.3.1-darwin-arm64/dbtools/jdk/Contents/Home/bin/java -Djava.net.useSystemProxies=true --" ]
+  },
+  "seedSeconds" : 3.300261791,
+  "repairToDrainedSeconds" : 12.46714875,
+  "recoveryWindowSeconds" : 180,
+  "evidence" : {
+    "terminatedBackends" : 1,
+    "heldEvents" : [ "01a23d25-d00d-7504-b4ee-2587bf1b6759", "01a23d25-d017-71dc-8e85-cd02aeed9bd1", "01a23d25-d026-72ac-8a10-409f8dbc0163" ],
+    "inboxRowsForHeldListingAfterKill" : 0,
+    "heldEventAttempts" : [ 1, 1, 1 ],
+    "heldEventInboxRows" : 3
+  },
+  "reconciliation" : {
+    "outboxEvents" : 7000,
+    "projectionEvents" : 3000,
+    "missing" : 0,
+    "extra" : 0,
+    "unsent" : 0,
+    "failedRows" : 0,
+    "peakUnsent" : 5432,
+    "peakUnprocessed" : 3000,
+    "duplicateEffects" : 0,
+    "projectionRegressions" : 0,
+    "duplicateDeliveryAttempts" : 0,
+    "outboxRetries" : 0,
+    "reorderedListings" : 0,
+    "sentRows" : 7000,
+    "publishSpanSeconds" : 15.159988,
+    "publishPerSecond" : 461.74179029693164,
+    "peakPublishPerSecond" : 500,
+    "endToEndLatency" : {
+      "samples" : 3000,
+      "p50Millis" : 9129.652,
+      "p90Millis" : 10846.313,
+      "p95Millis" : 11435.619,
+      "p99Millis" : 11890.394,
+      "maxMillis" : 12008.661
+    }
+  },
+  "tradeInvariantSeconds" : 18.856372667,
+  "childJvmCpuNanos" : {
+    "before" : {
+      "consumer:25458" : 42880000000,
+      "publisher-0:26093" : 5270000000,
+      "publisher-1:26094" : 5120000000
+    },
+    "after" : {
+      "consumer:26098" : 14490000000,
+      "publisher-0:26093" : 8790000000,
+      "publisher-1:26094" : 8330000000
+    }
+  },
+  "cpuStat" : {
+    "before" : {
+      "broker" : {
+        "hostWallNanos" : 229485215301208,
+        "usage_usec" : 26957276,
+        "user_usec" : 23665688,
+        "system_usec" : 3291588,
+        "nice_usec" : 0,
+        "nr_periods" : 0,
+        "nr_throttled" : 0,
+        "throttled_usec" : 0,
+        "nr_bursts" : 0,
+        "burst_usec" : 0
+      },
+      "listing-pg" : {
+        "hostWallNanos" : 229485231192541,
+        "usage_usec" : 17828475,
+        "user_usec" : 12796163,
+        "system_usec" : 5032311,
+        "nice_usec" : 0,
+        "nr_periods" : 0,
+        "nr_throttled" : 0,
+        "throttled_usec" : 0,
+        "nr_bursts" : 0,
+        "burst_usec" : 0
+      },
+      "namesrv" : {
+        "hostWallNanos" : 229485178776875,
+        "usage_usec" : 7541505,
+        "user_usec" : 5700073,
+        "system_usec" : 1841432,
+        "nice_usec" : 0,
+        "nr_periods" : 0,
+        "nr_throttled" : 0,
+        "throttled_usec" : 0,
+        "nr_bursts" : 0,
+        "burst_usec" : 0
+      },
+      "redis" : {
+        "hostWallNanos" : 229485244248666,
+        "usage_usec" : 3486883,
+        "user_usec" : 2585084,
+        "system_usec" : 901798,
+        "nice_usec" : 0,
+        "nr_periods" : 0,
+        "nr_throttled" : 0,
+        "throttled_usec" : 0,
+        "nr_bursts" : 0,
+        "burst_usec" : 0
+      },
+      "trade-pg" : {
+        "hostWallNanos" : 229485131127875,
+        "usage_usec" : 563203902,
+        "user_usec" : 523704652,
+        "system_usec" : 39499250,
+        "nice_usec" : 0,
+        "nr_periods" : 0,
+        "nr_throttled" : 0,
+        "throttled_usec" : 0,
+        "nr_bursts" : 0,
+        "burst_usec" : 0
+      }
+    },
+    "after" : {
+      "broker" : {
+        "hostWallNanos" : 229520276250791,
+        "usage_usec" : 30649217,
+        "user_usec" : 26562434,
+        "system_usec" : 4086782,
+        "nice_usec" : 0,
+        "nr_periods" : 0,
+        "nr_throttled" : 0,
+        "throttled_usec" : 0,
+        "nr_bursts" : 0,
+        "burst_usec" : 0
+      },
+      "listing-pg" : {
+        "hostWallNanos" : 229520290163291,
+        "usage_usec" : 18681182,
+        "user_usec" : 13389441,
+        "system_usec" : 5291741,
+        "nice_usec" : 0,
+        "nr_periods" : 0,
+        "nr_throttled" : 0,
+        "throttled_usec" : 0,
+        "nr_bursts" : 0,
+        "burst_usec" : 0
+      },
+      "namesrv" : {
+        "hostWallNanos" : 229520262927708,
+        "usage_usec" : 7619598,
+        "user_usec" : 5766326,
+        "system_usec" : 1853272,
+        "nice_usec" : 0,
+        "nr_periods" : 0,
+        "nr_throttled" : 0,
+        "throttled_usec" : 0,
+        "nr_bursts" : 0,
+        "burst_usec" : 0
+      },
+      "redis" : {
+        "hostWallNanos" : 229520302328750,
+        "usage_usec" : 3631595,
+        "user_usec" : 2684883,
+        "system_usec" : 946712,
+        "nice_usec" : 0,
+        "nr_periods" : 0,
+        "nr_throttled" : 0,
+        "throttled_usec" : 0,
+        "nr_bursts" : 0,
+        "burst_usec" : 0
+      },
+      "trade-pg" : {
+        "hostWallNanos" : 229520221112916,
+        "usage_usec" : 605356784,
+        "user_usec" : 557997393,
+        "system_usec" : 47359390,
+        "nice_usec" : 0,
+        "nr_periods" : 0,
+        "nr_throttled" : 0,
+        "throttled_usec" : 0,
+        "nr_bursts" : 0,
+        "burst_usec" : 0
+      }
+    }
+  },
+  "foreignLoadAfter" : {
+    "at" : "2026-12-03T18:24:14.991778Z",
+    "foreignContainers" : [ "2d601d61a7af naughty_kare postgres:17 [] created=2026-12-04 02:11:16 +0800 CST cpu=0.00%" ],
+    "foreignJavaProcesses" : [ "39825   0.0 ~/.vscode/extensions/oracle.sql-developer-26.3.1-darwin-arm64/dbtools/jdk/Contents/Home/bin/java -Djava.net.useSystemProxies=true --" ]
+  },
+  "phaseSeconds" : 36.997019959,
+  "status" : "complete"
+}
