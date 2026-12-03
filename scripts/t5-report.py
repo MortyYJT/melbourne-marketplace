@@ -10,6 +10,7 @@ Latency is measured from the scheduled arrival, not the dispatch, so a stalled
 generator cannot hide queueing (coordinated omission).
 """
 import csv
+import gzip
 import math
 import statistics
 import sys
@@ -93,8 +94,16 @@ def mean_sd(values):
     return f'{statistics.mean(values):.3g} ± {statistics.stdev(values):.2g}'
 
 
+def exists(path):
+    return Path(path).exists() or Path(str(path) + '.gz').exists()
+
+
 def read(path):
-    with open(path, newline='') as handle:
+    # Large raw files are committed gzipped, like the T3 results.
+    path = Path(path)
+    opener = (lambda: open(path, newline='')) if path.exists() else \
+        (lambda: gzip.open(str(path) + '.gz', 'rt', newline=''))
+    with opener() as handle:
         return list(csv.DictReader(handle))
 
 
@@ -105,7 +114,7 @@ def analyse(directory):
     for row in read(directory / 'requests.csv'):
         by_run[row['run']].append(row)
     metrics = defaultdict(list)
-    if (directory / 'metrics.csv').exists():
+    if exists(directory / 'metrics.csv'):
         for row in read(directory / 'metrics.csv'):
             metrics[(row['run'], row['app'])].append(row)
 
@@ -301,10 +310,10 @@ def pool_timeline(directory):
 
 
 def main(directory):
-    if (Path(directory) / 'requests.csv').exists() and any(
+    if exists(Path(directory) / 'requests.csv') and any(
             r['fault'] == 'pool' for r in read(Path(directory) / 'runs.csv')):
         pool_timeline(directory)
-    if (Path(directory) / 'algorithms.csv').exists():
+    if exists(Path(directory) / 'algorithms.csv'):
         algorithms(directory)
         return
     lines, overall = analyse(directory)

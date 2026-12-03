@@ -30,3 +30,7 @@ started=$(date -u '+%Y-%m-%dT%H:%M:%SZ')
   printf 'host_os=%s\n' "$(sw_vers -productVersion 2>/dev/null || uname -r)"
 } >> "$result_dir/environment.txt"
 python3 scripts/t5-report.py "$result_dir"
+# Raw per-operation files are large; keep them gzipped (the report reads either form).
+for raw in requests.csv algorithms.csv; do
+  if [ -f "$result_dir/$raw" ]; then gzip -9f "$result_dir/$raw"; fi
+done
