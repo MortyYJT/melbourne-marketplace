@@ -9,7 +9,14 @@ export JAVA_HOME="${JAVA_HOME:-$HOME/.local/jdks/temurin-21/Contents/Home}"
 for port in 39876 33909 33911; do
     if lsof -nP -iTCP:"$port" -sTCP:LISTEN >/dev/null 2>&1; then echo "Port $port is in use" >&2; exit 2; fi
 done
+# run.txt goes where the harness writes (paths in -Dt2.output are relative to marketplace-trade/).
 out=docs/experiments/results/t2-round2
+for arg in "$@"; do
+    case "$arg" in -Dt2.output=*) out="marketplace-trade/${arg#-Dt2.output=}" ;; esac
+done
+# The default cpusets need Docker VM CPUs 0..9.
+ncpu=$(docker info --format '{{.NCPU}}')
+if [ "$ncpu" -lt 10 ]; then echo "Docker VM has $ncpu CPUs; the default cpusets need 10" >&2; exit 2; fi
 mkdir -p "$out" marketplace-trade/target
 echo "Foreign load at start (also recorded in environment.json):"
 docker ps --format '{{.Names}} {{.Image}}' || true

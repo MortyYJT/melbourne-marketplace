@@ -96,6 +96,9 @@ class T2RoundTwoExperiment {
     final long pollMs = Long.getLong("t2.pollMs", 25);
     final int outageMinutes = Integer.getInteger("t2.brokerMinutes", 1);
     final int windowSeconds = Integer.getInteger("t2.recoverySeconds", 180);
+    // The Listing consumer effectively has one thread (core 1, unbounded queue), so 42,858 events
+    // drain in minutes, not within the 180 s fault window. The scale phase gets its own bound.
+    final int scaleWindowSeconds = Integer.getInteger("t2.scaleWindowSeconds", 1800);
     final int failedReps = Integer.getInteger("t2.failedReps", 1);
     final List<String> phases = List.of(System.getProperty("t2.phases", String.join(",", ALL_PHASES)).split(","));
     static final List<String> ALL_PHASES = List.of("scale", "crash-before-send", "broker-down", "lost-send-ack",
@@ -151,11 +154,20 @@ class T2RoundTwoExperiment {
                 "--marketplace.redis.address=redis://" + REDIS.getHost() + ":" + REDIS.getMappedPort(6379),
                 "--marketplace.mq.enabled=true", "--marketplace.mq.name-server=" + NAMESRV));
         var process = new ProcessBuilder(command).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.appendTo(log.toFile())).start();
-        await().atMost(Duration.ofSeconds(60)).until(() -> !process.isAlive()
-                || Files.readString(log).substring((int) Math.min(offset, Files.size(log))).contains("Started ListingApplication"));
+        await().atMost(Duration.ofSeconds(60)).pollInterval(Duration.ofMillis(250)).until(() -> !process.isAlive() || appended(log, offset).contains("Started ListingApplication"));
         assertThat(process.isAlive()).as("Listing startup; inspect %s", log).isTrue();
         running.add(process);
         return process;
+    }
+
+    /** Bytes appended after `offset`; the log grows by one line per consumed event. */
+    static String appended(Path log, long offset) throws java.io.IOException {
+        try (var channel = Files.newByteChannel(log)) {
+            channel.position(offset);
+            var buffer = java.nio.ByteBuffer.allocate((int) Math.max(0, channel.size() - offset));
+            while (buffer.hasRemaining() && channel.read(buffer) > 0) { }
+            return new String(buffer.array(), 0, buffer.position(), java.nio.charset.StandardCharsets.UTF_8);
+        }
     }
 
     static void stop(Process process) throws Exception {
@@ -240,12 +252,28 @@ class T2RoundTwoExperiment {
     // ------------------------------------------------------------------ one phase
 
     Map<String, Object> phase(String name, int rep, RocketOutboxSender replaySender, Map<String, MessageExt> dlq) throws Exception {
+        var result = new LinkedHashMap<String, Object>();
+        try {
+            runPhase(name, rep, replaySender, dlq, result);
+            result.put("status", "complete");
+            return result;
+        } catch (Exception | AssertionError failure) {
+            // Later phases are scoped by start time and assume a drained system, so a failure ends the run.
+            result.put("status", "failed");
+            result.put("failure", failure.toString());
+            throw failure;
+        } finally {
+            Files.writeString(output.resolve("phase-" + name + "-rep" + rep + ".json"), pretty.writeValueAsString(result) + "\n");
+            System.out.println("T2R2 " + result.get("status") + " " + name + " rep" + rep + " " + result.get("reconciliation"));
+        }
+    }
+
+    void runPhase(String name, int rep, RocketOutboxSender replaySender, Map<String, MessageExt> dlq, Map<String, Object> result) throws Exception {
         System.out.println("T2R2 START " + name + " rep" + rep);
         int count = name.equals("scale") ? (scaleEvents + 6) / 7 : faultTrades;
         var ids = new ArrayList<UUID>();
         for (int i = 0; i < count; i++) ids.add(Ids.newId());
         for (String file : List.of("crashed-event.txt", "ack-lost.txt", "failed-attempts.txt", "fail-listings.txt", "fail-active")) Files.deleteIfExists(work.resolve(file));
-        var result = new LinkedHashMap<String, Object>();
         result.put("phase", name);
         result.put("repetition", rep);
         result.put("trades", count);
@@ -263,14 +291,17 @@ class T2RoundTwoExperiment {
             case "outbox-failed-replay" -> publishers("fail-selected", "fail-selected");
             default -> publishers("normal", "normal");
         };
+        // Baselines first: a stopped container has no readable cgroup (its counters restart with it).
+        var cpuBefore = BenchHost.cpuStats(containers);
+        var jvmBefore = childCpu(pubs);
         if (name.equals("broker-down")) BROKER.getDockerClient().stopContainerCmd(BROKER.getContainerId()).exec();
         if (name.equals("consumer-crash-before-commit")) listing.update("INSERT INTO t2r2_hold VALUES (?)", ids.getFirst());
         if (name.equals("consumer-retry-dlq")) for (UUID id : selected) listing.update("INSERT INTO t2r2_fail VALUES (?)", id);
-        var cpuBefore = BenchHost.cpuStats(containers);
-        var jvmBefore = childCpu(pubs);
         long phaseStart = System.nanoTime();
-        try (var ledger = new T2Ledger(trade, listing, Long.getLong("t2.sampleMs", 1000))) {
-            result.put("seedSeconds", seed(ids));
+        try (var ledger = new T2Ledger(trade, listing, Long.getLong("t2.sampleMs", 1000));
+             var writer = Executors.newSingleThreadExecutor()) {
+            var seeding = writer.submit(() -> seed(ids));
+            if (!name.startsWith("crash-")) result.put("seedSeconds", seeding.get());
             var evidence = new LinkedHashMap<String, Object>();
             long repairAt;
             switch (name) {
@@ -287,10 +318,12 @@ class T2RoundTwoExperiment {
                     assertThat(crashed.exitValue()).isEqualTo(77);
                     UUID event = UUID.fromString(Files.readString(work.resolve("crashed-event.txt")).trim());
                     evidence.put("crashedEvent", event);
+                    // Checked as soon as the worker exits, well inside the 60 s lease, while writes continue.
                     evidence.put("statusAfterCrash", trade.queryForObject("SELECT status FROM outbox WHERE event_id=?", String.class, event));
                     evidence.put("consumerDeliveriesAfterCrash", deliveries(event));
                     assertThat(evidence.get("statusAfterCrash")).isEqualTo("SENDING");
                     if (name.equals("crash-before-send")) assertThat(deliveries(event)).as("nothing reached the broker").isZero();
+                    result.put("seedSeconds", seeding.get());
                     repairAt = System.nanoTime();
                     pubs.set(0, publisher(0, "normal")); // the real 60-second lease must expire first
                 }
@@ -314,8 +347,20 @@ class T2RoundTwoExperiment {
                 case "consumer-crash-after-commit" -> {
                     // Kill mid-stream, after about a third of the phase's 3*count projection events committed.
                     await().atMost(Duration.ofSeconds(120)).until(() -> ledger.projectionEvents() - ledger.unprocessed() >= count);
-                    evidence.put("processedAtKill", ledger.projectionEvents() - ledger.unprocessed());
-                    kill(consumer);
+                    // Pull requests piggy-back offset commits, so pause the broker: the consumer keeps committing
+                    // already-pulled messages in its DB but cannot report their offsets. Then SIGKILL it.
+                    var docker = BROKER.getDockerClient();
+                    long processedAtPause = ledger.projectionEvents() - ledger.unprocessed();
+                    docker.pauseContainerCmd(BROKER.getContainerId()).exec();
+                    try {
+                        await().atMost(Duration.ofSeconds(30)).until(() -> listing.queryForObject(
+                                "SELECT count(*) FROM inbox WHERE received_at>=?", Long.class, ledger.listingStart) >= processedAtPause + 20);
+                        evidence.put("committedWhileBrokerPaused", listing.queryForObject(
+                                "SELECT count(*) FROM inbox WHERE received_at>=?", Long.class, ledger.listingStart) - processedAtPause);
+                        kill(consumer);
+                    } finally {
+                        docker.unpauseContainerCmd(BROKER.getContainerId()).exec();
+                    }
                     repairAt = System.nanoTime();
                     consumer = consumer();
                 }
@@ -365,7 +410,8 @@ class T2RoundTwoExperiment {
                 }
                 default -> repairAt = System.nanoTime(); // scale, lost-send-ack, out-of-order, duplicate: clock starts after seeding
             }
-            await().atMost(Duration.ofSeconds(windowSeconds)).pollInterval(Duration.ofMillis(200)).until(ledger::drained);
+            int window = name.equals("scale") ? scaleWindowSeconds : windowSeconds;
+            await().atMost(Duration.ofSeconds(window)).pollInterval(Duration.ofSeconds(1)).until(ledger::drained);
             double recovery = (System.nanoTime() - repairAt) / 1e9;
             if (name.equals("duplicate")) {
                 long replayStart = System.nanoTime();
@@ -387,6 +433,9 @@ class T2RoundTwoExperiment {
                 UUID event = (UUID) evidence.get("crashedEvent");
                 evidence.put("attemptsOfCrashedEvent", trade.queryForObject("SELECT attempts FROM outbox WHERE event_id=?", Integer.class, event));
                 evidence.put("consumerDeliveriesOfCrashedEvent", deliveries(event));
+                assertThat((Integer) evidence.get("attemptsOfCrashedEvent")).as("reclaimed after the lease").isGreaterThanOrEqualTo(2);
+                if (name.equals("crash-before-send")) assertThat(deliveries(event)).as("first delivery is the resend").isEqualTo(1);
+                else assertThat(deliveries(event)).as("original send plus resend with the same ID").isGreaterThanOrEqualTo(2);
             }
             if (name.equals("consumer-crash-before-commit")) {
                 // Each was published once (attempts) yet committed after the restart: broker redelivery, not a resend.
@@ -394,9 +443,11 @@ class T2RoundTwoExperiment {
                 evidence.put("heldEventAttempts", held.stream().map(e -> trade.queryForObject("SELECT attempts FROM outbox WHERE event_id=?", Integer.class, e)).toList());
                 evidence.put("heldEventInboxRows", listing.queryForObject("SELECT count(*) FROM inbox WHERE event_id = ANY(?)", Long.class,
                         (Object) held.toArray(UUID[]::new)));
+                assertThat((List<?>) evidence.get("heldEventAttempts")).as("published once each").allMatch(a -> a.equals(1));
+                assertThat(evidence.get("heldEventInboxRows")).isEqualTo(3L);
             }
             result.put("repairToDrainedSeconds", recovery);
-            result.put("recoveryWindowSeconds", windowSeconds);
+            result.put("recoveryWindowSeconds", window);
             result.put("evidence", evidence);
             var reconciliation = ledger.reconcile(output.resolve("latency-" + name + "-rep" + rep + ".csv.gz"));
             ledger.writeBacklog(output.resolve("backlog-" + name + "-rep" + rep + ".csv"));
@@ -421,9 +472,6 @@ class T2RoundTwoExperiment {
         result.put("cpuStat", Map.of("before", cpuBefore, "after", cpuAfter));
         result.put("foreignLoadAfter", BenchHost.foreignLoad(EXPERIMENT));
         result.put("phaseSeconds", (System.nanoTime() - phaseStart) / 1e9);
-        Files.writeString(output.resolve("phase-" + name + "-rep" + rep + ".json"), pretty.writeValueAsString(result) + "\n");
-        System.out.println("T2R2 RESULT " + name + " rep" + rep + " " + result.get("reconciliation"));
-        return result;
     }
 
     @Test
@@ -451,7 +499,8 @@ class T2RoundTwoExperiment {
         environment.put("childHeaps", "publishers/consumer -Xmx160m, host JVMs, not pinned");
         environment.put("brokerMessageDelayLevel", "1s x18 (test-only; shortens reconsume/DLQ timing)");
         environment.put("parameters", Map.of("reps", repetitions, "scaleEvents", scaleEvents, "faultTrades", faultTrades, "writers", writers,
-                "publishers", publishers, "pollMs", pollMs, "brokerMinutes", outageMinutes, "recoverySeconds", windowSeconds, "failedReps", failedReps));
+                "publishers", publishers, "pollMs", pollMs, "brokerMinutes", outageMinutes, "recoverySeconds", windowSeconds,
+                "scaleWindowSeconds", scaleWindowSeconds, "failedReps", failedReps));
         environment.put("phases", phases);
         Files.writeString(output.resolve("environment.json"), pretty.writeValueAsString(environment) + "\n");
         var replayTemplate = new RocketMQTemplate();

@@ -70,7 +70,8 @@ idempotency receipts.
     batch makespan.
 - **Repetitions.** One discarded T1 warm-up repetition, then at least 3 measured
   repetitions. Each T2 phase is repeated 3 times; the slow outbox-FAILED drill
-  runs once by default (see the estimate). Reports give the median and range
+  runs once (lead decision). It is a timer-driven correctness drill, not a
+performance measurement, and the report discloses the single repetition. Reports give the median and range
   across repetitions, not the best run.
 - **Statistics.** P50/P90/P95/P99/max use nearest rank over raw samples, with no
   interpolation (`BenchStats`, unit-tested). `scripts/t1-t2-summary.py`
@@ -85,12 +86,12 @@ idempotency receipts.
 Rerun from the repository root with Docker and JDK 21, in an exclusive window:
 
 ```sh
-scripts/t1-benchmark.sh                     # defaults: 2 instances, 4 x 2,500 requests, 1,000/s, warm-up + 3 reps
+scripts/t1-benchmark.sh -Dt1.rates=1000,R  # 2 instances, 4 x 2,500 requests, warm-up + 3 reps per rate; R from the pilot
 scripts/t2-round2.sh                        # defaults: all phases, 3 reps, 100,000-event scale phase
 python3 scripts/t1-t2-summary.py            # verify quantiles against raw files, write tables.md
 # pilot sizes:
-scripts/t1-benchmark.sh -Dt1.reps=1 -Dt1.batch=500 -Dt1.output=target/t1-pilot
-scripts/t2-round2.sh -Dt2.reps=1 -Dt2.scaleEvents=7000 -Dt2.faultTrades=200 -Dt2.output=target/t2-pilot \
+scripts/t1-benchmark.sh -Dt1.reps=1 -Dt1.batch=500 -Dt1.rates=1000,4000 -Dt1.output=target/t1-pilot
+scripts/t2-round2.sh -Dt2.reps=1 -Dt2.scaleEvents=35000 -Dt2.faultTrades=200 -Dt2.output=target/t2-pilot \
     -Dt2.phases=scale,crash-before-send,broker-down,lost-send-ack,crash-before-writeback,consumer-crash-before-commit,consumer-crash-after-commit,consumer-retry-dlq,out-of-order,duplicate
 ```
 
@@ -138,7 +139,8 @@ losing offers must all fail (`LISTING_SOLD`).
   - Acceptance latency: P50/P90/P95/P99/max from the scheduled send, overall,
     per command kind, and for successes and rejections separately.
   - Final trade-creation latency: the trade row's commit timestamp minus the
-    scheduled send. For synchronous V0 it should be within response-transfer
+    scheduled send. Host time is mapped to the DB clock using the median of
+    clock probes taken right after each batch; the offset applied is recorded. For synchronous V0 it should be within response-transfer
     time of the 201 latency. It is reported anyway so a V2 asynchronous run
     would be comparable.
   - Clock probes bound the host/DB offset.
@@ -149,9 +151,15 @@ losing offers must all fail (`LISTING_SOLD`).
   tuples), the top pg_stat_statements entries per batch, PG cgroup CPU and
   throttling, and Trade JVM CPU.
 
+**Arrival rates (lead decision).** The formal run measures two rates per
+repetition set: 1,000/s, and a rate R clearly above the completion capacity
+observed in the pilot. That way, effective throughput and rejection behaviour
+are shown both below and in overload. Each rate gets its own warm-up and three
+repetitions, and writes to `rate-<R>/`. If the pilot shows that 1,000/s already
+saturates the system, only 1,000/s is run and the report says so.
+
 Limits:
-- One arrival rate per run (default 1,000/s, `-Dt1.rate`). A rate sweep is an
-  extra run, not a default.
+- Two arrival rates, not a full sweep.
 - The pay/cancel pair arrives 1 ms apart, so the server, not the driver, decides
   the order. The committed outcome reveals which command won.
 - Timeout-vs-payment and accept-vs-unpublish races are not repeated at 10,000
@@ -181,8 +189,9 @@ Test-only additions:
 - Fault modes wrap the publisher's sender. The production claim, lease and
   backoff are unchanged.
 
-**Scale.** The scale phase targets **100,000 business events**, defined as
-outbox rows: 14,286 trades. Of those, 42,858 are tradability projection events
+**Scale (lead decision).** The scale phase targets **100,000 business events**,
+counted as outbox rows, per PRD T2: 14,286 trades. The consumed projection-event
+count is reported alongside. Of those, 42,858 are tradability projection events
 that the Listing consumer must process. TradeReserved, TradePaymentSimulated
 and TradeCancelled have no consumer in this setup. The expiry checks are
 deliberately delivered at their 30-minute due time. All of them must still be
@@ -196,7 +205,7 @@ the report states the largest scale reached and why. It must not extrapolate.
 | Send ACK lost | lost-send-ack | Real send succeeds, then the sender throws for 25 events | End of writes | Each of the 25 reaches the consumer at least twice and takes effect once |
 | Crash before write-back | crash-before-writeback | Publisher 0 halts after a real send, before SENT | Restart; lease expiry | Row SENDING after the crash; resent with the same ID |
 | Consumer crash before its transaction commits | consumer-crash-before-commit | Trigger holds the first listing's projection UPDATE (pg_sleep); Listing is SIGKILLed and the backend terminated | Restart Listing | Held events have no inbox row after the kill; each publisher sent them once, yet they commit after restart: **real broker redelivery** |
-| Consumer crash after commit, before ACK/offset | consumer-crash-after-commit | SIGKILL Listing once a third of the phase's projection events committed (offsets persist every 5 s) | Restart Listing | Redelivered duplicate attempts > 0 (asserted), duplicate effects 0 |
+| Consumer crash after commit, before ACK/offset | consumer-crash-after-commit | Once a third of the phase's projection events committed, pause the broker (pull requests carry the offset commits), wait until ≥20 more messages commit from the consumer's local queue, SIGKILL Listing, unpause | Restart Listing | Redelivered duplicate attempts > 0 (asserted), duplicate effects 0 |
 | ACK failure → retry → DLQ | consumer-retry-dlq | Trigger fails 5 listings' consumer transactions; the listener returns RECONSUME_LATER until the broker dead-letters them | Remove the trigger; republish each DLQ message body unchanged | All 15 events reach `%DLQ%listing-tradability-v1` with reconsume counts recorded; replayed IDs equal the originals; processed once |
 | Out-of-order | out-of-order | Every reservation snapshot's (v2) first send fails, so production backoff lets the cancellation (v3) overtake it | End of writes | Listings where v3 committed before v2 > 0 (asserted); no projection regression |
 | Duplicates | duplicate | After draining, all of the phase's projection events are republished with unchanged IDs and payloads | Replay start (timed separately) | Every event delivered at least twice; duplicate effects 0 |
@@ -240,7 +249,9 @@ Deviations and caveats to keep in the report:
   take about 2.8 h per instance. The publish-throughput figure is therefore
   conditional on the poll interval, and the report must say so.
 - **Instrumentation overhead.** Test triggers add writes to every SENT
-  transition, inbox insert and projection update. The figures are experiment
+  transition, inbox insert and projection update. Test-only indexes on
+  `outbox(occurred_at)` and `inbox(received_at)` also add work to every insert;
+  they keep the 1 s time-scoped samples from scanning the whole outbox. The figures are experiment
   measurements, not production capacity.
 - **DLQ replay.** Replay republishes the DLQ message body with its original key.
   The documented outbox replay SQL covers only FAILED rows; a SENT row that
@@ -249,6 +260,24 @@ Deviations and caveats to keep in the report:
 - **Recovery clocks differ:** repair action for outages and crashes, end of
   writes for ACK loss and reordering, replay start for duplicates. They are
   not comparable SLAs.
+- **Single-threaded consumer.** The Listing consumer is configured with
+  `consumeThreadMin=1`/`Max=2` and an unbounded queue, so effectively one
+  thread consumes. Round 1's consumer-down and duplicate phases suggest roughly
+  60–85 events/s (an inference, not a measurement). Consuming 42,858 projection
+  events therefore takes minutes, and the scale phase's end-to-end latency
+  mostly measures that queue. The scale phase drains within its own bound
+  (`-Dt2.scaleWindowSeconds`, default 1,800 s); fault phases keep the 180 s
+  window. The publish rate and consume rate are reported separately.
+- **Expiry messages.** Every trade also publishes an expiry check due 30
+  minutes later. Earlier phases' checks therefore fall due during later phases.
+  They have no consumer here, but the broker's timer delivery work lands on its
+  pinned CPUs, which per-phase broker cpu.stat records.
+- **Failure semantics.** A failed phase writes its JSON with `status: failed`,
+  the reason and the evidence so far, then ends the run. Later phases are scoped
+  by start time and assume a drained system. A DLQ phase that times out is
+  therefore reported as "not exercised", and the remaining phases are rerun with
+  `-Dt2.phases=` excluding it. T1 likewise writes a failed repetition's partial
+  result, and its raw requests, before stopping.
 - **Not covered:** broker disk loss, power loss, PG failover, multiple consumer
   instances, or long outages beyond the backoff ladder (except the FAILED
   drill).
@@ -261,26 +290,26 @@ The pilot will replace them.
 | Suite | Assumptions | Estimate |
 | --- | --- | --- |
 | Build + container/JVM start-up | Listing package, PG/broker/Trade start | 2–3 min per script |
-| T1, per repetition | ~9,500 setup requests at ~300–600/s; 10,000 competing at 1,000/s plus drain; ~1,750 listings reconciled; sold probe | 1–2 min |
-| **T1 total** | warm-up + 3 repetitions | **about 8–10 min** |
-| T2 scale, per repetition | 14,286 trades with 8 writers; 2 publishers at ~200–400 events/s each; drain; 14,286 invariant checks | 5–9 min |
+| T1, per repetition | ~9,500 setup requests at ~300–600/s; 10,000 competing at the arrival rate plus drain; ~1,750 listings reconciled; sold probe | 1–2 min |
+| **T1 total** | two rates × (warm-up + 3 repetitions) | **about 15–20 min** |
+| T2 scale, per repetition | 14,286 trades with 8 writers (~2–3 min); 42,858 projection events through one consumer thread at ~60–85/s (~8–12 min, overlapping the writes); 14,286 invariant checks | 12–16 min |
 | T2 nine timed faults, per repetition | 1,000 trades each (~1 min base) plus fixed waits: 2 × 60 s leases, 60 s outage + backoff tail, DLQ ~1 min | 14–16 min |
 | T2 outbox-FAILED drill, once | real backoff to attempt 10 | 10–18 min |
-| **T2 total** | 3 repetitions of scale + nine faults, FAILED drill once | **about 75–95 min** |
+| **T2 total** | 3 repetitions of scale + nine faults, FAILED drill once | **about 95–115 min** |
 
 Suggested windows:
-1. A ~25 min pilot with the pilot sizes above. It validates start-up, the DLQ
-   delay ladder, kill timing and rates, and replaces this estimate.
-2. T1 formal, ~10 min.
-3. T2 formal, ~95 min. It can be split into scale + faults (~75 min) and the
+1. A ~30 min pilot with the pilot sizes above. It validates start-up, the DLQ
+   delay ladder, kill timing and rates. Its 35,000-event scale phase (a third
+   of formal scale) measures the consumer rate, and the results replace this
+   estimate.
+2. T1 formal, ~20 min (two rates).
+3. T2 formal, ~115 min. It can be split into scale + faults (~95 min) and the
    FAILED drill (~20 min, `-Dt2.phases=outbox-failed-replay -Dt2.reps=1`).
 
-## Open questions for the lead
+## Decisions recorded
 
-1. **Event count:** should 100,000 "business events" count outbox rows (default;
-   42,858 consumed) or consumed projection events (about 33,334 trades and
-   233,000 outbox rows, roughly 2.3× the scale-phase time)?
-2. **FAILED drill:** is one FAILED-replay repetition acceptable, given ~15 min of
-   real backoff per repetition, or should it run three times?
-3. **T1 arrival rate:** is one arrival rate (1,000/s) enough for the first
-   round, with a sweep only if lock waits or DB CPU look like a bottleneck?
+1. **Event count:** 100,000 counts outbox rows; the consumed projection-event
+   count is reported beside it.
+2. **FAILED drill:** one repetition, disclosed as a correctness drill.
+3. **T1 arrival rates:** two rates, 1,000/s and one above the pilot's observed
+   completion capacity, unless 1,000/s already saturates.

@@ -36,12 +36,15 @@ class T1Benchmark {
     final int instances = Integer.getInteger("t1.instances", 2);
     final int repetitions = Integer.getInteger("t1.reps", 3);
     final int batch = Integer.getInteger("t1.batch", 2500);
-    final double rate = Double.parseDouble(System.getProperty("t1.rate", "1000"));
+    // One run measures each arrival rate in turn, e.g. -Dt1.rates=1000,4000 (the second above capacity).
+    final List<Double> rates = Arrays.stream(System.getProperty("t1.rates", "1000").split(",")).map(Double::valueOf).toList();
+    double rate;
     final int setupConcurrency = Integer.getInteger("t1.setupConcurrency", 32);
     final int instanceHeapMiB = Integer.getInteger("t1.instanceHeapMiB", 256);
     final String pgCpus = System.getProperty("t1.pgCpus", "2,3");
     final long seed = Long.getLong("t1.seed", 20261203L);
     final Path output = Path.of(System.getProperty("t1.output", "../docs/experiments/results/t1-round1"));
+    Path runOutput;
     final Path logs = Path.of("target/t1-benchmark");
     final ObjectMapper json = new ObjectMapper().enable(SerializationFeature.INDENT_OUTPUT);
     final List<Process> processes = new ArrayList<>();
@@ -82,16 +85,22 @@ class T1Benchmark {
             environment.put("tradeInstanceHeapMiB", instanceHeapMiB);
             environment.put("tradeInstanceCpu", "host JVMs, -XX:ActiveProcessorCount=2, not pinned");
             environment.put("hikariPoolPerInstance", 10);
-            environment.put("arrivalPerSecond", rate);
+            environment.put("arrivalRatesPerSecond", rates);
             environment.put("requestsPerBatch", batch);
             environment.put("repetitions", repetitions);
             environment.put("seed", seed);
             environment.put("clockProbes", clockProbes());
+            runOutput = output;
             write("environment.json", environment);
-            var summaries = new ArrayList<Map<String, Object>>();
-            repetition("warmup", Math.max(20, batch / 10)); // discarded from the summary
-            for (int r = 1; r <= repetitions; r++) summaries.add(repetition("rep" + r, batch));
-            write("summary.json", summarize(summaries));
+            for (double perSecond : rates) {
+                rate = perSecond;
+                runOutput = output.resolve(String.format(Locale.ROOT, "rate-%.0f", perSecond));
+                Files.createDirectories(runOutput);
+                var summaries = new ArrayList<Map<String, Object>>();
+                repetition("warmup", Math.max(20, batch / 10)); // discarded from the summary
+                for (int r = 1; r <= repetitions; r++) summaries.add(repetition("rep" + r, batch));
+                write("summary.json", summarize(summaries));
+            }
         } finally {
             for (var process : processes) {
                 process.destroy();
@@ -324,6 +333,9 @@ class T1Benchmark {
         long first = outcomes.stream().mapToLong(BenchHttp.Outcome::intendedNanos).min().orElseThrow();
         long last = outcomes.stream().mapToLong(BenchHttp.Outcome::doneNanos).max().orElseThrow();
         double makespan = (last - first) / 1e9;
+        // Map host nanoTime to the DB clock for this batch: wall-clock anchor plus median probed offset.
+        nanoOffset = System.nanoTime() - Duration.between(Instant.EPOCH, Instant.now()).toNanos();
+        dbOffsetNanos = medianDbOffsetNanos();
         var correctness = reconcile(batch, outcomes);
         long ok = outcomes.stream().filter(o -> o.status() / 100 == 2).count();
         long rejected = outcomes.stream().filter(o -> o.status() == 409 || o.status() == 422).count();
@@ -348,6 +360,7 @@ class T1Benchmark {
         result.put("rejectionLatency", BenchStats.latency(outcomes.stream().filter(o -> o.status() == 409)
                 .map(BenchHttp.Outcome::latencyFromIntended).toList()));
         result.put("finalCommitLatency", correctness.remove("finalCommitLatency"));
+        result.put("dbMinusHostOffsetNanosApplied", dbOffsetNanos);
         result.put("correctness", correctness);
         result.put("lockWaits", locks);
         result.put("pgCpuStat", Map.of("before", cpuBefore, "after", cpuAfter));
@@ -380,7 +393,7 @@ class T1Benchmark {
 
     void rawOutcomes(String name, List<BenchHttp.Outcome> outcomes) throws IOException {
         try (var out = new BufferedWriter(new OutputStreamWriter(new GZIPOutputStream(
-                Files.newOutputStream(output.resolve("requests-" + name + ".csv.gz"))), StandardCharsets.UTF_8))) {
+                Files.newOutputStream(runOutput.resolve("requests-" + name + ".csv.gz"))), StandardCharsets.UTF_8))) {
             out.write("kind,instance,listing,subject,key,intendedNanos,sentNanos,doneNanos,status,code\n");
             for (var o : outcomes)
                 out.write(String.join(",", o.call().kind(), String.valueOf(o.call().instance()), String.valueOf(o.call().listing()),
@@ -474,11 +487,16 @@ class T1Benchmark {
         Instant commit = db.queryForObject("SELECT pg_xact_commit_timestamp(xmin) FROM trades WHERE id=?",
                 java.sql.Timestamp.class, trade).toInstant();
         long intendedEpochNanos = winner.intendedNanos() - nanoOffset;
-        return Duration.between(Instant.EPOCH, commit).toNanos() - intendedEpochNanos;
+        return Duration.between(Instant.EPOCH, commit).toNanos() - dbOffsetNanos - intendedEpochNanos;
     }
 
-    /** System.nanoTime minus epoch nanos, captured once so nanoTime stamps map to wall time. */
-    final long nanoOffset = System.nanoTime() - Duration.between(Instant.EPOCH, Instant.now()).toNanos();
+    /** System.nanoTime minus host epoch nanos, and DB-minus-host clock offset; refreshed per batch. */
+    long nanoOffset, dbOffsetNanos;
+
+    long medianDbOffsetNanos() {
+        var offsets = clockProbes().stream().mapToLong(p -> (Long) p.get("dbMinusHostMidpointNanos")).sorted().toArray();
+        return offsets[offsets.length / 2];
+    }
 
     /**
      * After B1: the winner pays, both parties confirm concurrently (one completion) and late
@@ -497,7 +515,7 @@ class T1Benchmark {
         for (UUID offer : db.queryForList("SELECT id FROM offers WHERE listing_id=? AND trade_id IS NULL LIMIT 100", UUID.class, listing))
             late.add(call(rep + "/sold", "late-accept", i++, "/api/v1/offers/" + offer + "/accept", seller, UUID.randomUUID(), "{}", listing, offer));
         var outcomes = http.openLoop(late, rate);
-        assertThat(outcomes).allMatch(o -> o.status() == 409);
+        assertThat(outcomes).allMatch(o -> o.status() == 409 && "LISTING_SOLD".equals(o.code()));
         TradeInvariants.check(db, json, listing, 3, "TradeReserved", "TradePaymentSimulated", "TradeHandoverConfirmed", "TradeCompleted");
         return Map.of("lateAccepts", outcomes.size(), "codes", codes(outcomes), "authority",
                 db.queryForObject("SELECT status FROM tradable_listings WHERE listing_id=?", String.class, listing));
@@ -510,13 +528,22 @@ class T1Benchmark {
         result.put("repetition", rep);
         result.put("competingRequests", batches.stream().mapToInt(b -> b.calls().size()).sum());
         var measured = new ArrayList<Map<String, Object>>();
-        for (var batch : batches) {
-            System.out.println("T1 " + rep + " " + batch.name());
-            measured.add(measure(rep, batch));
-        }
         result.put("batches", measured);
-        var b1 = batches.getFirst().expectations().entrySet().iterator().next();
-        result.put("soldProbe", soldProbe(rep, b1.getKey(), (UUID) b1.getValue()));
+        try {
+            for (var batch : batches) {
+                System.out.println("T1 " + rep + " " + batch.name());
+                measured.add(measure(rep, batch));
+            }
+            var b1 = batches.getFirst().expectations().entrySet().iterator().next();
+            result.put("soldProbe", soldProbe(rep, b1.getKey(), (UUID) b1.getValue()));
+            result.put("status", "complete");
+        } catch (Exception | AssertionError failure) {
+            // Keep the evidence (raw requests are already written); a correctness failure ends the run.
+            result.put("status", "failed");
+            result.put("failure", failure.toString());
+            write(rep + ".json", result);
+            throw failure;
+        }
         write(rep + ".json", result);
         return result;
     }
@@ -543,6 +570,6 @@ class T1Benchmark {
     }
 
     void write(String name, Object value) throws IOException {
-        Files.writeString(output.resolve(name), json.writeValueAsString(value) + "\n");
+        Files.writeString(runOutput.resolve(name), json.writeValueAsString(value) + "\n");
     }
 }

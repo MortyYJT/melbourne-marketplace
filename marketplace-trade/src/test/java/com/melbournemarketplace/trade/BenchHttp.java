@@ -59,13 +59,15 @@ final class BenchHttp implements AutoCloseable {
             exchange.close();
         });
         jwks.start();
+        // Idle connections close before Tomcat's 20 s keep-alive does, so a reused socket is never stale.
+        System.setProperty("jdk.httpclient.keepalive.timeout", "10");
         client = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1)
                 .connectTimeout(Duration.ofSeconds(5)).executor(Executors.newFixedThreadPool(16)).build();
     }
 
     String jwksUri() { return "http://127.0.0.1:" + jwks.getAddress().getPort() + "/jwks"; }
 
-    /** Tokens are signed before a measured batch starts, so signing cost is outside latency. */
+    /** Cached per user; openLoop builds every request (and so every token) before its clock starts. */
     String token(UUID user) {
         return tokens.computeIfAbsent(user, id -> {
             try {
@@ -91,9 +93,9 @@ final class BenchHttp implements AutoCloseable {
         return builder.build();
     }
 
-    private CompletableFuture<Outcome> send(Call call, long intended) {
+    private CompletableFuture<Outcome> send(Call call, HttpRequest request, long intended) {
         long sent = System.nanoTime();
-        return client.sendAsync(request(call), HttpResponse.BodyHandlers.ofString()).handle((response, failure) -> {
+        return client.sendAsync(request, HttpResponse.BodyHandlers.ofString()).handle((response, failure) -> {
             long done = System.nanoTime();
             if (response == null) return new Outcome(call, intended, sent, done, -1, null, null, String.valueOf(failure));
             String code = null;
@@ -109,12 +111,14 @@ final class BenchHttp implements AutoCloseable {
      * cannot slow the arrivals (no coordinated omission). Latency is measured from the due time.
      */
     List<Outcome> openLoop(List<Call> calls, double perSecond) {
+        // Requests (and their RS256 tokens) are built before the clock starts; signing is not latency.
+        var requests = calls.stream().map(this::request).toList();
         long start = System.nanoTime() + 50_000_000L;
         var futures = new ArrayList<CompletableFuture<Outcome>>(calls.size());
         for (int i = 0; i < calls.size(); i++) {
             long intended = start + (long) (i * 1e9 / perSecond);
             for (long wait; (wait = intended - System.nanoTime()) > 0; ) LockSupport.parkNanos(wait);
-            futures.add(send(calls.get(i), intended));
+            futures.add(send(calls.get(i), requests.get(i), intended));
         }
         return futures.stream().map(CompletableFuture::join).toList();
     }
@@ -125,7 +129,7 @@ final class BenchHttp implements AutoCloseable {
         var futures = new ArrayList<CompletableFuture<Outcome>>(calls.size());
         for (var call : calls) {
             permits.acquire();
-            futures.add(send(call, System.nanoTime()).whenComplete((outcome, failure) -> permits.release()));
+            futures.add(send(call, request(call), System.nanoTime()).whenComplete((outcome, failure) -> permits.release()));
         }
         return futures.stream().map(CompletableFuture::join).toList();
     }

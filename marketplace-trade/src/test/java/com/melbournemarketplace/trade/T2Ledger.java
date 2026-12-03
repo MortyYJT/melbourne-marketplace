@@ -19,6 +19,9 @@ import org.springframework.jdbc.core.JdbcTemplate;
 final class T2Ledger implements AutoCloseable {
     /** Test-only audit objects; they add a trigger write per SENT row and per projection/inbox write. */
     static void install(JdbcTemplate trade, JdbcTemplate listing) {
+        // Phase scoping is by time; without these indexes every 1 s sample would scan the whole outbox.
+        trade.execute("CREATE INDEX t2r2_outbox_occurred ON outbox(occurred_at)");
+        listing.execute("CREATE INDEX t2r2_inbox_received ON inbox(received_at)");
         trade.execute("CREATE TABLE t2r2_sent(event_id uuid NOT NULL, sent_at timestamptz NOT NULL DEFAULT clock_timestamp())");
         trade.execute("CREATE FUNCTION t2r2_track_sent() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN"
                 + " INSERT INTO t2r2_sent(event_id) VALUES (NEW.event_id); RETURN NEW; END $$");

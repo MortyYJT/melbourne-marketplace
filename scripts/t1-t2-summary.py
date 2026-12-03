@@ -32,7 +32,14 @@ def fmt(value, digits=2):
 
 
 def t1(root):
-    lines = ['## T1', '', 'Acceptance latency is measured from each request\'s scheduled (open-loop) send time.', '',
+    lines = ['## T1', '', 'Acceptance latency is measured from each request\'s scheduled (open-loop) send time.']
+    for rate_dir in sorted(root.glob('rate-*'), key=lambda p: float(p.name[5:])):
+        lines += t1_rate(rate_dir)
+    return lines
+
+
+def t1_rate(root):
+    lines = ['', f'### Arrival rate {root.name[5:]}/s', '',
              '| Rep | Batch | Requests | Effective/s | Completed/s | Rejection rate | P50 ms | P95 ms | P99 ms |'
              ' Final commit P95 ms | Peak lock waiters | PG CPU % | Errors |',
              '|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|']
