@@ -9,6 +9,10 @@ spring:
     url: ${LISTING_DB_URL:jdbc:postgresql://localhost:5432/listing_db}
     username: ${LISTING_DB_USERNAME:listing_svc}
     password: ${LISTING_DB_PASSWORD}
+    hikari:
+      # Give up on a pool connection well inside the gateway's 3.5 s route budget; the
+      # 30 s default kept Tomcat threads waiting for abandoned requests (T5 case study).
+      connection-timeout: 1000
   jackson:
     deserialization:
       fail-on-unknown-properties: true
