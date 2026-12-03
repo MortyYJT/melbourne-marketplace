@@ -1,29 +1,29 @@
 {
-  "rows" : 100000,
-  "status" : "complete",
+  "wal" : {
+    "active" : true,
+    "wal_status" : "reserved",
+    "retained_bytes" : 27160,
+    "lag_bytes" : 1960
+  },
   "storage" : {
     "pg" : {
       "total_bytes" : 91373568,
-      "index_bytes" : 39706624,
+      "index_bytes" : 39698432,
       "gin_bytes" : 14589952
     },
     "es" : {
       "docs" : {
         "count" : 100000,
-        "deleted" : 19,
-        "total_size_in_bytes" : 18927866
+        "deleted" : 59,
+        "total_size_in_bytes" : 19216173
       },
       "store" : {
-        "size_in_bytes" : 19068404,
-        "total_data_set_size_in_bytes" : 19068404,
+        "size_in_bytes" : 19325545,
+        "total_data_set_size_in_bytes" : 19325545,
         "reserved_in_bytes" : 0
       }
     }
   },
-  "wal" : {
-    "active" : true,
-    "wal_status" : "reserved",
-    "retained_bytes" : 13568,
-    "lag_bytes" : 1960
-  }
+  "status" : "complete",
+  "rows" : 100000
 }

@@ -1,64 +1,64 @@
 {
   "durableOffsetUnchangedOnKill" : true,
-  "pausedSamples" : [ {
-    "at" : "2026-12-02T22:59:16.375460Z",
-    "wal" : {
-      "active" : false,
-      "wal_status" : "reserved",
-      "retained_bytes" : 1913416,
-      "lag_bytes" : 1905552
-    }
-  }, {
-    "at" : "2026-12-02T22:59:17.389565Z",
-    "wal" : {
-      "active" : false,
-      "wal_status" : "reserved",
-      "retained_bytes" : 1913416,
-      "lag_bytes" : 1905552
-    }
-  }, {
-    "at" : "2026-12-02T22:59:18.407955Z",
-    "wal" : {
-      "active" : false,
-      "wal_status" : "reserved",
-      "retained_bytes" : 1913416,
-      "lag_bytes" : 1905552
-    }
-  }, {
-    "at" : "2026-12-02T22:59:19.428581Z",
-    "wal" : {
-      "active" : false,
-      "wal_status" : "reserved",
-      "retained_bytes" : 1913416,
-      "lag_bytes" : 1905552
-    }
-  }, {
-    "at" : "2026-12-02T22:59:20.445219Z",
-    "wal" : {
-      "active" : false,
-      "wal_status" : "reserved",
-      "retained_bytes" : 1913416,
-      "lag_bytes" : 1905552
-    }
-  } ],
-  "recoveryMillis" : 10584.788375,
-  "replayedSuperseded" : 1,
-  "after" : {
-    "active" : true,
-    "wal_status" : "reserved",
-    "retained_bytes" : 2123376,
-    "lag_bytes" : 204152
+  "reconciliation" : {
+    "extra" : 0,
+    "changed" : 0,
+    "missing" : 0
   },
+  "backlogChangedIds" : 1000,
   "before" : {
     "active" : false,
     "wal_status" : "reserved",
-    "retained_bytes" : 8040,
+    "retained_bytes" : 13856,
     "lag_bytes" : 176
   },
-  "backlogChangedIds" : 1000,
-  "reconciliation" : {
-    "missing" : 0,
-    "changed" : 0,
-    "extra" : 0
-  }
+  "after" : {
+    "active" : true,
+    "wal_status" : "reserved",
+    "retained_bytes" : 1925272,
+    "lag_bytes" : 176
+  },
+  "replayedSuperseded" : 1,
+  "recoveryMillis" : 10802.2405,
+  "pausedSamples" : [ {
+    "at" : "2026-12-03T01:25:11.091104Z",
+    "wal" : {
+      "active" : false,
+      "wal_status" : "reserved",
+      "retained_bytes" : 1919312,
+      "lag_bytes" : 1905632
+    }
+  }, {
+    "at" : "2026-12-03T01:25:12.099630Z",
+    "wal" : {
+      "active" : false,
+      "wal_status" : "reserved",
+      "retained_bytes" : 1919312,
+      "lag_bytes" : 1905632
+    }
+  }, {
+    "at" : "2026-12-03T01:25:13.107631Z",
+    "wal" : {
+      "active" : false,
+      "wal_status" : "reserved",
+      "retained_bytes" : 1919312,
+      "lag_bytes" : 1905632
+    }
+  }, {
+    "at" : "2026-12-03T01:25:14.118589Z",
+    "wal" : {
+      "active" : false,
+      "wal_status" : "reserved",
+      "retained_bytes" : 1919312,
+      "lag_bytes" : 1905632
+    }
+  }, {
+    "at" : "2026-12-03T01:25:15.130929Z",
+    "wal" : {
+      "active" : false,
+      "wal_status" : "reserved",
+      "retained_bytes" : 1919312,
+      "lag_bytes" : 1905632
+    }
+  } ]
 }

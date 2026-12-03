@@ -1,10 +1,10 @@
 {
-  "version" : 2,
-  "lateOlderVersion" : 1,
-  "recoveryMillis" : 20152.103292,
   "reconciliation" : {
-    "missing" : 0,
+    "extra" : 0,
     "changed" : 0,
-    "extra" : 0
-  }
+    "missing" : 0
+  },
+  "recoveryMillis" : 19957.423125,
+  "lateOlderVersion" : 1,
+  "version" : 2
 }

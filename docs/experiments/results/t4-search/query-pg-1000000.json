@@ -1,47 +1,123 @@
 {
-  "endedAt" : "2026-12-02T23:05:41.767667Z",
-  "errors" : 0,
-  "overall" : {
-    "p50Millis" : 1419.512917,
-    "maxMillis" : 2015.090417,
-    "throughputPerSecond" : 7.268249054416418,
-    "samples" : 156,
-    "elapsedSeconds" : 21.463216083,
-    "p95Millis" : 1913.810958,
-    "p99Millis" : 1995.770667
-  },
+  "startedAt" : "2026-12-03T01:33:01.685535Z",
+  "endedAt" : "2026-12-03T01:33:22.834461Z",
+  "run" : "pg",
+  "backend" : "pg",
   "rows" : 1000000,
+  "concurrency" : 8,
+  "errors" : 0,
+  "firstError" : "",
+  "overall" : {
+    "maxMillis" : 3123.191708,
+    "samples" : 240,
+    "throughputPerSecond" : 11.348202221860994,
+    "p99Millis" : 2595.896416,
+    "elapsedSeconds" : 21.148724292,
+    "p95Millis" : 1755.508666,
+    "p50Millis" : 209.693042,
+    "p90Millis" : 1586.472875
+  },
   "queries" : {
     "geo-distance" : {
-      "p50Millis" : 1798.333209,
-      "maxMillis" : 2015.090417,
-      "throughputPerSecond" : 2.422749684805473,
-      "samples" : 52,
-      "elapsedSeconds" : 21.463216083,
-      "p95Millis" : 1981.507,
-      "p99Millis" : 2015.090417
+      "maxMillis" : 3123.191708,
+      "samples" : 80,
+      "throughputPerSecond" : 3.782734073953665,
+      "p99Millis" : 3123.191708,
+      "elapsedSeconds" : 21.148724292,
+      "p95Millis" : 1866.052833,
+      "p50Millis" : 1437.829292,
+      "p90Millis" : 1755.508666
     },
     "filters-newest" : {
-      "p50Millis" : 1759.800541,
-      "maxMillis" : 1913.810958,
-      "throughputPerSecond" : 2.422749684805473,
-      "samples" : 52,
-      "elapsedSeconds" : 21.463216083,
-      "p95Millis" : 1898.934125,
-      "p99Millis" : 1913.810958
+      "maxMillis" : 1860.034,
+      "samples" : 80,
+      "throughputPerSecond" : 3.782734073953665,
+      "p99Millis" : 1860.034,
+      "elapsedSeconds" : 21.148724292,
+      "p95Millis" : 1690.281458,
+      "p50Millis" : 209.693042,
+      "p90Millis" : 1542.503
     },
     "text-newest" : {
-      "p50Millis" : 16.82825,
-      "maxMillis" : 85.510084,
-      "throughputPerSecond" : 2.422749684805473,
-      "samples" : 52,
-      "elapsedSeconds" : 21.463216083,
-      "p95Millis" : 80.151625,
-      "p99Millis" : 85.510084
+      "maxMillis" : 76.994125,
+      "samples" : 80,
+      "throughputPerSecond" : 3.782734073953665,
+      "p99Millis" : 76.994125,
+      "elapsedSeconds" : 21.148724292,
+      "p95Millis" : 59.633666,
+      "p50Millis" : 46.21075,
+      "p90Millis" : 55.901959
     }
   },
-  "firstError" : "",
-  "startedAt" : "2026-12-02T23:05:20.304512Z",
-  "backend" : "pg",
-  "concurrency" : 8
+  "cpuStat" : {
+    "after" : {
+      "es" : {
+        "usage_usec" : 285905863,
+        "user_usec" : 271671796,
+        "system_usec" : 14234067,
+        "nice_usec" : 0,
+        "nr_periods" : 0,
+        "nr_throttled" : 0,
+        "throttled_usec" : 0,
+        "nr_bursts" : 0,
+        "burst_usec" : 0,
+        "wall_nanos" : 1796261602956123919
+      },
+      "pg" : {
+        "usage_usec" : 299614352,
+        "user_usec" : 250856647,
+        "system_usec" : 48757704,
+        "nice_usec" : 0,
+        "nr_periods" : 0,
+        "nr_throttled" : 0,
+        "throttled_usec" : 0,
+        "nr_bursts" : 0,
+        "burst_usec" : 0,
+        "wall_nanos" : 1796261602893522919
+      }
+    },
+    "before" : {
+      "es" : {
+        "usage_usec" : 285707444,
+        "user_usec" : 271555023,
+        "system_usec" : 14152421,
+        "nice_usec" : 0,
+        "nr_periods" : 0,
+        "nr_throttled" : 0,
+        "throttled_usec" : 0,
+        "nr_bursts" : 0,
+        "burst_usec" : 0,
+        "wall_nanos" : 1796261581678699464
+      },
+      "pg" : {
+        "usage_usec" : 259756382,
+        "user_usec" : 223165416,
+        "system_usec" : 36590965,
+        "nice_usec" : 0,
+        "nr_periods" : 0,
+        "nr_throttled" : 0,
+        "throttled_usec" : 0,
+        "nr_bursts" : 0,
+        "burst_usec" : 0,
+        "wall_nanos" : 1796261581622887089
+      }
+    }
+  },
+  "preparedPlans" : {
+    "byQuery" : {
+      "filters-newest" : {
+        "custom" : 32,
+        "generic" : 25
+      },
+      "geo-distance" : {
+        "custom" : 40,
+        "generic" : 17
+      },
+      "text-newest" : {
+        "custom" : 58,
+        "generic" : 0
+      }
+    },
+    "maxParallelWorkersPerGather" : [ "2" ]
+  }
 }

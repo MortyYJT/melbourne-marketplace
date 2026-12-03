@@ -1,34 +1,34 @@
 {
+  "reconciliation" : {
+    "extra" : 0,
+    "changed" : 0,
+    "missing" : 0
+  },
+  "wal" : {
+    "active" : true,
+    "wal_status" : "reserved",
+    "retained_bytes" : 232,
+    "lag_bytes" : 232
+  },
+  "elapsedSeconds" : 200.479835334,
+  "rows" : 1000000,
   "storage" : {
     "pg" : {
-      "total_bytes" : 881369088,
-      "index_bytes" : 370163712,
-      "gin_bytes" : 120414208
+      "total_bytes" : 868573184,
+      "index_bytes" : 357359616,
+      "gin_bytes" : 107569152
     },
     "es" : {
       "docs" : {
         "count" : 1000000,
-        "deleted" : 19,
-        "total_size_in_bytes" : 184844128
+        "deleted" : 59,
+        "total_size_in_bytes" : 186529240
       },
       "store" : {
-        "size_in_bytes" : 193073037,
-        "total_data_set_size_in_bytes" : 193073037,
+        "size_in_bytes" : 199181583,
+        "total_data_set_size_in_bytes" : 199181583,
         "reserved_in_bytes" : 0
       }
     }
-  },
-  "rows" : 1000000,
-  "elapsedSeconds" : 145.89507725,
-  "wal" : {
-    "active" : true,
-    "wal_status" : "reserved",
-    "retained_bytes" : 464,
-    "lag_bytes" : 232
-  },
-  "reconciliation" : {
-    "missing" : 0,
-    "changed" : 0,
-    "extra" : 0
   }
 }

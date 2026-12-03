@@ -58,6 +58,18 @@ fetch that could mix revisions. Search is never the tradability authority.
 - Synthetic attribute/date correlation can affect plan choice and filter cost.
   The cyclic fixture is one reproducible workload, not a uniform or production
   data distribution; another distribution or PG index/vector design needs its own run.
+- Prepared statements change plans. pgjdbc server-prepares a statement after five
+  executions; PostgreSQL then tries five custom plans and may keep a cached
+  generic plan. That plan ignores parameter selectivity and can be ten times
+  slower (here 118 ms vs 12 ms at 1M). EXPLAIN the generic plan as well as the
+  custom one, and check pg_prepared_statements' generic_plans/custom_plans.
+- A CFS CPU quota is not the same as having that many CPUs. A two-CPU quota lets
+  bursts run on more CPUs, then throttles the whole cgroup until the 100 ms
+  period ends, which can create a tail cluster that sets P95. Read cpu.stat
+  nr_throttled/throttled_usec, or pin with cpusets, before explaining a tail.
+- Parallel query workers allocate dynamic shared memory in /dev/shm. Docker's
+  64 MiB default produced "could not resize shared memory segment" errors at 1M
+  rows with eight concurrent clients.
 - Quantiles depend on samples and workload. Fixed-concurrency closed-loop clients
   reduce arrival rate as service slows; their latency does not establish an
   open-loop arrival SLO. Warm 20-second runs and sampled RSS/PSS do not establish
@@ -66,24 +78,36 @@ fetch that could mix revisions. Search is never the tradability authority.
 
 ## What the measured evidence says
 
-The formal run reached 1M rows inside the local caps. At that scale the mixed
-P95 was about 59 ms for ES and 1,914 ms for this PG baseline, while the 10k
-selective filter favored PG (about 2 ms versus 53 ms). ES therefore did not win
-every query shape; it also added about a GiB of process memory alongside PG.
-The source/index data matched and all six 10k fault cases recovered cleanly.
+The formal run reached 1M rows inside the local caps. ES's mixed-load P95 stayed
+between 12 and 34 ms at every scale. PG's P95 was 18 ms at 10k (comparable to
+ES), 116 ms at 100k and 1.76 s at 1M. The 1M PG number is saturated closed-loop
+latency: eight clients on two pinned CPUs and a 768 MiB container, with
+single-client medians of 8 ms (text), 103 ms (filters, on a generic plan) and
+315 ms (geo). The geo bitmap heap scan reads about 0.48 GiB of heap that does
+not fit the PG container's page cache. ES also had more memory (1.25 GiB versus
+768 MiB) and about a GiB more process memory, so PG's absolute numbers depend
+on that budget. The source/index data matched and all six 10k fault cases
+recovered cleanly.
 
-Visibility P95 was about a second despite sub-100 ms ES query P95. That is the
-main distinction I would demonstrate in an interview: query execution, sink
-durability, refresh visibility and durable source checkpoints are different clocks.
-The report retains individual samples, sparse resource observations and explicit
-limits; it does not turn one cyclic synthetic workload into a production promise.
+Visibility P95 was about a second even though ES query P95 was well under
+100 ms. That is the main distinction I would demonstrate in an interview: query
+execution, sink durability, refresh visibility and durable source checkpoints
+are different clocks. The first report's tail cluster also taught a measurement
+lesson. Pinning CPUs and reading cpu.stat replaced a guessed explanation
+(JIT/merge) with recorded evidence, and the cross-run change is still stated as
+uncontrolled.
 
 ## Interview questions
 
-1. **How did you avoid an unindexed SQL strawman?** I called the existing PG query
-   implementation, applied the real migrations and FTS/GIN setup, used pooled
-   connections and retained index definitions plus EXPLAIN/BUFFERS evidence. I did
-   not force the planner away from sequential or B-tree plans.
+1. **How did you avoid an unindexed SQL strawman, and why was PG slow at 1M?** I
+   called the existing PG query implementation, applied the real migrations and
+   FTS/GIN setup, used pooled connections and EXPLAINed PgBaseline's exact SQL as
+   custom, generic and serial plans. The 1.76 s P95 is queueing: per-query cost
+   was 8–315 ms single-client. Geo reads ~0.48 GiB of heap that does not fit a
+   768 MiB container, and filters ran a generic plan ten times slower than its
+   custom plan. I would not claim PG "cannot" do 1M; I would say this budget
+   and plan cache could not, and name what to change (memory, plan_cache_mode or
+   a stored tsvector/PostGIS design) for a separate run.
 2. **Why not compare relevance scores?** PG ts_rank_cd and Lucene BM25 use different
    statistics/formulas. I used the same controlled English terms and NEWEST or
    DISTANCE sorts, then checked result IDs/order and complete source/index equality.
@@ -113,6 +137,6 @@ limits; it does not turn one cyclic synthetic workload into a production promise
     observation. I retain raw samples and clock/polling information and do not
     present that as a stable production-tail estimate.
 11. **What was not tested?** Cold cache, random arrival/open-loop capacity, HTTP/TLS,
-    PostGIS, equivalent relevance ranking, larger-scale fault recovery, prolonged
-    outages/failover and shared-server performance. The report records actual 1M query completion; fault recovery remains
+    PostGIS, equivalent relevance ranking, PG with ES's memory budget, larger-scale
+    fault recovery, prolonged outages/failover and shared-server performance. The report records actual 1M query completion; fault recovery remains
     measured at 10k, without inventing larger-scale fault results.

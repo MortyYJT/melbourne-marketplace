@@ -1,0 +1,66 @@
+{
+  "pg" : {
+    "text-newest" : {
+      "maxMillis" : 4.384041,
+      "samples" : 60,
+      "throughputPerSecond" : 400.3366163715991,
+      "p99Millis" : 4.384041,
+      "elapsedSeconds" : 0.149873875,
+      "p95Millis" : 3.14525,
+      "p50Millis" : 2.383875,
+      "p90Millis" : 2.946833
+    },
+    "filters-newest" : {
+      "maxMillis" : 10.054833,
+      "samples" : 60,
+      "throughputPerSecond" : 149.45028746912246,
+      "p99Millis" : 10.054833,
+      "elapsedSeconds" : 0.401471292,
+      "p95Millis" : 8.730542,
+      "p50Millis" : 6.278542,
+      "p90Millis" : 8.419542
+    },
+    "geo-distance" : {
+      "maxMillis" : 35.707833,
+      "samples" : 60,
+      "throughputPerSecond" : 52.499154802982034,
+      "p99Millis" : 35.707833,
+      "elapsedSeconds" : 1.142875542,
+      "p95Millis" : 24.735458,
+      "p50Millis" : 18.051542,
+      "p90Millis" : 21.760042
+    }
+  },
+  "es" : {
+    "text-newest" : {
+      "maxMillis" : 1.903083,
+      "samples" : 60,
+      "throughputPerSecond" : 813.6645964417526,
+      "p99Millis" : 1.903083,
+      "elapsedSeconds" : 0.073740458,
+      "p95Millis" : 1.536792,
+      "p50Millis" : 1.169541,
+      "p90Millis" : 1.434833
+    },
+    "filters-newest" : {
+      "maxMillis" : 3.046417,
+      "samples" : 60,
+      "throughputPerSecond" : 729.6695812912719,
+      "p99Millis" : 3.046417,
+      "elapsedSeconds" : 0.082229,
+      "p95Millis" : 2.128042,
+      "p50Millis" : 1.234083,
+      "p90Millis" : 1.710584
+    },
+    "geo-distance" : {
+      "maxMillis" : 6.83475,
+      "samples" : 60,
+      "throughputPerSecond" : 390.56196085850513,
+      "p99Millis" : 6.83475,
+      "elapsedSeconds" : 0.153624792,
+      "p95Millis" : 4.490458,
+      "p50Millis" : 2.093291,
+      "p90Millis" : 3.378375
+    }
+  }
+}

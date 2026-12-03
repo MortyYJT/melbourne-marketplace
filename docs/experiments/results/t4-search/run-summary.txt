@@ -1,17 +1,21 @@
 Command: scripts/t4-experiments.sh -Dt4.scales=10000,100000,1000000 -Dt4.seconds=20 -Dt4.publishSamples=60 -Dt4.output=../docs/experiments/results/t4-search -Dt4.faults=true
 
-[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.148 s -- in com.melbournemarketplace.common.ServletResourceServerTests
-[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.051 s -- in com.melbournemarketplace.common.CommonComponentsTests
-[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.003 s -- in com.melbournemarketplace.common.MessageTelemetryTests
+[INFO] Reactor Build Order:
+[INFO] marketplace-parent                                                 [pom]
+[INFO] marketplace-common                                                 [jar]
+[INFO] marketplace-search                                                 [jar]
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.144 s -- in com.melbournemarketplace.common.ServletResourceServerTests
+[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.088 s -- in com.melbournemarketplace.common.CommonComponentsTests
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.005 s -- in com.melbournemarketplace.common.MessageTelemetryTests
 [INFO] Tests run: 11, Failures: 0, Errors: 0, Skipped: 0
-[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 627.2 s -- in com.melbournemarketplace.search.T4Experiment
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 828.5 s -- in com.melbournemarketplace.search.T4Experiment
 [INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0
 [INFO] Reactor Summary for marketplace-parent 0.1.0-SNAPSHOT:
 [INFO] marketplace-parent ................................. SUCCESS [  0.001 s]
-[INFO] marketplace-common ................................. SUCCESS [  1.698 s]
-[INFO] marketplace-search ................................. SUCCESS [10:28 min]
+[INFO] marketplace-common ................................. SUCCESS [  3.288 s]
+[INFO] marketplace-search ................................. SUCCESS [13:49 min]
 [INFO] BUILD SUCCESS
-[INFO] Total time:  10:30 min
-[INFO] Finished at: 2026-12-03T07:07:17+08:00
+[INFO] Total time:  13:52 min
+[INFO] Finished at: 2026-12-03T09:35:54+08:00
 
-Post-run docker ps --filter label=marketplace.experiment=t4: empty (owned containers stopped).
+Post-run docker ps --filter label=marketplace.experiment=t4: 0 containers (owned containers stopped).

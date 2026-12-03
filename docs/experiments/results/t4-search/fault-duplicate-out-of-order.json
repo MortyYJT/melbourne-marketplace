@@ -1,9 +1,9 @@
 {
-  "superseded" : 2,
+  "recoveryMillis" : 9837.308458,
   "reconciliation" : {
-    "missing" : 0,
+    "extra" : 0,
     "changed" : 0,
-    "extra" : 0
+    "missing" : 0
   },
-  "recoveryMillis" : 10000.35725
+  "superseded" : 2
 }

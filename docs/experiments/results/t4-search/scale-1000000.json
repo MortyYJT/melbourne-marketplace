@@ -1,29 +1,29 @@
 {
-  "rows" : 1000000,
-  "status" : "complete",
+  "wal" : {
+    "active" : true,
+    "wal_status" : "reserved",
+    "retained_bytes" : 12288,
+    "lag_bytes" : 5856
+  },
   "storage" : {
     "pg" : {
-      "total_bytes" : 881369088,
-      "index_bytes" : 370163712,
-      "gin_bytes" : 120414208
+      "total_bytes" : 868573184,
+      "index_bytes" : 357359616,
+      "gin_bytes" : 107569152
     },
     "es" : {
       "docs" : {
         "count" : 1000000,
-        "deleted" : 46,
-        "total_size_in_bytes" : 184860694
+        "deleted" : 34,
+        "total_size_in_bytes" : 183694324
       },
       "store" : {
-        "size_in_bytes" : 184984679,
-        "total_data_set_size_in_bytes" : 184984679,
+        "size_in_bytes" : 183796047,
+        "total_data_set_size_in_bytes" : 183796047,
         "reserved_in_bytes" : 0
       }
     }
   },
-  "wal" : {
-    "active" : true,
-    "wal_status" : "reserved",
-    "retained_bytes" : 35216,
-    "lag_bytes" : 1960
-  }
+  "status" : "complete",
+  "rows" : 1000000
 }

@@ -1,0 +1,123 @@
+{
+  "startedAt" : "2026-12-03T01:20:51.686937Z",
+  "endedAt" : "2026-12-03T01:21:13.640347Z",
+  "run" : "pg",
+  "backend" : "pg",
+  "rows" : 1000000,
+  "concurrency" : 8,
+  "errors" : 34,
+  "firstError" : "org.springframework.dao.DataAccessResourceFailureException: PreparedStatementCallback; SQL [SELECT * FROM (SELECT l.*, 6371.0087714*acos(least(1.0,greatest(-1.0,sin(radians(c.lat))*sin(radians(?))+cos(radians(c.lat))*cos(radians(?))*cos(radians(c.lon-?))))) AS distance,6371.0087714*acos(least(1.0,greatest(-1.0,sin(radians(c.lat))*sin(radians(?))+cos(radians(c.lat))*cos(radians(?))*cos(radians(c.lon-?))))) AS rank FROM listings l LEFT JOIN baseline_suburb_centroids c ON lower(l.suburb)=lower(c.suburb) WHERE NOT l.archived AND l.status IN ('AVAILABLE','RESERVED','SOLD') AND l.category=? AND l.status=? AND to_tsvector('english',l.title || ' ' || l.description) @@ plainto_tsquery('english',?) AND c.suburb IS NOT NULL) matches WHERE true AND distance<=? ORDER BY rank ASC,id ASC LIMIT ?]; ERROR: could not resize shared memory segment \"/PostgreSQL.1754048568\" to 1048576 bytes: No space left on device",
+  "overall" : {
+    "p50Millis" : 63.83375,
+    "p95Millis" : 2277.998084,
+    "elapsedSeconds" : 21.953286416,
+    "p99Millis" : 2756.53325,
+    "throughputPerSecond" : 11.114509025043642,
+    "samples" : 244,
+    "maxMillis" : 2865.298166,
+    "p90Millis" : 2089.949792
+  },
+  "queries" : {
+    "geo-distance" : {
+      "p50Millis" : 1710.617542,
+      "p95Millis" : 2756.53325,
+      "elapsedSeconds" : 21.953286416,
+      "p99Millis" : 2865.298166,
+      "throughputPerSecond" : 2.641973456772669,
+      "samples" : 58,
+      "maxMillis" : 2865.298166,
+      "p90Millis" : 2485.825583
+    },
+    "filters-newest" : {
+      "p50Millis" : 196.382625,
+      "p95Millis" : 2208.098875,
+      "elapsedSeconds" : 21.953286416,
+      "p99Millis" : 2287.3625,
+      "throughputPerSecond" : 4.236267784135486,
+      "samples" : 93,
+      "maxMillis" : 2287.3625,
+      "p90Millis" : 2089.949792
+    },
+    "text-newest" : {
+      "p50Millis" : 35.809042,
+      "p95Millis" : 58.852875,
+      "elapsedSeconds" : 21.953286416,
+      "p99Millis" : 65.051292,
+      "throughputPerSecond" : 4.236267784135486,
+      "samples" : 93,
+      "maxMillis" : 65.051292,
+      "p90Millis" : 50.725875
+    }
+  },
+  "cpuStat" : {
+    "after" : {
+      "es" : {
+        "usage_usec" : 299812878,
+        "user_usec" : 284408062,
+        "system_usec" : 15404816,
+        "nice_usec" : 0,
+        "nr_periods" : 0,
+        "nr_throttled" : 0,
+        "throttled_usec" : 0,
+        "nr_bursts" : 0,
+        "burst_usec" : 0,
+        "wall_nanos" : 1796260873687444304
+      },
+      "pg" : {
+        "usage_usec" : 317314488,
+        "user_usec" : 263026503,
+        "system_usec" : 54287984,
+        "nice_usec" : 0,
+        "nr_periods" : 0,
+        "nr_throttled" : 0,
+        "throttled_usec" : 0,
+        "nr_bursts" : 0,
+        "burst_usec" : 0,
+        "wall_nanos" : 1796260873738608429
+      }
+    },
+    "before" : {
+      "es" : {
+        "usage_usec" : 299638195,
+        "user_usec" : 284303228,
+        "system_usec" : 15334967,
+        "nice_usec" : 0,
+        "nr_periods" : 0,
+        "nr_throttled" : 0,
+        "throttled_usec" : 0,
+        "nr_bursts" : 0,
+        "burst_usec" : 0,
+        "wall_nanos" : 1796260851628461126
+      },
+      "pg" : {
+        "usage_usec" : 279362058,
+        "user_usec" : 238471577,
+        "system_usec" : 40890480,
+        "nice_usec" : 0,
+        "nr_periods" : 0,
+        "nr_throttled" : 0,
+        "throttled_usec" : 0,
+        "nr_bursts" : 0,
+        "burst_usec" : 0,
+        "wall_nanos" : 1796260851679885835
+      }
+    }
+  },
+  "preparedPlans" : {
+    "byQuery" : {
+      "filters-newest" : {
+        "custom" : 39,
+        "generic" : 30
+      },
+      "geo-distance" : {
+        "custom" : 37,
+        "generic" : 31
+      },
+      "text-newest" : {
+        "custom" : 69,
+        "generic" : 0
+      }
+    },
+    "maxParallelWorkersPerGather" : [ "2" ]
+  }
+}
