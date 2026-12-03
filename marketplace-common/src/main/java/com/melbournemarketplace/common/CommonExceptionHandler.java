@@ -1,8 +1,10 @@
 package com.melbournemarketplace.common;
 
+import java.sql.SQLTransientConnectionException;
 import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.QueryTimeoutException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
@@ -103,7 +105,19 @@ public class CommonExceptionHandler extends ResponseEntityExceptionHandler {
     }
 
     @ExceptionHandler(Exception.class)
-    public ProblemDetail handleUnexpected(Exception exception, HttpServletRequest request) {
+    public ProblemDetail handleUnexpected(Exception exception, HttpServletRequest request,
+                                          HttpServletResponse response) {
+        // Pool-acquire and statement timeouts mean the database is unavailable, not a server
+        // bug: 503, one log line. They arrive wrapped (MyBatisSystemException ->
+        // CannotGetJdbcConnectionException, CannotCreateTransactionException), so walk the chain.
+        for (Throwable cause = exception; cause != null; cause = cause.getCause()) {
+            if (cause instanceof SQLTransientConnectionException || cause instanceof QueryTimeoutException) {
+                log.warn("Database connection unavailable: {}", cause.getMessage());
+                response.setHeader("Retry-After", "1");
+                return Problems.create(ErrorCode.UPSTREAM_UNAVAILABLE,
+                        "Database is temporarily unavailable; retry shortly.", request.getRequestURI());
+            }
+        }
         log.error("Unexpected request failure", exception);
         return Problems.create(ErrorCode.INTERNAL_ERROR,
                 "An unexpected error occurred.", request.getRequestURI());
