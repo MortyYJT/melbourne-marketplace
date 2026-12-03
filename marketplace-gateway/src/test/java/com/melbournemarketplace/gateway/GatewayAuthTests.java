@@ -92,14 +92,15 @@ class GatewayAuthTests {
     @LocalServerPort int port;
     @Autowired ReactiveStringRedisTemplate redis;
 
-    // An authenticated proxied request chains three bounded waits in the gateway: JWKS refresh
-    // (1 s connect + 2 s response; this class refreshes every 3 s), the Redis deny-list check
-    // (1 s connect + 2 s command) and the upstream route (0.5 s connect + 3.5 s response). Their
-    // worst case (~10 s) exceeds WebTestClient's 5 s default, so a slow CI runner timed out the
-    // client before the gateway answered. Waiting longer lets the gateway's own outcome be asserted.
+    // Diagnostic, root cause unknown: two CI runs stalled one request for 5 s with no gateway log
+    // output (:126 authenticated GET /api/v1/offers/mine; :157 expired-token 401). Every gateway
+    // wait is bounded (JWKS 1+2 s, deny-list 1+2 s, route 0.5+3.5 s) and fails the request when
+    // exceeded, so the client must outlast the gateway's ~10 s outer budget for a stall to surface
+    // as the gateway's own response. The watchdog dumps all threads if a request takes over 3 s.
     @BeforeEach
-    void allowTheGatewaysOwnBudgets() {
-        client = client.mutate().responseTimeout(Duration.ofSeconds(15)).build();
+    void diagnoseStalls() {
+        client = client.mutate().responseTimeout(Duration.ofSeconds(15))
+                .filter(StallWatchdog.filter(Duration.ofSeconds(3))).build();
     }
 
     @AfterAll
