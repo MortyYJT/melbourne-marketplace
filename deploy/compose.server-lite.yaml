@@ -13,7 +13,7 @@ x-jvm: &jvm
     MANAGEMENT_OTLP_TRACING_EXPORT_ENABLED: 'false'
     MANAGEMENT_TRACING_SAMPLING_PROBABILITY: '0'
     MALLOC_ARENA_MAX: '2'
-    JAVA_TOOL_OPTIONS: -Xmx160m -XX:+UseSerialGC -XX:MaxMetaspaceSize=96m -XX:ReservedCodeCacheSize=48m -Xss512k
+    JAVA_TOOL_OPTIONS: -Xmx160m -XX:+UseSerialGC -XX:MaxMetaspaceSize=128m -XX:ReservedCodeCacheSize=48m -Xss512k
 
 services:
   web:
@@ -45,7 +45,7 @@ services:
         MODULE: marketplace-gateway
     environment:
       <<: *jvm-environment
-      JAVA_TOOL_OPTIONS: -Xmx160m -XX:+UseSerialGC -XX:MaxMetaspaceSize=96m -XX:MaxDirectMemorySize=64m -XX:ReservedCodeCacheSize=48m -Xss512k -Dcsp.sentinel.metric.flush.interval=0 -Dcsp.sentinel.log.output.type=console -Dcsp.sentinel.log.dir=/run/sentinel -DJM.LOG.PATH=/run/sentinel
+      JAVA_TOOL_OPTIONS: -Xmx160m -XX:+UseSerialGC -XX:MaxMetaspaceSize=128m -XX:MaxDirectMemorySize=64m -XX:ReservedCodeCacheSize=48m -Xss512k -Dcsp.sentinel.metric.flush.interval=0 -Dcsp.sentinel.log.output.type=console -Dcsp.sentinel.log.dir=/run/sentinel -DJM.LOG.PATH=/run/sentinel
       USER_URL: http://user:8081
       LISTING_URL: http://listing:8082
       TRADE_URL: http://trade:8083
@@ -69,7 +69,7 @@ services:
     env_file: ${MARKETPLACE_SECRETS:?Set server-side secrets directory}/user.env
     environment:
       <<: *jvm-environment
-      JAVA_TOOL_OPTIONS: -Xmx160m -XX:+UseSerialGC -XX:MaxMetaspaceSize=96m -XX:MaxDirectMemorySize=32m -XX:ReservedCodeCacheSize=48m -Xss512k
+      JAVA_TOOL_OPTIONS: -Xmx160m -XX:+UseSerialGC -XX:MaxMetaspaceSize=128m -XX:MaxDirectMemorySize=32m -XX:ReservedCodeCacheSize=48m -Xss512k
       SERVER_TOMCAT_THREADS_MAX: '50'
       SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: '5'
       USER_DB_URL: jdbc:postgresql://postgres:5432/user_db
@@ -99,7 +99,7 @@ services:
       - ${MARKETPLACE_SECRETS}/internal.env
     environment:
       <<: *jvm-environment
-      JAVA_TOOL_OPTIONS: -Xmx160m -XX:+UseSerialGC -XX:MaxMetaspaceSize=96m -XX:MaxDirectMemorySize=32m -XX:ReservedCodeCacheSize=48m -Xss512k -Dcsp.sentinel.metric.flush.interval=0 -Dcsp.sentinel.log.output.type=console -Dcsp.sentinel.log.dir=/run/sentinel -DJM.LOG.PATH=/run/sentinel
+      JAVA_TOOL_OPTIONS: -Xmx160m -XX:+UseSerialGC -XX:MaxMetaspaceSize=128m -XX:MaxDirectMemorySize=32m -XX:ReservedCodeCacheSize=48m -Xss512k -Dcsp.sentinel.metric.flush.interval=0 -Dcsp.sentinel.log.output.type=console -Dcsp.sentinel.log.dir=/run/sentinel -DJM.LOG.PATH=/run/sentinel
       MARKETPLACE_MQ_ENABLED: 'true'
       ROCKETMQ_NAMESRV: rocketmq-namesrv:9876
       USER_URL: http://user:8081
@@ -129,7 +129,7 @@ services:
       - ${MARKETPLACE_SECRETS}/internal.env
     environment:
       <<: *jvm-environment
-      JAVA_TOOL_OPTIONS: -Xmx160m -XX:+UseSerialGC -XX:MaxMetaspaceSize=96m -XX:MaxDirectMemorySize=32m -XX:ReservedCodeCacheSize=48m -Xss512k -Dcsp.sentinel.metric.flush.interval=0 -Dcsp.sentinel.log.output.type=console -Dcsp.sentinel.log.dir=/run/sentinel -DJM.LOG.PATH=/run/sentinel
+      JAVA_TOOL_OPTIONS: -Xmx160m -XX:+UseSerialGC -XX:MaxMetaspaceSize=128m -XX:MaxDirectMemorySize=32m -XX:ReservedCodeCacheSize=48m -Xss512k -Dcsp.sentinel.metric.flush.interval=0 -Dcsp.sentinel.log.output.type=console -Dcsp.sentinel.log.dir=/run/sentinel -DJM.LOG.PATH=/run/sentinel
       MARKETPLACE_MQ_ENABLED: 'true'
       ROCKETMQ_NAMESRV: rocketmq-namesrv:9876
       USER_URL: http://user:8081

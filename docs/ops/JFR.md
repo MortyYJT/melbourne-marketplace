@@ -10,7 +10,7 @@ mkdir -p scripts/target/jfr
 Create ignored `scripts/target/jfr-override.json` containing:
 
 ```json
-{"services":{"trade":{"environment":{"JAVA_TOOL_OPTIONS":"-Xmx160m -XX:+UseSerialGC -XX:MaxMetaspaceSize=96m -XX:MaxDirectMemorySize=32m -XX:ReservedCodeCacheSize=48m -Xss512k -XX:StartFlightRecording=name=trade,settings=profile,duration=120s,filename=/tmp/trade.jfr"}}}}
+{"services":{"trade":{"environment":{"JAVA_TOOL_OPTIONS":"-Xmx160m -XX:+UseSerialGC -XX:MaxMetaspaceSize=128m -XX:MaxDirectMemorySize=32m -XX:ReservedCodeCacheSize=48m -Xss512k -XX:StartFlightRecording=name=trade,settings=profile,duration=120s,filename=/tmp/trade.jfr"}}}}
 ```
 
 ```sh

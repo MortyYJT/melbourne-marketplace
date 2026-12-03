@@ -206,7 +206,10 @@ verify existing sites too. Set the domain's DNS A record separately.
 Container limits total 2,288 MiB: four JVM services at 384 MiB each, PostgreSQL
 at 128 MiB, Redis/nginx at 32 MiB each, cache Redis at 16 MiB, RocketMQ
 NameServer at 160 MiB and broker at 384 MiB. JVM
-heap/GC/metaspace settings remain `-Xmx160m -XX:+UseSerialGC -XX:MaxMetaspaceSize=96m`.
+heap/GC/metaspace settings are `-Xmx160m -XX:+UseSerialGC -XX:MaxMetaspaceSize=128m`.
+Metaspace was raised from 96 MiB on 2026-12-03: the governed Listing used 90 MiB after four
+hours in production and still grew slowly, and a JFR profile recording pushed local copies over
+96 MiB (OutOfMemoryError: Metaspace). Container caps are unchanged.
 Compose caps code cache at 48 MiB and thread stacks at 512 KiB for all four JVMs,
 sets `MALLOC_ARENA_MAX=2`, and caps direct memory at 32 MiB for user / 64 MiB for
 gateway. User also limits Tomcat to 50 threads and Hikari to five connections.
