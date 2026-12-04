@@ -6,7 +6,7 @@ import subprocess
 
 root = Path(__file__).resolve().parents[1]
 state = root / 'scripts/target'
-env = {**os.environ, 'MARKETPLACE_SECRETS': str(state / 'secrets'), 'EDGE_NETWORK': 'unused', 'RELEASE_ID': 'dev', 'IMAGE_TAG': 'local'}
+env = {**os.environ, 'MARKETPLACE_SECRETS': str(state / 'secrets'), 'EDGE_NETWORK': 'unused', 'RELEASE_ID': 'dev', 'IMAGE_TAG': 'local', 'EDGE_CIDR': '127.0.0.1/32'}
 result = subprocess.run(['docker','compose','-f',str(root/'deploy/compose.server-lite.yaml'),'config','--no-env-resolution','--format','json'],env=env,check=True,capture_output=True,text=True)
 config = json.loads(result.stdout)
 config.pop('name', None)

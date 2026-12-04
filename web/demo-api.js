@@ -30,6 +30,8 @@ export function createClient({token = () => null, fetcher = fetch} = {}) {
       const fields = (data?.fieldErrors || []).map(item => `${item.field}: ${item.message}`).join('; ');
       const error = new Error([data?.detail || `Request failed (${response.status})`, fields, data?.code, data?.correlationId && `Reference: ${data.correlationId}`].filter(Boolean).join(' · '));
       error.status = response.status;
+      // Structured parts for callers that show their own wording (the message above stays for demo.js).
+      Object.assign(error, {code: data?.code, detail: data?.detail, reference: data?.correlationId, fields: data?.fieldErrors || [], retryAfter: response.headers.get('Retry-After')});
       throw error;
     }
     pending.delete(fingerprint);
