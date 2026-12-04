@@ -10,7 +10,7 @@ const listeners = new Set();
 function initial() {
   try {
     const wanted = new URLSearchParams(location.search).get('lang') || localStorage.getItem(KEY);
-    if (wanted && TABLES[wanted]) return wanted;
+    if (wanted && Object.hasOwn(TABLES, wanted)) return wanted;
   } catch { /* storage blocked: use the default */ }
   return 'zh-CN';
 }
@@ -22,7 +22,7 @@ export const getLang = () => lang;
 export const locale = () => (lang === 'en' ? 'en-AU' : 'zh-CN');
 
 export function setLang(next) {
-  if (!TABLES[next] || next === lang) return;
+  if (!Object.hasOwn(TABLES, next) || next === lang) return;
   lang = next;
   try { localStorage.setItem(KEY, next); } catch { /* storage blocked: the choice lasts for this page view */ }
   document.documentElement.lang = next;

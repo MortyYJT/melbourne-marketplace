@@ -64,6 +64,9 @@ export default {
   'err.server': 'Something went wrong on our side. Please try again in a moment.', 'err.generic': 'That didn’t work. Please check the details and try again.',
   'err.amount': 'Enter an amount in dollars, like 25 or 25.50.', 'err.amountLarge': 'That amount is too large.', 'err.amountMin': 'Offers start at A$1.',
 
+  'err.PAYMENT_DEADLINE_PASSED': 'The payment deadline has passed; this trade may already have been cancelled.', 'err.STATE_CONFLICT': 'That can’t be done right now. The page may be out of date, please refresh and try again.', 'err.VERSION_CONFLICT': 'This was just changed. Please refresh the page and try again.',
+  'form.signedOut': 'You’ve been signed out. What you typed is still here. Sign in again to continue.', 'about.meta': 'Melbourne Marketplace: a local second-hand marketplace for Melbourne, built as a backend engineering project.',
+
   'sell.new': 'Sell an item', 'sell.edit': 'Edit listing', 'sell.title': 'Title', 'sell.description': 'Description', 'sell.category': 'Category', 'sell.condition': 'Condition',
   'sell.price': 'Price (AUD)', 'sell.suburb': 'Suburb', 'sell.photos': 'Photo upload is coming soon. For now listings show a placeholder picture.',
   'sell.draftHint': 'A draft is visible only to you. It appears in the marketplace once you publish it.', 'sell.saveDraft': 'Save draft', 'sell.publish': 'Publish', 'sell.save': 'Save', 'sell.savePublish': 'Save and publish',
@@ -103,7 +106,7 @@ export default {
   'about.eng.h2': 'Where the project stands', 'about.eng.badge': '{version} · {done} complete',
   'about.eng.t1': 'Concurrent trades & state machines', 'about.eng.t2': 'Reliable events & distributed transactions', 'about.eng.t3': 'Multi-level caching & hot data consistency', 'about.eng.t4': 'Search & change data capture', 'about.eng.t5': 'Traffic governance & performance diagnosis',
   'about.eng.done': 'Done', 'about.eng.doneLocal': 'Done · local only',
-  'about.eng.caption': 'Milestones M0 to M5 are complete: services, listings, the full offer-to-handover trade loop, caching, search and change data capture, traffic governance and observability. Elasticsearch search and change data capture run only in the local stack; the public server runs the gateway, user, listing and trade services. The product front end (M6) is in progress. Reports with the numbers and their limits are in the repository.',
+  'about.eng.caption': 'Milestones M0 to M5 are complete: services, listings, the full offer-to-handover trade loop, caching, search and change data capture, traffic governance and observability. Elasticsearch search and change data capture run only in the local stack; the public server runs the gateway, user, listing and trade services. The new product front end (M6-01) has shipped. Reports with the numbers and their limits are in the repository.',
   'about.dec.h2': 'Key decisions', 'about.dec.lead': 'Designed first, then built and tested.',
   'about.dec.1h': 'One authority for tradability', 'about.dec.1p': 'Trade decides tradability; Listing keeps a versioned projection.',
   'about.dec.2h': 'A small, explicit state machine', 'about.dec.2p': 'Reserved, simulated payment, completed or cancelled; two-party handover.',

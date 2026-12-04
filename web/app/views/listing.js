@@ -15,6 +15,9 @@ import {toast} from '../components/toast.js';
 import {openAuth} from '../components/auth-dialog.js';
 import {publishListing, unpublishListing, isEditable} from '../components/listing-actions.js';
 import {isSample, cleanDescription} from '../samples.js';
+import {lockActions} from '../components/busy.js';
+
+const enc = encodeURIComponent;
 
 const OFFER_TONE = {OPEN: 'waiting', REJECTED: 'closed', WITHDRAWN: 'closed', EXPIRED: 'closed'};
 
@@ -42,11 +45,11 @@ export function listingView(id, {setTitle = () => {}} = {}) {
     const next = {item, seller: state?.seller ?? null, offer: null, trade: null};
     const me = session.get();
     const jobs = [];
-    if (!next.seller) jobs.push(request(`/api/v1/users/${item.sellerId}`).then(s => { next.seller = s; }, () => {}));
+    if (!next.seller) jobs.push(request(`/api/v1/users/${enc(item.sellerId)}`).then(s => { next.seller = s; }, () => {}));
     if (me && me.id !== item.sellerId) jobs.push((async () => {
-      const offers = await request(`/api/v1/offers/mine?role=BUYER&listingId=${item.id}&size=5`);
+      const offers = await request(`/api/v1/offers/mine?role=BUYER&listingId=${enc(item.id)}&size=5`);
       next.offer = offers.items.find(o => o.status === 'OPEN' || o.status === 'ACCEPTED') || offers.items[0] || null;
-      if (next.offer?.tradeId) next.trade = await request(`/api/v1/trades/${next.offer.tradeId}`);
+      if (next.offer?.tradeId) next.trade = await request(`/api/v1/trades/${enc(next.offer.tradeId)}`);
     })());
     await Promise.all(jobs);
     return next;
@@ -134,8 +137,8 @@ export function listingView(id, {setTitle = () => {}} = {}) {
 
   function ownerActions(item) {
     const act = (label, work, doneKey, primary) => h('button', {class: `btn btn--block${primary ? ' btn--primary' : ''}`, type: 'button', onclick: async e => {
-      const button = e.currentTarget; button.setAttribute('aria-busy', 'true'); button.disabled = true;
-      try { await work(item); toast(t(doneKey)); await polling.now(); } catch (error) { toast(friendly(error)); button.removeAttribute('aria-busy'); button.disabled = false; }
+      const unlock = lockActions(e.currentTarget);
+      try { await work(item); toast(t(doneKey)); await polling.now(); } catch (error) { toast(friendly(error)); unlock(); }
     }}, label);
     return h('div', {class: 'stack'},
       isEditable(item) && h('a', {class: 'btn btn--block', href: `#/sell/${encodeURIComponent(item.id)}`}, t('panel.manage')),
@@ -196,7 +199,7 @@ export function listingView(id, {setTitle = () => {}} = {}) {
 
   async function withdraw(button, offer) {
     button.setAttribute('aria-busy', 'true'); button.disabled = true;
-    try { await request(`/api/v1/offers/${offer.id}/withdraw`, 'POST', {}); toast(t('toast.offerWithdrawn')); await polling.now(); }
+    try { await request(`/api/v1/offers/${enc(offer.id)}/withdraw`, 'POST', {}); toast(t('toast.offerWithdrawn')); await polling.now(); }
     catch (e) { toast(friendly(e)); button.removeAttribute('aria-busy'); button.disabled = false; }
   }
 

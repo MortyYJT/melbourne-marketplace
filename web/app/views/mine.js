@@ -12,6 +12,7 @@ import {toast} from '../components/toast.js';
 import {openAuth} from '../components/auth-dialog.js';
 import {publishListing, unpublishListing, isEditable} from '../components/listing-actions.js';
 import {isSample} from '../samples.js';
+import {lockActions} from '../components/busy.js';
 
 export function mineView(params) {
   const root = h('div', {class: 'container'});
@@ -19,8 +20,8 @@ export function mineView(params) {
 
   function row(item) {
     const act = (label, work, doneKey) => h('button', {class: 'btn', type: 'button', onclick: async e => {
-      const button = e.currentTarget; button.setAttribute('aria-busy', 'true'); button.disabled = true;
-      try { await work(item); toast(t(doneKey)); await load(); } catch (error) { toast(friendly(error)); button.removeAttribute('aria-busy'); button.disabled = false; }
+      const unlock = lockActions(e.currentTarget);
+      try { await work(item); toast(t(doneKey)); await load(); } catch (error) { toast(friendly(error)); unlock(); }
     }}, label);
     return h('li', {class: 'row-card'},
       h('a', {class: 'row-card__photo', href: listingHref(item.id), tabIndex: -1, 'aria-hidden': 'true'}, photo(item)),
@@ -56,7 +57,7 @@ export function mineView(params) {
           h('button', {class: 'btn', type: 'button', disabled: (data.page + 1) * data.size >= data.totalElements, onclick: () => go(page + 1)}, t('pager.next'))));
     } catch (e) { if (mine === serial) fill(root, errorState({title: t('mine.errorTitle'), text: friendly(e), onRetry: load})); }
   }
-  const go = page => { page ? params.set('page', page) : params.delete('page'); load(); };
+  const go = page => { location.hash = `#/mine${page ? `?page=${page}` : ''}`; };   // the page number lives in the URL
 
   fill(root, skeletonGrid(4));
   const unsubscribe = session.subscribe((_, reason) => { if (reason !== 'refreshed') load(); });

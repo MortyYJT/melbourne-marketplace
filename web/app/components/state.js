@@ -14,7 +14,7 @@ export function skeletonGrid(count = 8) {
 }
 
 export function emptyState({title, text, action}) {
-  return h('div', {class: 'state'}, h('span', {class: 'state__icon'}, glyph('other', 36)), h('h2', null, title), h('p', null, text), action);
+  return h('div', {class: 'state'}, h('span', {class: 'state__icon'}, glyph('other', 36)), h('h2', null, title), text && h('p', null, text), action);
 }
 
 export function errorState({title = t('state.errorTitle'), text = t('state.errorText'), onRetry}) {

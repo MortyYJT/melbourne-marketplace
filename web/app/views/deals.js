@@ -11,13 +11,21 @@ import {poller} from '../poll.js';
 import {skeletonGrid, errorState, emptyState} from '../components/state.js';
 import {toast} from '../components/toast.js';
 import {confirmDialog} from '../components/confirm.js';
+import {lockActions} from '../components/busy.js';
 import {openAuth} from '../components/auth-dialog.js';
 
-const titles = new Map();   // listing id -> promise of the title (or null when the listing is no longer visible)
+const enc = encodeURIComponent;
+const titles = new Map();   // listing id -> promise of the title; null only when the listing is really gone (404)
 const titleOf = id => {
-  if (!titles.has(id)) titles.set(id, request(`/api/v1/listings/${encodeURIComponent(id)}`).then(l => l.title, () => null));
+  if (!titles.has(id)) {
+    titles.set(id, request(`/api/v1/listings/${enc(id)}`).then(l => l.title, error => {
+      if (error.status !== 404) titles.delete(id);   // a hiccup must not hide the title for the rest of the tab's life
+      return null;
+    }));
+  }
   return titles.get(id);
 };
+session.subscribe((_, reason) => { if (reason !== 'refreshed') titles.clear(); });   // another user may see other titles
 
 export function dealsView(params) {
   const role = params.get('role') === 'SELLER' ? 'SELLER' : 'BUYER';
@@ -27,9 +35,9 @@ export function dealsView(params) {
 
   function run(label, work, doneKey) {
     return h('button', {class: 'btn', type: 'button', onclick: async e => {
-      const button = e.currentTarget; button.setAttribute('aria-busy', 'true'); button.disabled = true;
+      const unlock = lockActions(e.currentTarget);   // every button of the card, so two actions cannot overlap
       try { await work(); toast(t(doneKey)); await polling.now(); }
-      catch (error) { toast(friendly(error)); button.removeAttribute('aria-busy'); button.disabled = false; polling.now(); }
+      catch (error) { toast(friendly(error)); unlock(); polling.now(); }
     }}, label);
   }
   const post = (path) => () => request(path, 'POST', {});
@@ -40,8 +48,8 @@ export function dealsView(params) {
 
   function offerCard(offer, title) {
     const actions = offer.status !== 'OPEN' ? [] : role === 'BUYER'
-      ? [run(t('deals.withdraw'), post(`/api/v1/offers/${offer.id}/withdraw`), 'toast.offerWithdrawn')]
-      : [run(t('deals.accept'), post(`/api/v1/offers/${offer.id}/accept`), 'toast.accepted'), run(t('deals.reject'), post(`/api/v1/offers/${offer.id}/reject`), 'toast.rejected')];
+      ? [run(t('deals.withdraw'), post(`/api/v1/offers/${enc(offer.id)}/withdraw`), 'toast.offerWithdrawn')]
+      : [run(t('deals.accept'), post(`/api/v1/offers/${enc(offer.id)}/accept`), 'toast.accepted'), run(t('deals.reject'), post(`/api/v1/offers/${enc(offer.id)}/reject`), 'toast.rejected')];
     return h('li', {class: 'deal'}, listingLink(offer.listingId, title),
       h('div', {class: 'deal__meta'}, h('strong', null, t('deals.offerAmount', {amount: money(offer.amountCents)})), h('span', {class: 'badge'}, t(`offerStatus.${offer.status}`))),
       actions.length > 0 && h('div', {class: 'actions'}, actions));
@@ -50,14 +58,14 @@ export function dealsView(params) {
   function tradeCard(trade, title) {
     const mineDone = role === 'BUYER' ? trade.buyerConfirmedAt : trade.sellerConfirmedAt;
     const actions = [];
-    if (trade.status === 'RESERVED' && role === 'BUYER') actions.push(run(t('deals.pay'), post(`/api/v1/trades/${trade.id}/payment-simulation`), 'toast.paid'));
-    if (trade.status === 'PAID_SIMULATED' && !mineDone) actions.push(run(t('deals.confirm'), post(`/api/v1/trades/${trade.id}/confirm-handover`), 'toast.confirmed'));
+    if (trade.status === 'RESERVED' && role === 'BUYER') actions.push(run(t('deals.pay'), post(`/api/v1/trades/${enc(trade.id)}/payment-simulation`), 'toast.paid'));
+    if (trade.status === 'PAID_SIMULATED' && !mineDone) actions.push(run(t('deals.confirm'), post(`/api/v1/trades/${enc(trade.id)}/confirm-handover`), 'toast.confirmed'));
     if (['RESERVED', 'PAID_SIMULATED'].includes(trade.status)) actions.push(h('button', {class: 'btn', type: 'button', onclick: async e => {
       const button = e.currentTarget;   // read before awaiting: the event is gone afterwards
       if (!await confirmDialog({title: t('confirm.cancelTitle'), text: t('confirm.cancelText'), yes: t('confirm.cancelYes')})) return;
-      button.setAttribute('aria-busy', 'true'); button.disabled = true;
-      try { await request(`/api/v1/trades/${trade.id}/cancel`, 'POST', {}); toast(t('toast.cancelled')); await polling.now(); }
-      catch (error) { toast(friendly(error)); button.removeAttribute('aria-busy'); button.disabled = false; }
+      const unlock = lockActions(button);
+      try { await request(`/api/v1/trades/${enc(trade.id)}/cancel`, 'POST', {}); toast(t('toast.cancelled')); await polling.now(); }
+      catch (error) { toast(friendly(error)); unlock(); }
     }}, t('deals.cancel')));
     return h('li', {class: 'deal'}, listingLink(trade.listingId, title),
       h('div', {class: 'deal__meta'}, h('strong', null, t('deals.tradeAmount', {amount: money(trade.amountCents)})), h('span', {class: 'badge'}, t(`tradeStatus.${trade.status}`))),

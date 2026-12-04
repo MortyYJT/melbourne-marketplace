@@ -65,6 +65,9 @@ export default {
   'err.server': '服务暂时出了点问题，请稍后再试。', 'err.generic': '操作没有成功，请检查填写内容后重试。',
   'err.amount': '请输入金额，例如 25 或 25.50。', 'err.amountLarge': '金额太大了。', 'err.amountMin': '出价最低 A$1。',
 
+  'err.PAYMENT_DEADLINE_PASSED': '付款时限已过，这笔交易可能已被自动取消。', 'err.STATE_CONFLICT': '这项操作现在做不了，页面状态可能已变化，请刷新后再试。', 'err.VERSION_CONFLICT': '内容刚刚被修改过，请刷新页面后再试。',
+  'form.signedOut': '登录已过期，你填写的内容还在。重新登录后继续。', 'about.meta': '墨尔本集市：一个面向墨尔本的本地二手交易平台，也是一个后端工程项目。',
+
   'sell.new': '发布商品', 'sell.edit': '编辑商品', 'sell.title': '标题', 'sell.description': '描述', 'sell.category': '分类', 'sell.condition': '成色',
   'sell.price': '价格（澳元）', 'sell.suburb': '所在区域', 'sell.photos': '照片上传功能即将推出，目前商品会显示占位图。',
   'sell.draftHint': '保存为草稿时只有你自己能看到，发布后才会出现在集市里。', 'sell.saveDraft': '保存草稿', 'sell.publish': '发布', 'sell.save': '保存', 'sell.savePublish': '保存并发布',
@@ -104,7 +107,7 @@ export default {
   'about.eng.h2': '项目进展', 'about.eng.badge': '{version} · {done} 已完成',
   'about.eng.t1': '并发交易与状态机', 'about.eng.t2': '可靠事件与分布式事务', 'about.eng.t3': '多级缓存与热点数据一致性', 'about.eng.t4': '搜索与变更数据捕获', 'about.eng.t5': '流量治理与性能诊断',
   'about.eng.done': '已完成', 'about.eng.doneLocal': '已完成 · 仅本地',
-  'about.eng.caption': '里程碑 M0 到 M5 已全部完成：服务、商品、从出价到交接的完整交易流程、缓存、搜索与变更数据捕获、流量治理和可观测性。Elasticsearch 搜索和变更数据捕获只在本地环境运行；公开服务器运行网关、用户、商品和交易服务。产品前端（M6）正在进行中。带数据及其局限的报告都在代码库里。',
+  'about.eng.caption': '里程碑 M0 到 M5 已全部完成：服务、商品、从出价到交接的完整交易流程、缓存、搜索与变更数据捕获、流量治理和可观测性。Elasticsearch 搜索和变更数据捕获只在本地环境运行；公开服务器运行网关、用户、商品和交易服务。新的产品前端（M6-01）已上线。带数据及其局限的报告都在代码库里。',
   'about.dec.h2': '关键决策', 'about.dec.lead': '先设计，再实现和验证。',
   'about.dec.1h': '可交易性只有一个权威', 'about.dec.1p': '由交易服务判定能否交易；商品服务保存带版本号的状态副本。',
   'about.dec.2h': '小而明确的状态机', 'about.dec.2p': '已预订、模拟付款、完成或取消；买卖双方各自确认交接。',
