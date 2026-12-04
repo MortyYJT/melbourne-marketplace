@@ -6,6 +6,8 @@ of the Maven artifact version. See the [release steps](deploy/README.md#release-
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-05
+
 ### Changed
 - Product front end (M6-01): the marketplace is the home page (`/`), in Chinese by default with an English
   switch; the project page moved to `/about.html`. Browse, listing detail, make an offer, sell/edit/publish,
@@ -132,7 +134,8 @@ of the Maven artifact version. See the [release steps](deploy/README.md#release-
 - First server deployment and correlated firewall errors.
 - Deployed commit: `71c7b16`.
 
-[Unreleased]: https://github.com/MortyYJT/melbourne-marketplace/compare/v0.10.0...HEAD
+[Unreleased]: https://github.com/MortyYJT/melbourne-marketplace/compare/v0.11.0...HEAD
+[0.11.0]: https://github.com/MortyYJT/melbourne-marketplace/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/MortyYJT/melbourne-marketplace/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/MortyYJT/melbourne-marketplace/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/MortyYJT/melbourne-marketplace/compare/v0.7.0...v0.8.0

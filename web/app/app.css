@@ -61,7 +61,7 @@ h1, h2, h3 { text-wrap: balance; }
 .hero h1 { font-size: var(--text-display-s); max-width: none; line-height: 1.15; }
 .hero .lead { color: var(--ink-2); max-width: 60ch; font-size: var(--text-md); line-height: 1.45; }
 .toolbar { display: grid; gap: var(--space-sm); padding-bottom: var(--space-md); }
-.chips { display: flex; flex-wrap: wrap; gap: var(--space-xs); padding-block: 3px; }
+.chips { display: flex; flex-wrap: wrap; gap: var(--space-xs); padding-block: 5px; }
 .chip { display: inline-flex; align-items: center; gap: 6px; min-height: var(--control-height); padding: 0 var(--space-sm); border: 1px solid var(--line-2); border-radius: var(--r-control); background: transparent; color: var(--ink-2); font-size: var(--text-sm); cursor: pointer; transition-property: background-color, border-color, color; transition-duration: var(--motion-fast); transition-timing-function: var(--motion-ease); }
 .chip:hover { background: var(--hover); color: var(--ink); }
 .chip:not(:disabled):active { translate: 0 1px; }

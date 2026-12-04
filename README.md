@@ -94,8 +94,8 @@ unpublish, withdraw/reject and cancellation. Public browse uses the existing
 category/suburb/condition/price/status filters, sorting and pagination. Keyword,
 full-text and geo search exist only in the local Search service; the public demo
 has no search route. Images are opaque references with no upload
-or preview endpoint. Access/refresh tokens live only in tab sessionStorage; access
-expires after 15 minutes and requires sign-in again (no automatic refresh).
+or preview endpoint. Access/refresh tokens live in the browser's localStorage, shared by all tabs; the
+access token (15 minutes) is refreshed silently and rotated once across tabs, and a rejected refresh ends the session.
 
 Every mutation includes a UUID Idempotency-Key. Auth and listing PATCH still have
 the unkeyed semantics documented in their contracts. On an uncertain keyed result,

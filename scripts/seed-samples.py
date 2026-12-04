@@ -81,8 +81,9 @@ if status != 200:
 existing = {item['title']: item for item in mine['items']}
 created = skipped = published = 0
 # A sample created earlier whose publish step failed stays a draft: finish it instead of leaving it hidden.
+# Taken-down (OFFLINE) samples are left alone: the owner may have done that on purpose.
 for item in existing.values():
-    if item['description'].startswith('[Sample] ') and item['status'] in ('DRAFT', 'OFFLINE') and not item.get('archived'):
+    if item['description'].startswith('[Sample] ') and item['status'] == 'DRAFT' and not item.get('archived'):
         status, _ = call(f"/api/v1/listings/{item['id']}/publish", 'POST', {'expectedContentVersion': item['contentVersion']}, token)
         if status not in (200, 202):
             sys.exit(f"Publishing existing sample \"{item['title']}\" failed ({status}).")
