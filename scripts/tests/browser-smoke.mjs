@@ -39,7 +39,9 @@ const suffix = crypto.randomUUID().slice(0, 8);
 const password = crypto.randomUUID();
 const step = name => console.log('ok  ' + name);
 
-const noOverflow = async (page, name) => assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `horizontal overflow on ${name}`);
+// No stringified leftovers ("false", "undefined", "null", "NaN") may appear in what a visitor reads.
+const clean = async (page, name) => assert.doesNotMatch(await page.locator('body').innerText(), /\b(false|undefined|null|NaN)\b/, `junk text on ${name}`);
+const noOverflow = async (page, name) => { await clean(page, name); assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `horizontal overflow on ${name}`); };
 
 async function register(page, role, name) {
   await page.goto(`${base}/#/`);
@@ -86,6 +88,7 @@ try {
   const titleA = `冒烟椅子 ${suffix}`;
   await createListing(titleA, {publish: false});
   await seller.getByText(titleA).first().waitFor();
+  await clean(seller, 'my listings');
   assert.ok(await seller.getByText(zh['status.DRAFT'], {exact: true}).first().isVisible());
   await seller.getByRole('link', {name: zh['mine.edit'], exact: true}).first().click();
   await seller.getByLabel(zh['sell.price']).fill('60');
@@ -127,6 +130,7 @@ try {
   await seller.goto(`${base}/#/deals?role=SELLER`);
   await seller.getByRole('button', {name: zh['deals.accept']}).first().click();
   await seller.getByText(zh['tradeStatus.RESERVED']).first().waitFor();
+  await clean(seller, 'my deals (seller)');
   await buyer.locator('.badge-slot', {hasText: zh['status.RESERVED']}).waitFor({timeout: 20000});
   assert.ok(await buyer.locator('.offer-bar[data-hidden=true]').count());
   step('seller accepts; buyer page shows reserved without reload');
