@@ -33,7 +33,7 @@ On other systems, point `JAVA_HOME` at your JDK 21 installation. Reapply these e
 ```sh
 ./mvnw -B verify
 scripts/dev-up.sh
-# Open http://localhost:8088/demo.html
+# Open http://localhost:8088/   (Chinese by default; the header toggle switches to English)
 ```
 
 In another terminal:
@@ -70,7 +70,7 @@ On the project's macOS setup, the script also finds the existing Temurin 21 unde
 
 ```sh
 scripts/dev-up.sh
-# Open http://localhost:8088/demo.html
+# Open http://localhost:8088/   (Chinese by default; the header toggle switches to English)
 ```
 
 This builds the backend JARs and runtime images, generates local-only signing keys
@@ -109,7 +109,11 @@ refunds are simulations; don't enter real payment or address details.
 ```sh
 scripts/e2e.sh                    # Default http://localhost:8088
 scripts/e2e.sh https://market.mortyyjt.site
-node --test scripts/tests/demo-api.test.mjs  # Optional Node check for the UI client.
+node --test scripts/tests/client.test.mjs     # Node check for the UI HTTP client
+node scripts/tests/i18n-keys.mjs              # both string tables match; every key used exists
+node scripts/tests/web-headers.mjs            # CSP and cache headers (needs the local stack)
+# Browser smoke test (needs the local stack and a Chromium in the Playwright cache):
+#   mkdir -p /tmp/pw && (cd /tmp/pw && npm i playwright-core) && PW_MODULE=/tmp/pw/node_modules/playwright-core node scripts/tests/browser-smoke.mjs
 ```
 
 The curl + Python E2E creates unique demo seller/buyer accounts and two listings.

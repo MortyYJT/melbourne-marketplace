@@ -6,6 +6,13 @@ of the Maven artifact version. See the [release steps](deploy/README.md#release-
 
 ## [Unreleased]
 
+### Changed
+- Product front end (M6-01): the marketplace is the home page (`/`), in Chinese by default with an English
+  switch; the project page moved to `/about.html`. Browse, listing detail, make an offer, sell/edit/publish,
+  my listings, my offers and trades (accept, decline, withdraw, simulated payment, handover, cancel).
+  Silent token refresh shared across tabs, live trade status, mobile layout, neutral light/dark design.
+- `/demo.html`, `demo.js`, `demo.css` and the Host Grotesk web font are removed.
+
 ## [0.10.0] - 2026-12-04
 
 ### Changed

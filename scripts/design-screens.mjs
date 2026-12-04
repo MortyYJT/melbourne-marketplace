@@ -38,7 +38,7 @@ async function api(path, method = 'GET', body, token) {
 const sizes = [['1440', {width: 1440, height: 900}, 1], ['390', {width: 390, height: 844}, 2]];
 const themes = ['light', 'dark'];
 const browser = await chromium.launch({executablePath: chromiumPath()});
-const listings = (await api('/api/v1/listings?size=12&status=AVAILABLE')).items;
+const listings = (await api('/api/v1/listings?size=50&status=AVAILABLE')).items.filter(i => i.description.startsWith('[Sample] ')); // seller-owned samples: the script accepts offers as that seller
 const seller = sellerPassword ? await api('/api/v1/auth/login', 'POST', {email: 'sample-seller@example.test', password: sellerPassword}) : null;
 const problems = [];
 const refreshCalls = [];
@@ -52,6 +52,7 @@ for (const [label, viewport, scale] of sizes) {
     const tag = `${label}-${theme}`;
     page.on('console', m => { if (['error', 'warning'].includes(m.type())) problems.push(`[${tag}] console ${m.type()}: ${m.text()}`); });
     page.on('pageerror', e => problems.push(`[${tag}] pageerror: ${e.message}`));
+    if (process.env.DEBUG_NET) page.on('response', r => { if (r.status() >= 400) console.log('HTTP', r.status(), r.url()); });
     page.on('request', r => { if (r.url().includes('/auth/refresh')) refreshCalls.push(tag); });
     const shot = async name => { if (['offer', 'trade'].includes(name)) await page.locator('.panel').scrollIntoViewIfNeeded(); return page.screenshot({path: `${out}/${name}-${tag}.png`}); };
     const settle = () => page.waitForTimeout(700); // let entry animations finish
@@ -87,8 +88,8 @@ for (const [label, viewport, scale] of sizes) {
 
     // Silent refresh: pretend the access token is nearly expired and wait for the timer to rotate it.
     await page.evaluate(() => {
-      const s = JSON.parse(sessionStorage.getItem('marketplace-session'));
-      s.expiresAt = Date.now() + 61_000; sessionStorage.setItem('marketplace-session', JSON.stringify(s));
+      const s = JSON.parse(localStorage.getItem('marketplace-session'));
+      s.expiresAt = Date.now() + 61_000; localStorage.setItem('marketplace-session', JSON.stringify(s));
     });
     await page.reload();
     await page.waitForSelector('.offer-state--waiting');

@@ -78,7 +78,7 @@ try {
   // --- seller: account, draft, edit, publish ---------------------------------------------------------
   await register(seller, 'seller', '卖家');
   await seller.getByRole('button', {name: new RegExp(zh['nav.account'])}).click();
-  assert.ok(await seller.getByRole('menuitem', {name: zh['nav.deals']}).isVisible());
+  assert.ok(await seller.getByRole('link', {name: zh['nav.deals']}).isVisible());
   await seller.keyboard.press('Escape');
   assert.ok(!(await seller.locator('#account-menu').isVisible()), 'Escape closes the account menu');
   step('register, account menu opens and closes with the keyboard');
@@ -200,7 +200,7 @@ try {
   const tokens = await Promise.all([tabA, tabB].map(tab => tab.evaluate(() => JSON.parse(localStorage.getItem('marketplace-session')).refreshToken)));
   assert.equal(tokens[0], tokens[1]);
   await tabA.locator('[data-fid=account]').click();
-  await tabA.getByRole('menuitem', {name: zh['nav.signOut']}).click();
+  await tabA.locator('#account-menu').getByRole('button', {name: zh['nav.signOut']}).click();
   await tabB.getByRole('button', {name: zh['nav.signIn'], exact: true}).waitFor({timeout: 5000});   // sign-out reaches the other tab too
   step('two tabs: sign-in and sign-out propagate; one refresh rotation, no token reuse');
   await shared.close();

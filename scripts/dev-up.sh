@@ -25,7 +25,7 @@ scripts/dev-compose.sh up -d --build
 base="http://localhost:${DEV_PORT:-8088}"
 for attempt in $(seq 1 90); do
     if curl -fsS --max-time 5 "$base/api/v1/health" | python3 -c 'import json,sys; sys.exit(0 if json.load(sys.stdin)["status"]=="UP" else 1)' 2>/dev/null; then
-        printf '\nMarketplace ready: %s/ (old demo: %s/demo.html)\nStop: scripts/dev-compose.sh down\n' "$base" "$base"
+        printf '\nMarketplace ready: %s/\nStop: scripts/dev-compose.sh down\n' "$base"
         exit 0
     fi
     sleep 2

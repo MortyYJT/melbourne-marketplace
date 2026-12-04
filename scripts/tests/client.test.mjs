@@ -1,12 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createClient, cents } from '../../web/demo-api.js';
+import { createClient } from '../../web/app/client.js';
 
-test('money uses decimal input and rejects fractional cents / unsafe integers', () => {
-  assert.equal(cents('12.05'), 1205);
-  assert.equal(cents('0'), 0);
-  for (const value of ['1.001', '-1', '1e2', '90071992547410.00']) assert.throws(() => cents(value));
-});
 test('uncertain command retry retains its key; successful next intent gets a new key', async () => {
   const requests = [];
   const client = createClient({token: () => 'test-token', fetcher: async (url, options) => {
