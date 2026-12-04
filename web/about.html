@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="About Melbourne Marketplace: a Java backend project exploring reliable local second-hand trading. Architecture, engineering results and live service health.">
+  <meta name="color-scheme" content="light dark">
+  <title>About · Melbourne Marketplace</title>
+  <link rel="icon" href="app/favicon.svg" type="image/svg+xml">
+  <script src="app/theme-init.js"></script>
+  <link rel="stylesheet" href="styles.css">
+  <script src="status.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="container masthead">
+    <a class="wordmark" href="./">Melbourne Marketplace</a>
+    <nav aria-label="Main navigation">
+      <a href="./">Marketplace</a>
+      <a href="#architecture">Architecture</a>
+      <a href="#engineering">Engineering</a>
+      <a href="https://github.com/MortyYJT/melbourne-marketplace">GitHub</a>
+    </nav>
+  </header>
+  <main id="main">
+    <section class="hero container" aria-labelledby="title">
+      <h1 id="title">One item.<br>One trade.</h1>
+      <p class="lead">A local C2C second-hand marketplace for Melbourne, built as a backend engineering project. The marketplace now runs end to end; payments are simulated.</p>
+      <a class="button" href="./">Browse the marketplace</a>
+    </section>
+
+    <section class="status-band" aria-labelledby="status-title">
+      <div class="container">
+        <div class="section-heading">
+          <h2 id="status-title">Live service health</h2>
+          <button id="refresh" type="button" hidden>Refresh status</button>
+        </div>
+        <p id="health-summary" role="status">Status not checked yet.</p>
+        <dl class="service-readings" aria-label="Backend service health">
+          <div><dt>Gateway</dt><dd data-service="gateway">Unknown</dd></div>
+          <div><dt>User</dt><dd data-service="user">Unknown</dd></div>
+          <div><dt>Listing</dt><dd data-service="listing">Unknown</dd></div>
+          <div><dt>Trade</dt><dd data-service="trade">Unknown</dd></div>
+          <div><dt>Search</dt><dd class="not-deployed">Local only</dd></div>
+        </dl>
+        <p class="caption">Health checks show service reachability, not completed marketplace features.</p>
+        <noscript><p>Enable JavaScript to check live status, or open <a href="/api/v1/health">the health JSON</a>.</p></noscript>
+      </div>
+    </section>
+
+    <section id="architecture" class="container architecture" aria-labelledby="architecture-title">
+      <h2 id="architecture-title">Five services.<br>Clear ownership.</h2>
+      <p class="lead">The running architecture. Search exists in the repository and runs locally; it is not deployed on this server.</p>
+      <div class="architecture-flow" aria-label="Browser sends HTTP requests through Gateway to four services">
+        <div class="flow-entry">Browser <span aria-hidden="true">↓</span> Gateway</div>
+        <p class="flow-label">HTTP routing to service owners</p>
+        <dl class="ownership">
+          <div><dt>User</dt><dd>Accounts, profiles, credentials and tokens.</dd></div>
+          <div><dt>Listing</dt><dd>Item details and a public status projection. Photo upload is planned.</dd></div>
+          <div><dt>Trade</dt><dd>Tradability, offers, trades, simulated payments and messages.</dd></div>
+          <div><dt>Search</dt><dd>A derived, rebuildable Elasticsearch index kept current by change data capture. Local only.</dd></div>
+        </dl>
+      </div>
+      <p class="caption">Gateway owns routing and cross-cutting access controls, not business data. Each service owns its data; no cross-service database reads.</p>
+    </section>
+
+    <section id="engineering" class="engineering-band" aria-labelledby="engineering-title">
+      <div class="container">
+        <div class="section-heading"><h2 id="engineering-title">Where the project stands</h2><span class="badge">v0.10.0 · M0–M5 complete</span></div>
+        <ol class="topics">
+          <li><span class="topic-id">T1</span><h3>Concurrent trades &amp; state machines</h3><span class="badge">Done</span></li>
+          <li><span class="topic-id">T2</span><h3>Reliable events &amp; distributed transactions</h3><span class="badge">Done</span></li>
+          <li><span class="topic-id">T3</span><h3>Multi-level caching &amp; hot data consistency</h3><span class="badge">Done</span></li>
+          <li><span class="topic-id">T4</span><h3>Search &amp; change data capture</h3><span class="badge">Done · local only</span></li>
+          <li><span class="topic-id">T5</span><h3>Traffic governance &amp; performance diagnosis</h3><span class="badge">Done</span></li>
+        </ol>
+        <p class="caption">Milestones M0 to M5 are complete: services, listings, the full offer-to-handover trade loop, caching, search and change data capture, traffic governance and observability. Elasticsearch search and change data capture run only in the local stack; the public server runs the gateway, user, listing and trade services. The product front end (M6) is in progress. Reports with the numbers and their limits are in the repository.</p>
+      </div>
+    </section>
+
+    <section class="container decisions" aria-labelledby="decisions-title">
+      <h2 id="decisions-title">Key decisions</h2>
+      <p class="lead">Designed first, then built and tested.</p>
+      <ul>
+        <li><h3>One authority for tradability</h3><p>Trade decides tradability; Listing keeps a versioned projection.</p></li>
+        <li><h3>A small, explicit state machine</h3><p>Reserved, simulated payment, completed or cancelled; two-party handover.</p></li>
+        <li><h3>Retries with identity</h3><p>Scoped idempotency keys replay responses and reject changed input.</p></li>
+        <li><h3>Events with a recovery path</h3><p>Transactional outbox and consumer inbox: at-least-once delivery, deduplicated.</p></li>
+      </ul>
+    </section>
+  </main>
+  <footer class="container footer">
+    <p>Built to learn.<br>Designed to explain.</p>
+    <a href="https://github.com/MortyYJT/melbourne-marketplace">Project on GitHub</a>
+    <small>Single-node demo deployment; not high-availability; payments are simulated.</small>
+  </footer>
+</body>
+</html>

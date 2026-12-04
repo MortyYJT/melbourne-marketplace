@@ -4,8 +4,6 @@
 /* Hallmark · pre-emit critique: P4 H4 E4 S4 R5 V4 · weakest: S, a generic backend page; led with the project's one-item invariant and actual service ownership */
 @import url("./tokens.css");
 @import url("./base.css");
-@font-face { font-family: "Host Grotesk"; font-style: normal; font-weight: 400; font-display: swap; src: url("./fonts/host-grotesk-400.ttf") format("truetype"); }
-@font-face { font-family: "Host Grotesk"; font-style: normal; font-weight: 500; font-display: swap; src: url("./fonts/host-grotesk-500.ttf") format("truetype"); }
 
 .masthead { display: flex; align-items: center; justify-content: space-between; gap: var(--space-lg); padding-block: var(--space-lg); border-bottom: 1px solid var(--color-rule); }
 .wordmark { font-size: var(--text-lg); text-decoration: none; font-weight: 500; }
