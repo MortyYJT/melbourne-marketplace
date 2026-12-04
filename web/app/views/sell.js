@@ -1,5 +1,6 @@
 // Create or edit a listing. Drafts and taken-down listings are editable; an available one must be taken down first.
 // Photo upload is M6-02: until then the API's required image reference is a fixed placeholder (kept when editing).
+// The form survives a language switch (snapshot/restore) and a session that ends mid-edit (a banner, not a restart).
 import {h, clear, fill} from '../dom.js';
 import {request, friendly} from '../api.js';
 import {session} from '../session.js';
@@ -14,77 +15,99 @@ import {publishListing, isEditable} from '../components/listing-actions.js';
 import {cleanDescription, isSample, SAMPLE_MARK} from '../samples.js';
 
 const PLACEHOLDER_REF = 'pending/no-photo.jpg';
+const enc = encodeURIComponent;
 
-export function sellView(id) {
+export function sellView(id, {restore = null} = {}) {
   const root = h('div', {class: 'container narrow'});
-  let stopped = false;
+  let stopped = false, formNode = null, banner = null, loaded = null;
+
+  const snapshot = () => (formNode ? {id, values: Object.fromEntries(new FormData(formNode)), item: loaded} : null);
 
   function needSignIn() {
+    formNode = null;
     fill(root, emptyState({title: t('auth.reasonSell'), text: '', action: h('button', {class: 'btn btn--primary', type: 'button', onclick: () => openAuth({reason: t('auth.reasonSell')})}, t('nav.signIn'))}));
   }
 
-  function form(item) {
+  function form(initial, values) {
+    let item = initial;           // the saved listing: it changes after a first save, so a retry edits it instead of creating another
     const error = h('p', {class: 'form-error', role: 'alert', hidden: true});
+    banner = h('p', {class: 'form-error form-banner', role: 'alert', hidden: true}, t('form.signedOut'), ' ',
+      h('button', {class: 'btn', type: 'button', onclick: () => openAuth()}, t('nav.signIn')));
     const suburbs = item?.suburb && !SUBURBS.includes(item.suburb) ? [item.suburb, ...SUBURBS] : SUBURBS;
+    const val = (name, fallback) => values?.[name] ?? fallback;
     const field = (label, control, hint) => h('label', {class: 'field'}, label, control, hint && h('span', {class: 'field__hint'}, hint));
-    const f = h('form', {class: 'stack', onsubmit: e => e.preventDefault()},
-      field(t('sell.title'), h('input', {class: 'input', name: 'title', required: true, maxLength: 120, value: item?.title || '', autocomplete: 'off'}), t('sell.titleHint')),
-      field(t('sell.description'), h('textarea', {class: 'input textarea', name: 'description', required: true, maxLength: 5000, rows: 6}, item ? cleanDescription(item) : ''), t('sell.descHint')),
+    const save = h('button', {class: 'btn', type: 'submit'}, item ? t('sell.save') : t('sell.saveDraft'));
+    const publish = h('button', {class: 'btn btn--primary', type: 'button'}, item ? t('sell.savePublish') : t('sell.publish'));
+    const f = h('form', {class: 'stack'}, banner,
+      field(t('sell.title'), h('input', {class: 'input', name: 'title', required: true, maxLength: 120, value: val('title', item?.title || ''), autocomplete: 'off'}), t('sell.titleHint')),
+      field(t('sell.description'), h('textarea', {class: 'input textarea', name: 'description', required: true, maxLength: 5000, rows: 6}, val('description', item ? cleanDescription(item) : '')), t('sell.descHint')),
       h('div', {class: 'row'},
-        field(t('sell.category'), h('select', {class: 'select', name: 'category'}, CATEGORIES.map(c => h('option', {value: c.key, selected: (item?.category || 'furniture') === c.key}, t(`cat.${c.key}`))))),
-        field(t('sell.condition'), h('select', {class: 'select', name: 'condition'}, conditions().map(([k, l]) => h('option', {value: k, selected: (item?.condition || 'GOOD') === k}, l))))),
+        field(t('sell.category'), h('select', {class: 'select', name: 'category'}, CATEGORIES.map(c => h('option', {value: c.key, selected: val('category', item?.category || 'furniture') === c.key}, t(`cat.${c.key}`))))),
+        field(t('sell.condition'), h('select', {class: 'select', name: 'condition'}, conditions().map(([k, l]) => h('option', {value: k, selected: val('condition', item?.condition || 'GOOD') === k}, l))))),
       h('div', {class: 'row'},
-        field(t('sell.price'), h('div', {class: 'input-money'}, h('input', {class: 'input', name: 'price', required: true, inputMode: 'decimal', autocomplete: 'off', value: item ? (item.priceCents / 100).toFixed(item.priceCents % 100 ? 2 : 0) : ''}))),
-        field(t('sell.suburb'), h('select', {class: 'select', name: 'suburb'}, suburbs.map(s => h('option', {value: s, selected: (item?.suburb || 'Carlton') === s}, s))))),
+        field(t('sell.price'), h('div', {class: 'input-money'}, h('input', {class: 'input', name: 'price', required: true, inputMode: 'decimal', autocomplete: 'off', value: val('price', item ? (item.priceCents / 100).toFixed(item.priceCents % 100 ? 2 : 0) : '')}))),
+        field(t('sell.suburb'), h('select', {class: 'select', name: 'suburb'}, suburbs.map(s => h('option', {value: s, selected: val('suburb', item?.suburb || 'Carlton') === s}, s))))),
       h('p', {class: 'muted'}, t('sell.photos')), h('p', {class: 'muted'}, t('sell.draftHint')), error,
-      h('div', {class: 'actions'},
-        h('button', {class: 'btn', type: 'button', 'data-intent': 'save'}, item ? t('sell.save') : t('sell.saveDraft')),
-        h('button', {class: 'btn btn--primary', type: 'button', 'data-intent': 'publish'}, item ? t('sell.savePublish') : t('sell.publish')),
-        h('a', {class: 'btn btn--quiet', href: item ? listingHref(item.id) : '#/mine'}, t('sell.cancel'))));
+      h('div', {class: 'actions'}, save, publish, h('a', {class: 'btn btn--quiet', href: item ? listingHref(item.id) : '#/mine'}, t('sell.cancel'))));
+    banner.hidden = Boolean(session.get());
 
-    f.addEventListener('click', async event => {
-      const button = event.target.closest('button[data-intent]');
-      if (!button) return;
+    async function submit(intent) {
       if (!f.reportValidity()) return;
-      const values = Object.fromEntries(new FormData(f));
+      const data = Object.fromEntries(new FormData(f));
       error.hidden = true;
       let priceCents;
-      try { priceCents = toCents(values.price); if (priceCents < 100) throw new Error(t('err.amountMin')); }
+      try { priceCents = toCents(data.price); if (priceCents < 100) throw new Error(t('err.amountMin')); }
       catch (e) { error.textContent = e.message; error.hidden = false; return; }
-      for (const b of f.querySelectorAll('button')) { b.disabled = true; }
-      button.setAttribute('aria-busy', 'true');
+      const buttons = [...f.querySelectorAll('button')];
+      for (const b of buttons) b.disabled = true;
+      (intent === 'publish' ? publish : save).setAttribute('aria-busy', 'true');
       try {
-        const body = {title: values.title.trim(), description: (item && isSample(item) ? SAMPLE_MARK : '') + values.description.trim(), category: values.category, condition: values.condition,
-          priceCents, suburb: values.suburb, imageRefs: item?.imageRefs?.length ? item.imageRefs : [PLACEHOLDER_REF]};
+        const body = {title: data.title.trim(), description: (item && isSample(item) ? SAMPLE_MARK : '') + data.description.trim(), category: data.category, condition: data.condition,
+          priceCents, suburb: data.suburb, imageRefs: item?.imageRefs?.length ? item.imageRefs : [PLACEHOLDER_REF]};
         if (item) body.expectedContentVersion = item.contentVersion;
-        let saved = await request(item ? `/api/v1/listings/${encodeURIComponent(item.id)}` : '/api/v1/listings', item ? 'PATCH' : 'POST', body);
-        if (button.dataset.intent === 'publish') { await publishListing(saved); toast(t('toast.published')); }
+        item = loaded = await request(item ? `/api/v1/listings/${enc(item.id)}` : '/api/v1/listings', item ? 'PATCH' : 'POST', body);
+        if (intent === 'publish') { await publishListing(item); toast(t('toast.published')); }
         else toast(t('toast.saved'));
-        location.hash = button.dataset.intent === 'publish' ? listingHref(saved.id) : '#/mine';
+        location.hash = intent === 'publish' ? listingHref(item.id) : '#/mine';
       } catch (e) {
+        // A first save that worked is kept in `item`, so trying again edits it (right version) instead of duplicating it.
         error.textContent = friendly(e); error.hidden = false;
-        for (const b of f.querySelectorAll('button')) b.disabled = false;
-        button.removeAttribute('aria-busy');
+        for (const b of buttons) b.disabled = false;
+        save.textContent = t('sell.save'); publish.textContent = t('sell.savePublish');
+        (intent === 'publish' ? publish : save).removeAttribute('aria-busy');
       }
-    });
+    }
+    f.addEventListener('submit', event => { event.preventDefault(); submit('save'); });   // Enter saves the draft
+    publish.addEventListener('click', () => submit('publish'));
     return f;
   }
 
   async function start() {
     if (!session.get()) { needSignIn(); return; }
-    if (!id) { fill(root, h('h1', {class: 'page-title'}, t('sell.new')), form(null)); return; }
+    if (restore && restore.id === id && restore.values) {                    // same page, new language: keep what was typed
+      const keep = restore; restore = null;
+      loaded = keep.item; formNode = form(keep.item, keep.values);
+      fill(root, h('h1', {class: 'page-title'}, t(id ? 'sell.edit' : 'sell.new')), formNode);
+      return;
+    }
+    if (!id) { formNode = form(null); fill(root, h('h1', {class: 'page-title'}, t('sell.new')), formNode); return; }
     fill(root, skeletonGrid(1));
     try {
-      const item = await request(`/api/v1/listings/${encodeURIComponent(id)}`);
+      const item = await request(`/api/v1/listings/${enc(id)}`);
       if (stopped) return;
       if (!isEditable(item)) {
         fill(root, emptyState({title: t('sell.lockedTitle'), text: t('sell.lockedText'), action: h('a', {class: 'btn', href: '#/mine'}, t('sell.toMine'))}));
         return;
       }
-      fill(root, h('h1', {class: 'page-title'}, t('sell.edit')), form(item));
+      loaded = item; formNode = form(item);
+      fill(root, h('h1', {class: 'page-title'}, t('sell.edit')), formNode);
     } catch (e) { fill(root, errorState({title: t('state.errorTitle'), text: friendly(e), onRetry: start})); }
   }
-  const unsubscribe = session.subscribe((_, reason) => { if (!stopped && reason !== 'refreshed') start(); });
+  const unsubscribe = session.subscribe((_, reason) => {
+    if (stopped || reason === 'refreshed') return;
+    if (formNode && banner) { banner.hidden = Boolean(session.get()); return; }   // keep the input; just say what happened
+    start();
+  });
   start();
-  return {node: root, destroy() { stopped = true; unsubscribe(); }};
+  return {node: root, snapshot, destroy() { stopped = true; unsubscribe(); }};
 }

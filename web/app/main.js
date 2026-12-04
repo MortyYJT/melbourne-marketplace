@@ -12,15 +12,15 @@ const main = document.querySelector('#main');
 let current = null;
 let redrawHeader = () => {};
 
-const VIEWS = {home: route => homeView(route.params), listing: (route, ctx) => listingView(route.id, ctx), sell: route => sellView(route.id), mine: route => mineView(route.params), deals: route => dealsView(route.params)};
+const VIEWS = {home: route => homeView(route.params), listing: (route, ctx) => listingView(route.id, ctx), sell: (route, ctx) => sellView(route.id, ctx), mine: route => mineView(route.params), deals: route => dealsView(route.params)};
 const TITLES = {home: 'title.home', listing: 'title.listing', sell: 'title.sell', mine: 'title.mine', deals: 'title.deals'};
 
 const setTitle = text => { document.title = text; };
 
-function render({moveFocus = false} = {}) {
+function render({moveFocus = false, restore = null} = {}) {
   current?.destroy?.();
   const route = parse();
-  current = VIEWS[route.name](route, {setTitle});
+  current = VIEWS[route.name](route, {setTitle, restore});
   fill(main, current.node);
   setTitle(t(route.name === 'sell' && route.id ? 'title.edit' : TITLES[route.name]));
   if (route.name !== 'home') scrollTo(0, 0);
@@ -36,7 +36,8 @@ function translateShell() {
 
 redrawHeader = mountHeader(document.querySelector('#site-header'));
 translateShell();
-onLangChange(() => { redrawHeader(); translateShell(); render(); });
+// A language switch redraws the page in the new language; a form in progress hands over what was typed.
+onLangChange(() => { const restore = current?.snapshot?.() ?? null; redrawHeader(); translateShell(); render({restore}); });
 addEventListener('hashchange', () => { if (isRoute()) render({moveFocus: true}); });   // other hashes (the skip link) are not routes
 document.querySelector('.skip').addEventListener('click', event => { event.preventDefault(); main.focus(); });
 render();
