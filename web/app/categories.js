@@ -1,17 +1,19 @@
+import {t} from './i18n/index.js';
 // The API treats category and suburb as free text; the product offers fixed lists so that
 // filters always match what sellers chose. Keys are the stored values.
 export const CATEGORIES = [
-  {key: 'furniture', label: 'Furniture', hue: 55},
-  {key: 'electronics', label: 'Electronics', hue: 250},
-  {key: 'clothing', label: 'Clothing', hue: 350},
-  {key: 'books', label: 'Books', hue: 85},
-  {key: 'sports', label: 'Sports & outdoors', hue: 160},
-  {key: 'home', label: 'Home & garden', hue: 130},
-  {key: 'kids', label: 'Kids & baby', hue: 20},
-  {key: 'other', label: 'Other', hue: 290}
+  {key: 'furniture'},
+  {key: 'electronics'},
+  {key: 'clothing'},
+  {key: 'books'},
+  {key: 'sports'},
+  {key: 'home'},
+  {key: 'kids'},
+  {key: 'other'}
 ];
 
 export const categoryOf = key => CATEGORIES.find(c => c.key === key) || CATEGORIES[CATEGORIES.length - 1];
+export const categoryLabel = key => t(`cat.${categoryOf(key).key}`);
 
 export const SUBURBS = [
   'Abbotsford', 'Albert Park', 'Armadale', 'Brunswick', 'Brunswick East', 'Burwood', 'Camberwell', 'Carlton',

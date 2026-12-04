@@ -27,8 +27,8 @@
   --shadow-float: 0 8px 16px -4px rgb(0 0 0 / 0.12), 0 2px 4px -1px rgb(0 0 0 / 0.08);
   /* end */
 
-  /* Type: system stack only. Weights 400 and 500, and 600 for headings. */
-  --font-ui: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, "Helvetica Neue", Arial, sans-serif;
+  /* Type: system stack only (Latin system fonts first, then the CJK system fonts). Weights 400 and 500, and 600 for headings. */
+  --font-ui: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, "Helvetica Neue", Arial, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans CJK SC", "Noto Sans SC", sans-serif;
   --font-display: var(--font-ui); --font-body: var(--font-ui);
   --font-code: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, Menlo, monospace; --font-outlier: var(--font-code);
   --text-xs: 0.75rem; --text-sm: 0.875rem; --text-md: 1rem; --text-lg: 1.25rem; --text-xl: 1.5rem; --text-2xl: 1.875rem; --text-3xl: 2.25rem;

@@ -61,11 +61,11 @@ for (const [label, viewport, scale] of sizes) {
     await shot('detail');
 
     // Sign-in dialog (opened from the offer panel), then a real registration.
-    await page.click('text=Sign in to make an offer');
+    await page.click('.panel button.btn--primary');
     await page.waitForSelector('dialog[open]');
     await settle();
     await shot('signin');
-    await page.click('dialog [role=tab]:has-text("Create account")');
+    await page.click('dialog [role=tab]:nth-child(2)');
     const email = `buyer-${Date.now()}-${index}@example.test`;
     await page.fill('dialog input[name=displayName]', 'Alex Buyer');
     await page.fill('dialog input[name=email]', email);
@@ -74,7 +74,7 @@ for (const [label, viewport, scale] of sizes) {
     await page.waitForSelector('dialog', {state: 'detached'});
     await page.waitForSelector('input[name=amount]');
     await page.fill('input[name=amount]', String(Math.max(1, Math.round(item.priceCents / 100) - 5)));
-    await page.click('text=Send offer');
+    await page.click('.panel form button[type=submit]');
     await page.waitForSelector('.offer-state--waiting');
     await page.waitForTimeout(5200); // let the toasts leave
     await shot('offer');
@@ -94,13 +94,28 @@ for (const [label, viewport, scale] of sizes) {
       const open = offers.items.find(o => o.status === 'OPEN');
       if (open) await api(`/api/v1/offers/${open.id}/accept`, 'POST', {}, seller.accessToken);
       const started = Date.now();
-      await page.waitForSelector('.panel :text("reserved for you")', {timeout: 30000});
+      await page.waitForSelector('.panel .offer-state:not(.offer-state--waiting)', {timeout: 30000});
       console.log(`[${tag}] trade status appeared after ${Math.round((Date.now() - started) / 1000)} s without reloading`);
+      // No contradictory states: the listing badge and the sticky bar must agree with the trade.
+      const badge = (await page.textContent('.badge-slot')).trim();
+      if (badge !== '已预订') problems.push(`[${tag}] listing badge says "${badge}" while the trade is reserved`);
+      if (await page.locator('.offer-bar[data-hidden=false]').count()) problems.push(`[${tag}] offer bar still visible during a trade`);
       await settle();
       await shot('trade');
     }
     await context.close();
   }
+}
+// English samples
+for (const [name, viewport, scale, path] of [['home-1440-light-en', {width: 1440, height: 900}, 1, '#/'], ['detail-390-light-en', {width: 390, height: 844}, 2, `#/listing/${listings[listings.length - 1].id}`]]) {
+  const context = await browser.newContext({viewport, deviceScaleFactor: scale, colorScheme: 'light', isMobile: scale === 2, hasTouch: scale === 2});
+  const page = await context.newPage();
+  page.on('console', m => { if (['error', 'warning'].includes(m.type())) problems.push(`[${name}] console ${m.type()}: ${m.text()}`); });
+  await page.goto(`${base}/?theme=light&lang=en${path}`);
+  await page.waitForSelector(path === '#/' ? '.card' : '.panel');
+  await page.waitForTimeout(700);
+  await page.screenshot({path: `${out}/${name}.png`});
+  await context.close();
 }
 await browser.close();
 console.log(`silent refresh calls observed: ${refreshCalls.length} (${refreshCalls.join(', ')})`);

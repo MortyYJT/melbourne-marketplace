@@ -1,37 +1,36 @@
 // Listing detail + make an offer. The listing status shown to everyone is a projection and can lag the
-// trade for a few seconds, so this view re-reads the listing, the visitor's offer and its trade on a timer.
+// trade for a few seconds, so this view re-reads the listing, the visitor's offer and its trade on a timer,
+// and never shows a status that contradicts the trade (see effectiveStatus).
 import {h, clear} from '../dom.js';
 import {request, friendly} from '../api.js';
 import {session} from '../session.js';
-import {categoryOf} from '../categories.js';
-import {money, conditionLabel, timeAgo, toCents} from '../format.js';
+import {categoryLabel} from '../categories.js';
+import {money, conditionLabel, timeAgo, toCents, clock} from '../format.js';
+import {t} from '../i18n/index.js';
 import {photo} from '../art.js';
 import {poller} from '../poll.js';
 import {statusBadge} from '../components/listing-card.js';
 import {skeletonGrid, errorState} from '../components/state.js';
 import {toast} from '../components/toast.js';
 import {openAuth} from '../components/auth-dialog.js';
+import {publishListing, unpublishListing, isEditable} from '../components/listing-actions.js';
 import {isSample, cleanDescription} from '../samples.js';
 
-// What a buyer sees for each offer / trade state. No identifiers, no internal status names.
-const OFFER_TEXT = {
-  OPEN: ['waiting', 'Offer sent', 'Waiting for the seller to reply. Your offer doesn’t reserve the item.'],
-  REJECTED: ['closed', 'Offer declined', 'The seller declined this offer. You can make a new one.'],
-  WITHDRAWN: ['closed', 'Offer withdrawn', 'You withdrew this offer.'],
-  EXPIRED: ['closed', 'Offer expired', 'This offer is no longer open.']
-};
-const TRADE_TEXT = {
-  RESERVED: ['The seller accepted. The item is reserved for you', 'Next step: pay. Payments here are simulated, so no money moves.'],
-  PAID_SIMULATED: ['Payment received (simulated)', 'Next step: meet the seller and both confirm the handover.'],
-  COMPLETED: ['Trade complete', 'The item is yours. Enjoy it.'],
-  CANCELLED: ['Trade cancelled', 'This trade was cancelled and any simulated payment refunded.']
-};
+const OFFER_TONE = {OPEN: 'waiting', REJECTED: 'closed', WITHDRAWN: 'closed', EXPIRED: 'closed'};
+
+/** The listing's public status is a projection that can lag; the viewer's own trade is newer news. */
+export function effectiveStatus(item, trade) {
+  if (trade?.status === 'COMPLETED') return 'SOLD';
+  if (trade && ['RESERVED', 'PAID_SIMULATED'].includes(trade.status) && item.status !== 'SOLD') return 'RESERVED';
+  return item.status;
+}
 
 export function listingView(id) {
   const root = h('div', {class: 'container'}, skeletonGrid(1));
   let state = null, stopped = false, signature = '', polling = null;
   const live = h('span', {class: 'live', role: 'status'});
-  const panel = h('aside', {class: 'panel', 'aria-label': 'Make an offer'});
+  const panel = h('aside', {class: 'panel', 'aria-label': t('panel.aria')});
+  const badgeSlot = h('span', {class: 'badge-slot'});
   // Phones: a bar keeps "Make an offer" one tap away until the panel itself is on screen.
   const bar = h('div', {class: 'offer-bar', 'data-hidden': 'true'});
   let panelVisible = false, observer = null;
@@ -62,73 +61,94 @@ export function listingView(id) {
     signature = sig;
   }
 
+  const status = () => effectiveStatus(state.item, state.trade);
+
   function drawAll() {
     const {item, seller} = state;
     const sample = isSample(item);
     clear(root).append(
-      h('nav', {class: 'crumbs', 'aria-label': 'Breadcrumb'}, h('a', {href: '#/'}, '← All listings')),
+      h('nav', {class: 'crumbs', 'aria-label': t('detail.crumbs')}, h('a', {href: '#/'}, t('detail.back'))),
       h('div', {class: 'detail'},
         h('div', {class: 'detail__left'},
-          photo(item, {size: 'hero', alt: `${categoryOf(item.category).label} item (photo coming soon)`}),
+          photo(item, {size: 'hero', alt: t('detail.photoAlt', {category: categoryLabel(item.category)})}),
           h('section', {class: 'copy stack', 'aria-labelledby': 'about-item'},
-            h('h2', {id: 'about-item', class: 'visually-hidden'}, 'About this item'),
+            h('h2', {id: 'about-item', class: 'visually-hidden'}, t('detail.about')),
             h('p', {class: 'prose'}, cleanDescription(item)),
-            seller && h('p', {class: 'muted'}, `Sold by ${seller.displayName}`))),
+            seller && h('p', {class: 'muted'}, t('detail.seller', {name: seller.displayName})))),
         h('div', {class: 'detail__right'},
           h('div', {class: 'head'},
-            h('div', {class: 'chips'}, sample && h('span', {class: 'badge badge--sample'}, 'Sample listing'), statusBadge(item.status)),
+            h('div', {class: 'chips'}, sample && h('span', {class: 'badge badge--sample'}, t('badge.sampleListing')), badgeSlot),
             h('h1', {class: 'detail__title'}, item.title),
             h('p', {class: 'detail__price'}, money(item.priceCents)),
-            sample && h('p', {class: 'sample-note'}, 'A sample listing so you can try the marketplace. Not a real item.')),
+            sample && h('p', {class: 'sample-note'}, t('detail.sampleNote'))),
           panel,
           h('dl', {class: 'facts'},
-            h('div', null, h('dt', null, 'Suburb'), h('dd', null, item.suburb)),
-            h('div', null, h('dt', null, 'Condition'), h('dd', null, conditionLabel(item.condition))),
-            h('div', null, h('dt', null, 'Category'), h('dd', null, categoryOf(item.category).label)),
-            h('div', null, h('dt', null, 'Listed'), h('dd', null, timeAgo(item.createdAt)))))),
+            h('div', null, h('dt', null, t('facts.suburb')), h('dd', null, item.suburb)),
+            h('div', null, h('dt', null, t('facts.condition')), h('dd', null, conditionLabel(item.condition))),
+            h('div', null, h('dt', null, t('facts.category')), h('dd', null, categoryLabel(item.category))),
+            h('div', null, h('dt', null, t('facts.listed')), h('dd', null, timeAgo(item.createdAt)))))),
       bar);
     watchPanel();
     drawPanel();
   }
 
-  function drawPanel() { drawPanelBody(); syncBar(); }
+  function drawPanel() { clear(badgeSlot).append(statusBadge(status())); drawPanelBody(); syncBar(); }
 
   function drawPanelBody() {
     const {item, offer, trade} = state;
     const me = session.get();
+    const now = status();
     clear(panel);
-    panel.append(h('div', {class: 'panel__status'}, h('h2', null, trade ? 'Your trade' : 'Make an offer'), live));
-    if (me && me.id === item.sellerId) { panel.append(h('p', null, 'This is your listing.')); return; }
-    if (trade) { const [title, text] = TRADE_TEXT[trade.status] || ['Trade in progress', '']; panel.append(h('div', {class: 'offer-state'}, h('strong', null, `${title} · ${money(trade.amountCents)}`), h('p', null, text))); return; }
-    if (offer && offer.status !== 'ACCEPTED') {
-      const [tone, title, text] = OFFER_TEXT[offer.status] || ['closed', 'Offer closed', ''];
-      panel.append(h('div', {class: `offer-state offer-state--${tone}`}, h('strong', null, `${title} · ${money(offer.amountCents)}`), h('p', null, text)));
-      if (offer.status === 'OPEN') panel.append(h('button', {class: 'btn btn--block', type: 'button', onclick: e => withdraw(e.currentTarget, offer)}, 'Withdraw offer'));
-      if (offer.status !== 'OPEN' && item.status === 'AVAILABLE') panel.append(offerForm());
+    panel.append(h('div', {class: 'panel__status'}, h('h2', null, trade ? t('panel.tradeTitle') : t('panel.offerTitle')), live));
+    if (me && me.id === item.sellerId) {
+      panel.append(h('p', null, t('panel.own')), ownerActions(item), h('a', {href: '#/deals?role=SELLER'}, t('panel.viewOffers')));
       return;
     }
-    if (offer?.status === 'ACCEPTED') { panel.append(h('div', {class: 'offer-state'}, h('strong', null, 'Offer accepted'), h('p', null, 'Setting up your trade…'))); return; }
-    if (item.status === 'SOLD') { panel.append(h('p', null, 'This item has been sold.'), h('a', {class: 'btn', href: '#/'}, 'Find something similar')); return; }
-    if (item.status !== 'AVAILABLE') { panel.append(h('p', null, 'Someone is buying this right now. If the sale falls through it may open up again, so check back soon.')); return; }
+    if (trade) {
+      panel.append(h('div', {class: 'offer-state'}, h('strong', null, `${t(`trade.${trade.status}.title`)} · ${money(trade.amountCents)}`), h('p', null, t(`trade.${trade.status}.text`))),
+        h('a', {class: 'btn btn--block', href: '#/deals'}, t('nav.deals')));
+      return;
+    }
+    if (offer && offer.status !== 'ACCEPTED') {
+      panel.append(h('div', {class: `offer-state offer-state--${OFFER_TONE[offer.status] || 'closed'}`}, h('strong', null, `${t(`offer.${offer.status}.title`)} · ${money(offer.amountCents)}`), h('p', null, t(`offer.${offer.status}.text`))));
+      if (offer.status === 'OPEN') panel.append(h('button', {class: 'btn btn--block', type: 'button', onclick: e => withdraw(e.currentTarget, offer)}, t('panel.withdraw')));
+      if (offer.status !== 'OPEN' && now === 'AVAILABLE') panel.append(offerForm());
+      return;
+    }
+    if (offer?.status === 'ACCEPTED') { panel.append(h('div', {class: 'offer-state'}, h('strong', null, t('offer.ACCEPTED.title')), h('p', null, t('offer.ACCEPTED.text')))); return; }
+    if (now === 'SOLD') { panel.append(h('p', null, t('panel.sold')), h('a', {class: 'btn', href: '#/'}, t('panel.findSimilar'))); return; }
+    if (now !== 'AVAILABLE') { panel.append(h('p', null, t('panel.busy'))); return; }
     if (!me) {
-      panel.append(h('p', null, `Asking ${money(item.priceCents)}. Sign in to send the seller an offer.`),
-        h('button', {class: 'btn btn--primary btn--block', type: 'button', onclick: () => openAuth({reason: 'Sign in to make an offer'})}, 'Sign in to make an offer'));
+      panel.append(h('p', null, t('panel.signedOut', {price: money(item.priceCents)})),
+        h('button', {class: 'btn btn--primary btn--block', type: 'button', onclick: () => openAuth({reason: t('auth.reasonOffer')})}, t('panel.signInToOffer')));
       return;
     }
     panel.append(offerForm());
   }
 
+  function ownerActions(item) {
+    const act = (label, work, doneKey, primary) => h('button', {class: `btn btn--block${primary ? ' btn--primary' : ''}`, type: 'button', onclick: async e => {
+      const button = e.currentTarget; button.setAttribute('aria-busy', 'true'); button.disabled = true;
+      try { await work(item); toast(t(doneKey)); await polling.now(); } catch (error) { toast(friendly(error)); button.removeAttribute('aria-busy'); button.disabled = false; }
+    }}, label);
+    return h('div', {class: 'stack'},
+      isEditable(item) && h('a', {class: 'btn btn--block', href: `#/sell/${encodeURIComponent(item.id)}`}, t('panel.manage')),
+      isEditable(item) && act(t('mine.publish'), publishListing, 'toast.published', true),
+      item.status === 'AVAILABLE' && act(t('mine.unpublish'), unpublishListing, 'toast.unpublished'));
+  }
+
   function syncBar() {
     const {item, offer, trade} = state;
     const me = session.get();
-    const canOffer = item.status === 'AVAILABLE' && !trade && !(offer && offer.status === 'OPEN' || offer?.status === 'ACCEPTED') && !(me && me.id === item.sellerId);
+    const busy = trade || offer?.status === 'OPEN' || offer?.status === 'ACCEPTED';
+    const canOffer = status() === 'AVAILABLE' && !busy && !(me && me.id === item.sellerId);
     document.body.classList.toggle('has-offer-bar', canOffer);
-    clear(bar).append(h('span', {class: 'offer-bar__price'}, h('strong', null, money(item.priceCents)), h('span', null, 'Asking price')),
+    clear(bar).append(h('span', {class: 'offer-bar__price'}, h('strong', null, money(item.priceCents)), h('span', null, t('panel.askingPrice'))),
       h('button', {class: 'btn btn--primary btn--large', type: 'button', onclick: () => {
-        if (!session.get()) { openAuth({reason: 'Sign in to make an offer'}); return; }
+        if (!session.get()) { openAuth({reason: t('auth.reasonOffer')}); return; }
         panel.scrollIntoView({behavior: reduceMotion() ? 'auto' : 'smooth', block: 'center'});
         panel.querySelector('input')?.focus({preventScroll: true});
-      }}, 'Make an offer'));
+      }}, t('panel.offerNow')));
     bar.dataset.hidden = String(!canOffer || panelVisible);
   }
 
@@ -146,50 +166,50 @@ export function listingView(id) {
       event.preventDefault();
       const button = form.querySelector('button'); error.hidden = true;
       let amountCents;
-      try { amountCents = toCents(new FormData(form).get('amount')); if (amountCents < 100) throw new Error('Offers start at $1.'); }
+      try { amountCents = toCents(new FormData(form).get('amount')); if (amountCents < 100) throw new Error(t('err.amountMin')); }
       catch (e) { error.textContent = e.message; error.hidden = false; return; }
       button.setAttribute('aria-busy', 'true'); button.disabled = true;
       try {
         await request(`/api/v1/listings/${encodeURIComponent(item.id)}/offers`, 'POST', {amountCents});
-        toast('Offer sent. The seller will be in touch.');
+        toast(t('toast.offerSent'));
         await polling.now();
       } catch (e) {
         error.textContent = friendly(e); error.hidden = false;
         if (e.code === 'LISTING_LOCKED' || e.code === 'LISTING_SOLD') polling.now();
       } finally { button.removeAttribute('aria-busy'); button.disabled = false; }
     }},
-      h('label', {class: 'field'}, 'Your offer', h('div', {class: 'input-money'}, h('input', {class: 'input', name: 'amount', inputMode: 'decimal', required: true, autocomplete: 'off', value: (item.priceCents / 100).toFixed(item.priceCents % 100 ? 2 : 0)})),
-        h('span', {class: 'field__hint'}, `Asking ${money(item.priceCents)}`)),
-      error, h('button', {class: 'btn btn--primary btn--block', type: 'submit'}, 'Send offer'),
-      h('p', {class: 'muted'}, 'An offer doesn’t reserve the item. Nothing is charged: payments are simulated.'));
+      h('label', {class: 'field'}, t('panel.yourOffer'), h('div', {class: 'input-money'}, h('input', {class: 'input', name: 'amount', inputMode: 'decimal', required: true, autocomplete: 'off', value: (item.priceCents / 100).toFixed(item.priceCents % 100 ? 2 : 0)})),
+        h('span', {class: 'field__hint'}, t('panel.asking', {price: money(item.priceCents)}))),
+      error, h('button', {class: 'btn btn--primary btn--block', type: 'submit'}, t('panel.send')),
+      h('p', {class: 'muted'}, t('panel.note')));
     return form;
   }
 
   async function withdraw(button, offer) {
     button.setAttribute('aria-busy', 'true'); button.disabled = true;
-    try { await request(`/api/v1/offers/${offer.id}/withdraw`, 'POST', {}); toast('Offer withdrawn.'); await polling.now(); }
+    try { await request(`/api/v1/offers/${offer.id}/withdraw`, 'POST', {}); toast(t('toast.offerWithdrawn')); await polling.now(); }
     catch (e) { toast(friendly(e)); button.removeAttribute('aria-busy'); button.disabled = false; }
   }
 
   function drawLive({paused, failed, at}) {
     live.className = `live${paused || failed ? ' live--paused' : ''}`;
-    clear(live).append(h('span', {class: 'live__dot', 'aria-hidden': 'true'}),
-      paused ? 'Paused while this tab is hidden' : failed ? 'Can’t refresh right now. Retrying…' : `Updated ${new Date(at).toLocaleTimeString('en-AU', {hour: 'numeric', minute: '2-digit', second: '2-digit'})}`);
+    clear(live).append(h('span', {class: 'live__dot', 'aria-hidden': 'true'}), paused ? t('panel.paused') : failed ? t('panel.failed') : t('panel.updated', {time: clock(at)}));
   }
 
   async function start() {
     try { await refresh(); }
     catch (error) {
-      clear(root).append(error.status === 404 ? errorState({title: 'This listing isn’t available', text: 'It may have been removed or sold. Browse for something similar.', onRetry: null})
-        : errorState({title: 'We couldn’t load this listing', text: friendly(error), onRetry: () => { clear(root).append(skeletonGrid(1)); start(); }}));
-      if (error.status === 404) root.querySelector('.state').append(h('a', {class: 'btn', href: '#/'}, 'Back to listings'));
+      clear(root).append(error.status === 404
+        ? errorState({title: t('detail.notFoundTitle'), text: t('detail.notFoundText'), onRetry: null})
+        : errorState({title: t('detail.errorTitle'), text: friendly(error), onRetry: () => { clear(root).append(skeletonGrid(1)); start(); }}));
+      if (error.status === 404) root.querySelector('.state').append(h('a', {class: 'btn', href: '#/'}, t('detail.backToList')));
       return;
     }
     polling = poller(refresh, {intervalMs: 6000, onState: drawLive});
     drawLive({paused: false, failed: false, at: Date.now()});
   }
   // A sign-in / sign-out changes what the panel offers (the access token is not part of this view).
-  const unsubscribe = session.subscribe(() => { if (state) { state.offer = null; state.trade = null; drawPanel(); polling?.now(); } });
+  const unsubscribe = session.subscribe((_, reason) => { if (state && reason !== 'refreshed') { state.offer = null; state.trade = null; drawPanel(); polling?.now(); } });
   start();
   return {node: root, destroy() { stopped = true; polling?.stop(); unsubscribe(); observer?.disconnect(); document.body.classList.remove('has-offer-bar'); }};
 }

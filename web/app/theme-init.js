@@ -1,7 +1,10 @@
-// Classic (non-module) script loaded in <head> so the saved theme applies before first paint.
+// Classic (non-module) script loaded in <head> so the saved theme and language apply before first paint.
 (() => {
   try {
-    const wanted = new URLSearchParams(location.search).get('theme') || localStorage.getItem('marketplace-theme');
+    const query = new URLSearchParams(location.search);
+    const wanted = query.get('theme') || localStorage.getItem('marketplace-theme');
     if (wanted === 'light' || wanted === 'dark') document.documentElement.dataset.theme = wanted;
-  } catch { /* storage blocked: follow the system theme */ }
+    const lang = query.get('lang') || localStorage.getItem('marketplace-lang');
+    document.documentElement.lang = lang === 'en' ? 'en' : 'zh-CN';
+  } catch { /* storage blocked: follow the system theme, default language */ }
 })();

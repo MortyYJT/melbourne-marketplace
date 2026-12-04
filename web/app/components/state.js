@@ -1,6 +1,7 @@
 // Loading, empty and error states, written in plain language.
 import {h} from '../dom.js';
 import {glyph} from '../art.js';
+import {t} from '../i18n/index.js';
 
 export function skeletonCard() {
   return h('div', {class: 'card card--skeleton', 'aria-hidden': 'true'},
@@ -16,7 +17,7 @@ export function emptyState({title, text, action}) {
   return h('div', {class: 'state'}, h('span', {class: 'state__icon'}, glyph('other', 36)), h('h2', null, title), h('p', null, text), action);
 }
 
-export function errorState({title = 'We couldn’t load this', text = 'Check your connection and try again.', onRetry}) {
+export function errorState({title = t('state.errorTitle'), text = t('state.errorText'), onRetry}) {
   return h('div', {class: 'state state--error', role: 'alert'}, h('h2', null, title), h('p', null, text),
-    onRetry && h('button', {class: 'btn btn--primary', type: 'button', onclick: onRetry}, 'Try again'));
+    onRetry && h('button', {class: 'btn btn--primary', type: 'button', onclick: onRetry}, t('state.retry')));
 }
