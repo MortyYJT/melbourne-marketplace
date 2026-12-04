@@ -14,14 +14,19 @@ import json
 import os
 import sys
 import urllib.error
+import urllib.parse
 import urllib.request
 import uuid
 
 BASE = (sys.argv[1] if len(sys.argv) > 1 else 'http://localhost:8088').rstrip('/')
 EMAIL = os.environ.get('SAMPLE_SELLER_EMAIL', 'sample-seller@example.test')
+host = urllib.parse.urlparse(BASE)
+if host.scheme != 'https' and host.hostname not in ('localhost', '127.0.0.1'):
+    sys.exit('Refusing a non-https base URL (only localhost and 127.0.0.1 may use http): the password would travel in clear text.')
 PASSWORD = os.environ.get('SAMPLE_SELLER_PASSWORD')
 if not PASSWORD and os.environ.get('SAMPLE_SELLER_PASSWORD_FILE'):
-    PASSWORD = open(os.environ['SAMPLE_SELLER_PASSWORD_FILE']).read().strip()
+    with open(os.environ['SAMPLE_SELLER_PASSWORD_FILE']) as handle:
+        PASSWORD = handle.read().strip()
 if not PASSWORD or not 8 <= len(PASSWORD) <= 72:
     sys.exit('Set SAMPLE_SELLER_PASSWORD or SAMPLE_SELLER_PASSWORD_FILE (8 to 72 characters).')
 
@@ -71,8 +76,17 @@ if status != 200:
 token = tokens['accessToken']
 
 status, mine = call('/api/v1/listings/mine?size=100', token=token)
-existing = {item['title'] for item in mine['items']} if status == 200 else set()
-created = skipped = 0
+if status != 200:
+    sys.exit(f'Could not list the seller\'s own listings ({status}); stopping so nothing is created twice.')
+existing = {item['title']: item for item in mine['items']}
+created = skipped = published = 0
+# A sample created earlier whose publish step failed stays a draft: finish it instead of leaving it hidden.
+for item in existing.values():
+    if item['description'].startswith('[Sample] ') and item['status'] in ('DRAFT', 'OFFLINE') and not item.get('archived'):
+        status, _ = call(f"/api/v1/listings/{item['id']}/publish", 'POST', {'expectedContentVersion': item['contentVersion']}, token)
+        if status not in (200, 202):
+            sys.exit(f"Publishing existing sample \"{item['title']}\" failed ({status}).")
+        published += 1
 for title, category, condition, dollars, suburb, text in SAMPLES:
     if title in existing:
         skipped += 1
@@ -86,4 +100,4 @@ for title, category, condition, dollars, suburb, text in SAMPLES:
     if status not in (200, 202):
         sys.exit(f'Publishing "{title}" failed ({status}).')
     created += 1
-print(f'Sample listings: {created} created, {skipped} already present.')
+print(f'Sample listings: {created} created, {skipped} already present, {published} existing drafts published.')

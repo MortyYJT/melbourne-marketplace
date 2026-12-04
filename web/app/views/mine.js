@@ -4,7 +4,7 @@ import {request, friendly} from '../api.js';
 import {session} from '../session.js';
 import {money} from '../format.js';
 import {t} from '../i18n/index.js';
-import {listingHref} from '../router.js';
+import {listingHref, pageNumber} from '../router.js';
 import {statusBadge} from '../components/listing-card.js';
 import {photo} from '../art.js';
 import {skeletonGrid, errorState, emptyState} from '../components/state.js';
@@ -41,7 +41,7 @@ export function mineView(params) {
       clear(root).append(emptyState({title: t('mine.signIn'), text: '', action: h('button', {class: 'btn btn--primary', type: 'button', onclick: () => openAuth()}, t('nav.signIn'))}));
       return;
     }
-    const page = Number(params.get('page') || 0);
+    const page = pageNumber(params);
     try {
       const data = await request(`/api/v1/listings/mine?size=12&page=${page}`);
       if (mine !== serial || stopped) return;

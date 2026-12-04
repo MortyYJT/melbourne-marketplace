@@ -61,7 +61,7 @@ h1, h2, h3 { text-wrap: balance; }
 .hero h1 { font-size: var(--text-display-s); max-width: none; line-height: 1.15; }
 .hero .lead { color: var(--ink-2); max-width: 60ch; font-size: var(--text-md); line-height: 1.45; }
 .toolbar { display: grid; gap: var(--space-sm); padding-bottom: var(--space-md); }
-.chips { display: flex; flex-wrap: wrap; gap: var(--space-xs); }
+.chips { display: flex; flex-wrap: wrap; gap: var(--space-xs); padding-block: 3px; }
 .chip { display: inline-flex; align-items: center; gap: 6px; min-height: var(--control-height); padding: 0 var(--space-sm); border: 1px solid var(--line-2); border-radius: var(--r-control); background: transparent; color: var(--ink-2); font-size: var(--text-sm); cursor: pointer; transition-property: background-color, border-color, color; transition-duration: var(--motion-fast); transition-timing-function: var(--motion-ease); }
 .chip:hover { background: var(--hover); color: var(--ink); }
 .chip:not(:disabled):active { translate: 0 1px; }
@@ -136,7 +136,7 @@ h1, h2, h3 { text-wrap: balance; }
 .offer-bar__price { display: grid; line-height: 1.2; margin-right: auto; }
 .offer-bar__price strong { font-size: var(--text-lg); font-weight: 600; font-variant-numeric: tabular-nums; }
 .offer-bar__price span { font-size: var(--text-xs); color: var(--ink-3); }
-.offer-bar[data-hidden="true"] { translate: 0 100%; opacity: 0; pointer-events: none; }
+.offer-bar[data-hidden="true"] { translate: 0 100%; opacity: 0; pointer-events: none; visibility: hidden; transition: translate var(--motion-smooth) var(--motion-out), opacity var(--motion-fast) var(--motion-ease), visibility 0s linear var(--motion-smooth); }
 
 
 /* ---- Sell, my listings, my deals ---- */
@@ -174,7 +174,7 @@ body:has(dialog:modal) { overflow: hidden; }
 .dialog__head h2 { font-size: var(--text-lg); }
 .tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; padding: 2px; margin-bottom: var(--space-md); background: var(--sunken); border-radius: var(--r-control); }
 .tabs button { min-height: 32px; border: 0; border-radius: 4px; background: transparent; color: var(--ink-2); font-weight: 500; font-size: var(--text-sm); cursor: pointer; transition: background-color var(--motion-fast) var(--motion-ease); }
-.tabs button[aria-selected="true"] { background: var(--raised); color: var(--ink); box-shadow: 0 0 0 1px var(--line-2); }
+.tabs button[aria-pressed="true"] { background: var(--raised); color: var(--ink); box-shadow: 0 0 0 1px var(--line-2); }
 .toasts { position: fixed; z-index: var(--z-toast); left: 50%; bottom: var(--space-lg); transform: translateX(-50%); display: grid; gap: var(--space-xs); width: min(24rem, calc(100vw - 2 * var(--space-md))); pointer-events: none; }
 .toast { padding: var(--space-xs) var(--space-md); border: 1px solid var(--line-2); border-radius: var(--r-control); background: var(--raised); color: var(--ink); font-size: var(--text-sm); box-shadow: var(--shadow-float); animation: content-in var(--motion-smooth) var(--motion-out) both; transition: opacity var(--motion-fast) var(--motion-ease); }
 .toast--leaving { opacity: 0; }
@@ -198,7 +198,8 @@ body:has(dialog:modal) { overflow: hidden; }
   .detail .copy { order: 4; }
   .detail .panel { order: 5; scroll-margin-top: calc(var(--header-h) + var(--space-md)); }
   .offer-bar { display: flex; }
-  body.has-offer-bar { padding-bottom: var(--bar-h); }
+  body.has-offer-bar { padding-bottom: calc(var(--bar-h) + env(safe-area-inset-bottom, 0px)); }
+  html:has(body.has-offer-bar) { scroll-padding-bottom: calc(var(--bar-h) + var(--space-md) + env(safe-area-inset-bottom, 0px)); }
 }
 @media (max-width: 40rem) {
   :root { --control-height: 44px; --gutter: 16px; }
@@ -219,5 +220,5 @@ body:has(dialog:modal) { overflow: hidden; }
   .row-card { grid-template-columns: 5rem minmax(0, 1fr); }
   .card__body { padding: var(--space-xs) var(--space-sm) var(--space-sm); }
   .toasts { bottom: var(--space-md); }
-  body.has-offer-bar .toasts { bottom: calc(var(--bar-h) + var(--space-md)); }
+  body.has-offer-bar .toasts { bottom: calc(var(--bar-h) + var(--space-md) + env(safe-area-inset-bottom, 0px)); }
 }

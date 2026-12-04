@@ -1,4 +1,4 @@
-import {parse} from './router.js';
+import {parse, isRoute} from './router.js';
 import {mountHeader} from './components/header.js';
 import {homeView} from './views/home.js';
 import {listingView} from './views/listing.js';
@@ -12,16 +12,19 @@ const main = document.querySelector('#main');
 let current = null;
 let redrawHeader = () => {};
 
-const VIEWS = {home: route => homeView(route.params), listing: route => listingView(route.id), sell: route => sellView(route.id), mine: route => mineView(route.params), deals: route => dealsView(route.params)};
+const VIEWS = {home: route => homeView(route.params), listing: (route, ctx) => listingView(route.id, ctx), sell: route => sellView(route.id), mine: route => mineView(route.params), deals: route => dealsView(route.params)};
 const TITLES = {home: 'title.home', listing: 'title.listing', sell: 'title.sell', mine: 'title.mine', deals: 'title.deals'};
 
-function render() {
+const setTitle = text => { document.title = text; };
+
+function render({moveFocus = false} = {}) {
   current?.destroy?.();
   const route = parse();
-  current = VIEWS[route.name](route);
+  current = VIEWS[route.name](route, {setTitle});
   clear(main).append(current.node);
-  document.title = t(route.name === 'sell' && route.id ? 'title.edit' : TITLES[route.name]);
+  setTitle(t(route.name === 'sell' && route.id ? 'title.edit' : TITLES[route.name]));
   if (route.name !== 'home') scrollTo(0, 0);
+  if (moveFocus) main.focus({preventScroll: true});   // a new page: keyboard and screen-reader users start at its top
 }
 
 /** Static page chrome that index.html carries in the markup. */
@@ -34,5 +37,6 @@ function translateShell() {
 redrawHeader = mountHeader(document.querySelector('#site-header'));
 translateShell();
 onLangChange(() => { redrawHeader(); translateShell(); render(); });
-addEventListener('hashchange', render);
+addEventListener('hashchange', () => { if (isRoute()) render({moveFocus: true}); });   // other hashes (the skip link) are not routes
+document.querySelector('.skip').addEventListener('click', event => { event.preventDefault(); main.focus(); });
 render();

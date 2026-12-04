@@ -25,14 +25,15 @@ export function effectiveStatus(item, trade) {
   return item.status;
 }
 
-export function listingView(id) {
+export function listingView(id, {setTitle = () => {}} = {}) {
   const root = h('div', {class: 'container'}, skeletonGrid(1));
   let state = null, stopped = false, signature = '', polling = null;
-  const live = h('span', {class: 'live', role: 'status'});
+  const live = h('span', {class: 'live'});                       // visible "updated at": never announced
+  const alert = h('span', {class: 'visually-hidden', role: 'status'});   // announces only a pause or a failure
   const panel = h('aside', {class: 'panel', 'aria-label': t('panel.aria')});
   const badgeSlot = h('span', {class: 'badge-slot'});
   // Phones: a bar keeps "Make an offer" one tap away until the panel itself is on screen.
-  const bar = h('div', {class: 'offer-bar', 'data-hidden': 'true'});
+  const bar = h('div', {class: 'offer-bar', 'data-hidden': 'true', inert: true});
   let panelVisible = false, observer = null;
   const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -52,12 +53,17 @@ export function listingView(id) {
   }
 
   async function refresh() {
-    const next = await fetchState();
+    let next;
+    try { next = await fetchState(); }
+    catch (error) {
+      if (error.status === 404 && state && !stopped) { polling?.stop(); showUnavailable(); return; }   // removed while the page was open
+      throw error;
+    }
     if (stopped) return;
     const sig = JSON.stringify([next.item.status, next.item.contentVersion, next.offer?.status, next.offer?.version, next.trade?.status, next.trade?.version, session.get()?.id]);
     const first = !state;
     state = next;
-    if (first) drawAll(); else if (sig !== signature) drawPanel();
+    if (first) { drawAll(); setTitle(`${next.item.title} · ${t('brand')}`); } else if (sig !== signature) drawPanel();
     signature = sig;
   }
 
@@ -99,7 +105,7 @@ export function listingView(id) {
     const me = session.get();
     const now = status();
     clear(panel);
-    panel.append(h('div', {class: 'panel__status'}, h('h2', null, trade ? t('panel.tradeTitle') : t('panel.offerTitle')), live));
+    panel.append(h('div', {class: 'panel__status'}, h('h2', null, trade ? t('panel.tradeTitle') : t('panel.offerTitle')), live, alert));
     if (me && me.id === item.sellerId) {
       panel.append(h('p', null, t('panel.own')), ownerActions(item), h('a', {href: '#/deals?role=SELLER'}, t('panel.viewOffers')));
       return;
@@ -149,12 +155,15 @@ export function listingView(id) {
         panel.scrollIntoView({behavior: reduceMotion() ? 'auto' : 'smooth', block: 'center'});
         panel.querySelector('input')?.focus({preventScroll: true});
       }}, t('panel.offerNow')));
-    bar.dataset.hidden = String(!canOffer || panelVisible);
+    setBarHidden(!canOffer || panelVisible);
   }
+
+  /** A hidden bar also leaves the tab order and the accessibility tree. */
+  function setBarHidden(hidden) { bar.dataset.hidden = String(hidden); bar.inert = hidden; }
 
   function watchPanel() {
     observer?.disconnect();
-    observer = new IntersectionObserver(([entry]) => { panelVisible = entry.isIntersecting; bar.dataset.hidden = String(panelVisible || !document.body.classList.contains('has-offer-bar')); },
+    observer = new IntersectionObserver(([entry]) => { panelVisible = entry.isIntersecting; setBarHidden(panelVisible || !document.body.classList.contains('has-offer-bar')); },
       {rootMargin: '0px 0px -72px 0px', threshold: 0.25}); // hide the bar only when a good part of the panel is visible
     observer.observe(panel);
   }
@@ -194,22 +203,35 @@ export function listingView(id) {
   function drawLive({paused, failed, at}) {
     live.className = `live${paused || failed ? ' live--paused' : ''}`;
     clear(live).append(h('span', {class: 'live__dot', 'aria-hidden': 'true'}), paused ? t('panel.paused') : failed ? t('panel.failed') : t('panel.updated', {time: clock(at)}));
+    alert.textContent = paused ? t('panel.paused') : failed ? t('panel.failed') : '';
+  }
+
+  function showUnavailable() {
+    document.body.classList.remove('has-offer-bar');
+    clear(root).append(errorState({title: t('detail.notFoundTitle'), text: t('detail.notFoundText'), onRetry: null}));
+    root.querySelector('.state').append(h('a', {class: 'btn', href: '#/'}, t('detail.backToList')));
   }
 
   async function start() {
     try { await refresh(); }
     catch (error) {
-      clear(root).append(error.status === 404
-        ? errorState({title: t('detail.notFoundTitle'), text: t('detail.notFoundText'), onRetry: null})
-        : errorState({title: t('detail.errorTitle'), text: friendly(error), onRetry: () => { clear(root).append(skeletonGrid(1)); start(); }}));
-      if (error.status === 404) root.querySelector('.state').append(h('a', {class: 'btn', href: '#/'}, t('detail.backToList')));
+      if (stopped) return;
+      if (error.status === 404) { showUnavailable(); return; }
+      clear(root).append(errorState({title: t('detail.errorTitle'), text: friendly(error), onRetry: () => { clear(root).append(skeletonGrid(1)); start(); }}));
       return;
     }
+    if (stopped || !state) return;     // the view was closed (or the listing vanished) while the first load was in flight
     polling = poller(refresh, {intervalMs: 6000, onState: drawLive});
     drawLive({paused: false, failed: false, at: Date.now()});
   }
   // A sign-in / sign-out changes what the panel offers (the access token is not part of this view).
-  const unsubscribe = session.subscribe((_, reason) => { if (state && reason !== 'refreshed') { state.offer = null; state.trade = null; drawPanel(); polling?.now(); } });
+  // Only a real sign-in, sign-out or expiry changes what the panel offers; a silent token rotation changes nothing.
+  const unsubscribe = session.subscribe((_, reason) => {
+    if (!state || reason === 'refreshed') return;
+    state.offer = null; state.trade = null; signature = '';   // private data goes at once; the next fetch redraws
+    drawPanel();
+    polling?.now().then(() => { if (reason === 'signed-in') panel.querySelector('input[name=amount]')?.focus({preventScroll: true}); });
+  });
   start();
   return {node: root, destroy() { stopped = true; polling?.stop(); unsubscribe(); observer?.disconnect(); document.body.classList.remove('has-offer-bar'); }};
 }

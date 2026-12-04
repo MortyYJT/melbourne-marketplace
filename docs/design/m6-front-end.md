@@ -62,7 +62,7 @@ web/app/components/       header, auth-dialog, listing-card, state (loading/empt
 web/app/{art,categories,format,samples,dom}.js   photo placeholder, fixed lists, formatting, sample label, DOM builder
 web/app/app.css           product styles (imports tokens.css, base.css)
 ```
-`web/demo.html`, `demo.js` and `demo.css` keep working until phase 2; both front ends share the sessionStorage key.
+
 
 ## Copy rules
 Plain language for buyers and sellers. Never show UUIDs, status enums (`PAID_SIMULATED`), category keys,
@@ -72,13 +72,22 @@ to reply"). API errors go through `friendly()`: known codes map to a sentence, e
 technical details are not displayed. Money is whole dollars unless cents exist. Say "simulated" wherever payment
 appears. The sample label is always visible on sample listings.
 
-## Token refresh (`session.js`, `api.js`)
+## Session and token refresh (`session.js`, `api.js`)
 - Access token life is about 15 minutes; the refresh token is single use and rotates (user contract).
-- A timer refreshes 60 s before expiry; `request()` also awaits a refresh when under 30 s remain, and a tab that
-  becomes visible again checks immediately.
-- Refreshes are serialized (one in flight, shared by callers). A rejected, reused or unknown-outcome refresh is never
-  retried with the same token: the session ends, the header says so, and the visitor signs in again.
+- The session lives in `localStorage` (lead decision, review of phase 1): it is shared by every tab and survives closing the
+  tab. A duplicated tab therefore cannot rotate a stale copy of the refresh token. Trade-off: tokens are readable by any
+  script on the origin, which the strict CSP (no inline script, same-origin only) is there to prevent.
+- Refresh is serialized across tabs with `navigator.locks`; inside the lock the stored session is re-read, and if another
+  tab already rotated the token this tab adopts the result without a network call. A `storage` listener (and `pageshow`
+  for the back-forward cache) carries sign-in, sign-out and rotation to every tab.
+- A timer refreshes 60 s before expiry; `request()` also awaits a refresh when under 30 s remain; a tab that becomes
+  visible again checks immediately.
+- A refresh the server rejects, or whose outcome is unknown (network error, 5xx), ends the session: the same token is never
+  retried. A 429 was not processed, so it is retried after `Retry-After` (up to three times) and does not end the session.
 - A 401 on a request triggers one refresh and one retry of that request.
+- Sign-out waits for a refresh in flight, makes sure the access token is fresh, then revokes with the newest tokens; a
+  generation counter drops late refresh results after a sign-in or sign-out.
+- Views react only to `signed-in`, `signed-out` and `expired`; a silent rotation (`refreshed`) redraws nothing.
 
 ## Trade-status refresh (`poll.js`, `views/listing.js`)
 Public listing status is a projection that can lag the trade by a few seconds, and an offer can change at any

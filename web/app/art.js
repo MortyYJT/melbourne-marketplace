@@ -20,7 +20,12 @@ export function glyph(category, size = 24) {
     'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true', focusable: 'false'}, paths.map(d => svg('path', {d})));
 }
 
-const photoUrl = ref => (/^(https?:)?\/\//.test(ref) || ref.startsWith('/')) ? ref : null;
+/** Only same-origin photo references are loaded (M6-02 stores them on this site); anything else gets the placeholder. */
+function photoUrl(ref) {
+  if (!/^(\/(?!\/)|https?:\/\/)/.test(ref)) return null;   // a site path or an absolute URL; bare names are not photos yet
+  try { const url = new URL(ref, location.origin); return url.origin === location.origin ? url.href : null; }
+  catch { return null; }
+}
 
 /**
  * @param {{category: string, id: string, imageRefs?: string[]}} item

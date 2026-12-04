@@ -99,7 +99,7 @@ export default {
   'about.arch.user': 'Accounts, profiles, credentials and tokens.', 'about.arch.listing': 'Item details and a public status projection. Photo upload is planned.',
   'about.arch.trade': 'Tradability, offers, trades, simulated payments and messages.', 'about.arch.search': 'A derived, rebuildable Elasticsearch index kept current by change data capture. Local only.',
   'about.arch.caption': 'Gateway owns routing and cross-cutting access controls, not business data. Each service owns its data; no cross-service database reads.',
-  'about.eng.h2': 'Where the project stands', 'about.eng.badge': 'v0.10.0 · M0–M5 complete',
+  'about.eng.h2': 'Where the project stands', 'about.eng.badge': '{version} · {done} complete',
   'about.eng.t1': 'Concurrent trades & state machines', 'about.eng.t2': 'Reliable events & distributed transactions', 'about.eng.t3': 'Multi-level caching & hot data consistency', 'about.eng.t4': 'Search & change data capture', 'about.eng.t5': 'Traffic governance & performance diagnosis',
   'about.eng.done': 'Done', 'about.eng.doneLocal': 'Done · local only',
   'about.eng.caption': 'Milestones M0 to M5 are complete: services, listings, the full offer-to-handover trade loop, caching, search and change data capture, traffic governance and observability. Elasticsearch search and change data capture run only in the local stack; the public server runs the gateway, user, listing and trade services. The product front end (M6) is in progress. Reports with the numbers and their limits are in the repository.',

@@ -53,8 +53,9 @@ export function dealsView(params) {
     if (trade.status === 'RESERVED' && role === 'BUYER') actions.push(run(t('deals.pay'), post(`/api/v1/trades/${trade.id}/payment-simulation`), 'toast.paid'));
     if (trade.status === 'PAID_SIMULATED' && !mineDone) actions.push(run(t('deals.confirm'), post(`/api/v1/trades/${trade.id}/confirm-handover`), 'toast.confirmed'));
     if (['RESERVED', 'PAID_SIMULATED'].includes(trade.status)) actions.push(h('button', {class: 'btn', type: 'button', onclick: async e => {
+      const button = e.currentTarget;   // read before awaiting: the event is gone afterwards
       if (!await confirmDialog({title: t('confirm.cancelTitle'), text: t('confirm.cancelText'), yes: t('confirm.cancelYes')})) return;
-      const button = e.currentTarget; button.setAttribute('aria-busy', 'true'); button.disabled = true;
+      button.setAttribute('aria-busy', 'true'); button.disabled = true;
       try { await request(`/api/v1/trades/${trade.id}/cancel`, 'POST', {}); toast(t('toast.cancelled')); await polling.now(); }
       catch (error) { toast(friendly(error)); button.removeAttribute('aria-busy'); button.disabled = false; }
     }}, t('deals.cancel')));

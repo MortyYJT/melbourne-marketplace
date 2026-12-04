@@ -16,7 +16,7 @@ function setTheme(name) {
 }
 
 function langToggle() {
-  const option = (code, label) => h('button', {class: 'seg__btn', type: 'button', lang: code, 'aria-pressed': String(getLang() === code), onclick: () => setLang(code)}, label);
+  const option = (code, label) => h('button', {class: 'seg__btn', type: 'button', lang: code, 'data-fid': `lang-${code}`, 'aria-pressed': String(getLang() === code), onclick: () => setLang(code)}, label);
   return h('div', {class: 'seg', role: 'group', 'aria-label': t('lang.label')}, option('zh-CN', '中文'), option('en', 'EN'));
 }
 
@@ -27,7 +27,7 @@ function accountMenu(user) {
     h('a', {href: '#/mine', role: 'menuitem'}, t('nav.mine')),
     h('a', {href: '#/deals', role: 'menuitem'}, t('nav.deals')),
     h('button', {type: 'button', role: 'menuitem', onclick: async () => { close(); await session.signOut(); toast(t('toast.signedOut')); location.hash = '#/'; }}, t('nav.signOut')));
-  const button = h('button', {class: 'btn btn--quiet account-btn', type: 'button', 'aria-haspopup': 'menu', 'aria-expanded': 'false', 'aria-controls': 'account-menu', 'aria-label': `${t('nav.account')}: ${user.name}`,
+  const button = h('button', {class: 'btn btn--quiet account-btn', type: 'button', 'data-fid': 'account', 'aria-haspopup': 'menu', 'aria-expanded': 'false', 'aria-controls': 'account-menu', 'aria-label': `${t('nav.account')}: ${user.name}`,
     onclick: () => (menu.hidden ? open() : close())},
     h('span', {class: 'account-btn__initial', 'aria-hidden': 'true'}, [...user.name][0]?.toUpperCase() ?? '?'), h('span', {class: 'account-btn__name'}, user.name));
   const wrap = h('div', {class: 'menu-wrap'}, button, menu);
@@ -48,6 +48,7 @@ function accountMenu(user) {
 
 export function mountHeader(root) {
   function draw() {
+    const focused = document.activeElement?.dataset?.fid;   // a redraw must not drop keyboard focus
     const user = session.get();
     const theme = currentTheme();
     const next = THEMES[(THEMES.indexOf(theme) + 1) % THEMES.length];
@@ -59,9 +60,10 @@ export function mountHeader(root) {
         h('a', {class: 'nav-about', href: 'about.html'}, t('nav.about')),
         user && h('a', {class: 'btn btn--primary nav-sell', href: '#/sell'}, t('nav.sell')),
         langToggle(),
-        h('button', {class: 'btn btn--quiet icon-btn', type: 'button', 'aria-label': `${label}. ${t('theme.change')}`, title: label,
+        h('button', {class: 'btn btn--quiet icon-btn', type: 'button', 'data-fid': 'theme', 'aria-label': `${label}. ${t('theme.change')}`, title: label,
           onclick: () => { setTheme(next); draw(); }}, theme === 'dark' ? '☾' : theme === 'light' ? '☀' : '◑'),
-        user ? accountMenu(user) : h('button', {class: 'btn btn--primary', type: 'button', onclick: () => openAuth()}, t('nav.signIn')))));
+        user ? accountMenu(user) : h('button', {class: 'btn btn--primary', type: 'button', 'data-fid': 'signin', onclick: () => openAuth()}, t('nav.signIn')))));
+    if (focused) root.querySelector(`[data-fid="${focused}"]`)?.focus();
   }
   draw();
   session.subscribe((_, reason) => {

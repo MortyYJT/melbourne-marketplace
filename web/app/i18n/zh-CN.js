@@ -100,7 +100,7 @@ export default {
   'about.arch.user': '账号、资料、凭证和令牌。', 'about.arch.listing': '商品信息和对外公开的状态副本。照片上传在计划中。',
   'about.arch.trade': '能否交易的判定、出价、交易、模拟付款和消息。', 'about.arch.search': '可重建的 Elasticsearch 索引，由变更数据捕获保持更新。仅本地。',
   'about.arch.caption': '网关只负责路由和通用访问控制，不持有业务数据。每个服务各自拥有数据，不跨服务读数据库。',
-  'about.eng.h2': '项目进展', 'about.eng.badge': 'v0.10.0 · M0–M5 已完成',
+  'about.eng.h2': '项目进展', 'about.eng.badge': '{version} · {done} 已完成',
   'about.eng.t1': '并发交易与状态机', 'about.eng.t2': '可靠事件与分布式事务', 'about.eng.t3': '多级缓存与热点数据一致性', 'about.eng.t4': '搜索与变更数据捕获', 'about.eng.t5': '流量治理与性能诊断',
   'about.eng.done': '已完成', 'about.eng.doneLocal': '已完成 · 仅本地',
   'about.eng.caption': '里程碑 M0 到 M5 已全部完成：服务、商品、从出价到交接的完整交易流程、缓存、搜索与变更数据捕获、流量治理和可观测性。Elasticsearch 搜索和变更数据捕获只在本地环境运行；公开服务器运行网关、用户、商品和交易服务。产品前端（M6）正在进行中。带数据及其局限的报告都在代码库里。',

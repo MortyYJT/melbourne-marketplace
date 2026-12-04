@@ -11,6 +11,12 @@ const {chromium} = require(process.env.PW_MODULE || 'playwright-core');
 const base = (process.argv[2] || 'http://localhost:8088').replace(/\/$/, '');
 const out = process.argv[3] || 'docs/design/m6-screens';
 const sellerPassword = process.env.SAMPLE_SELLER_PASSWORD;
+const testPassword = process.env.SCREENS_PASSWORD || 'local-screens-pass';   // for the throwaway buyer accounts it registers
+const host = new URL(base).hostname;
+if (!['localhost', '127.0.0.1'].includes(host) && process.env.ALLOW_REMOTE_SCREENS !== '1') {
+  console.error('Refusing to register test accounts and offers on a non-local site. Set ALLOW_REMOTE_SCREENS=1 to override.');
+  process.exit(2);
+}
 mkdirSync(out, {recursive: true});
 
 function chromiumPath() {
@@ -65,11 +71,11 @@ for (const [label, viewport, scale] of sizes) {
     await page.waitForSelector('dialog[open]');
     await settle();
     await shot('signin');
-    await page.click('dialog [role=tab]:nth-child(2)');
+    await page.click('dialog .tabs button:nth-child(2)');
     const email = `buyer-${Date.now()}-${index}@example.test`;
     await page.fill('dialog input[name=displayName]', 'Alex Buyer');
     await page.fill('dialog input[name=email]', email);
-    await page.fill('dialog input[name=password]', 'screens-pass-2026');
+    await page.fill('dialog input[name=password]', testPassword);
     await page.click('dialog button[type=submit]');
     await page.waitForSelector('dialog', {state: 'detached'});
     await page.waitForSelector('input[name=amount]');

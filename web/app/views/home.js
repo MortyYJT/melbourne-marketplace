@@ -5,7 +5,7 @@ import {CATEGORIES, SUBURBS} from '../categories.js';
 import {conditions} from '../format.js';
 import {t} from '../i18n/index.js';
 import {glyph} from '../art.js';
-import {replaceQuery} from '../router.js';
+import {replaceQuery, pageNumber} from '../router.js';
 import {listingCard} from '../components/listing-card.js';
 import {skeletonGrid, emptyState, errorState} from '../components/state.js';
 import {isSample} from '../samples.js';
@@ -39,13 +39,16 @@ export function homeView(params) {
     h('select', {class: 'select', 'aria-label': t('home.sort'), onchange: e => { set('sort', e.target.value === 'NEWEST' ? '' : e.target.value); apply(); }},
       SORTS.map(k => option(k, t(`sort.${k}`), params.get('sort') || 'NEWEST'))));
 
-  const chips = h('div', {class: 'chips', role: 'group', 'aria-label': t('home.category')});
-  function drawChips() {
+  // Chips are built once and only aria-pressed changes, so keyboard focus stays where it is.
+  const chipFor = (key, label, icon) => h('button', {class: 'chip', type: 'button', 'data-category': key, 'aria-pressed': 'false',
+    onclick: () => { set('category', key && (params.get('category') === key ? '' : key)); paintChips(); apply(); }}, icon, label);
+  const chips = h('div', {class: 'chips', role: 'group', 'aria-label': t('home.category')},
+    chipFor('', t('home.all')), ...CATEGORIES.map(c => chipFor(c.key, t(`cat.${c.key}`), glyph(c.key, 18))));
+  function paintChips() {
     const active = params.get('category') || '';
-    clear(chips).append(h('button', {class: 'chip', type: 'button', 'aria-pressed': String(!active), onclick: () => { set('category', ''); drawChips(); apply(); }}, t('home.all')),
-      ...CATEGORIES.map(c => h('button', {class: 'chip', type: 'button', 'aria-pressed': String(active === c.key), onclick: () => { set('category', active === c.key ? '' : c.key); drawChips(); apply(); }}, glyph(c.key, 18), t(`cat.${c.key}`))));
+    for (const chip of chips.children) chip.setAttribute('aria-pressed', String(chip.dataset.category === active));
   }
-  drawChips();
+  paintChips();
 
   const toggle = h('button', {class: 'btn filters__toggle', type: 'button', 'aria-expanded': 'false', 'aria-controls': 'filters',
     onclick: e => { const open = filters.classList.toggle('is-open'); e.currentTarget.setAttribute('aria-expanded', String(open)); }}, t('home.filters'));
@@ -58,7 +61,7 @@ export function homeView(params) {
 
   async function load() {
     const mine = ++serial;
-    const page = Number(params.get('page') || 0);
+    const page = pageNumber(params);
     const query = new URLSearchParams({size: PAGE_SIZE, page, status: 'AVAILABLE'});
     for (const key of ['category', 'suburb', 'condition', 'sort', 'minPriceCents', 'maxPriceCents']) if (params.get(key)) query.set(key, params.get(key));
     clear(results).append(skeletonGrid(8)); count.textContent = t('home.loading');
@@ -85,7 +88,7 @@ export function homeView(params) {
       clear(results).append(errorState({title: t('home.errorTitle'), text: friendly(error), onRetry: load}));
     }
   }
-  const go = page => { page ? params.set('page', page) : params.delete('page'); replaceQuery(params); load(); scrollTo({top: 0, behavior: 'smooth'}); };
+  const go = page => { page ? params.set('page', page) : params.delete('page'); replaceQuery(params); load(); scrollTo({top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'}); };
 
   load();
   return {node: root, destroy() { serial++; }};
