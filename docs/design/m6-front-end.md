@@ -6,24 +6,36 @@ Strict CSP applies (`default-src 'self'`): no inline scripts, no `style` attribu
 (`web/app/dom.js`) sets styles through the CSSOM (`style.setProperty`), which the policy allows.
 
 ## Tokens (`web/tokens.css`, checked by `scripts/design-contrast.py`)
-- **Colour.** OKLCH palette in light and dark; dark follows the system or `html[data-theme]`
-  (`app/theme-init.js`, header toggle, stored in `localStorage`). Warm paper and ink, one green accent,
-  a yellow highlight reserved for the "Sample" label, cool blue for "waiting", green/amber/red for
-  available/reserved/error. Pairs and minimum ratios: body text 7:1, other text 4.5:1, input borders and
-  focus ring 3:1. `python3 scripts/design-contrast.py` prints every pair for both themes and exits 1 on a miss.
-- **Type.** Host Grotesk 400/500 only (self-hosted, `web/fonts`); hierarchy comes from size, tracking and colour.
-  Scale `--text-xs` 13 px to `--text-3xl`, fluid `--text-display-s` and `--text-section` for headings.
-- **Spacing.** 2, 4, 8, 12, 16, 24, 40, 64 px (`--space-3xs` to `--space-2xl`); gutters 32/24/16 px at 60 rem and 40 rem.
-- **Radius and shadow.** Cards 14 px, controls 10 px, pills fully round; two shadows (`--shadow-card`, `--shadow-lift`).
-- **Motion.** `--ease-out` for entrances, durations 120 ms (press), 220 ms (hover, dialog), 420 ms (card rise).
-  Used for: card entrance (staggered by 40 ms, first 12 only), hover lift, dialog pop, toast, skeleton shimmer,
-  the "live" dot. `prefers-reduced-motion: reduce` collapses every animation and transition to ~0 ms in `base.css`.
+Source: the owner's LeapAshore project, `web/app/globals.css` (colour, type, space, radius) and `web/app/motion.css`
+(motion). Values are copied from there. Rules taken from it:
+- **Neutral surfaces.** White and `#f6f6f6` in light; `#181818` and `#141414` in dark. Translucent tones
+  (`--sunken`, `--hover`, `--selected`, `--line`, `--line-2`) layer on any surface.
+- **Ink is the only action colour.** Primary buttons are near-black in light and near-white in dark. No brand hue.
+- **Flat depth.** A tone step or a 1 px translucent rule. Only floating things (dialog, toast) carry `--shadow-float`.
+- **Attention colours only for meaning.** Yellow mark = "Sample"; orange = reserved; red = error. Photo placeholders
+  are neutral (`--sunken` with a category icon).
+- **System font stack, no web font** (the page asks no other host for type). Sizes 12 to 24 px for the product
+  (`--text-xs` to `--text-xl`), fluid headings; weights 400, 500, 600.
+- **Space** on a 4 px base; radius 4 (tags), 6 (controls), 8 (containers); control height 36 px (44 px on phones).
+- **Motion.** 100 to 300 ms, `cubic-bezier(.2,.8,.2,1)` for state changes and `(.16,1,.3,1)` for arrivals, 4 px of
+  travel, `.985` dialog scale, 1 px press translate. Used for: card and detail arrival, hover tone, dialog open,
+  toast, skeleton shimmer, the "live" dot, the mobile offer bar. `prefers-reduced-motion: reduce` collapses every
+  animation and transition to ~0 ms in `base.css`; the sticky bar scroll falls back to an instant jump.
+- **Contrast.** `python3 scripts/design-contrast.py` reads both palettes and checks 22 pairs (body text 7:1, other text
+  4.5:1, input borders and focus ring 3:1) in light and dark; it exits 1 on a miss.
+
+Deliberately not taken from LeapAshore: the sidebar app shell, the eight application "line" colours, the signage
+numeral font, Chinese UI text and product copy. One addition: `--line-strong` for input borders, because
+LeapAshore's translucent `--line-2` is about 1.3:1 and form controls need 3:1 (WCAG 1.4.11). The older pages
+(`about.html`, `demo.html`) keep their `--color-*` names as aliases of the new tokens until the demo is retired.
 
 ## Layout grid
-Container 1280 px, fluid gutters. Listing grid: 4 columns above 70 rem, 3 to 52 rem, 2 below (phones keep two
-columns with smaller cards). Detail: 3:2 two-column (item, offer panel; the panel is sticky) above 52 rem,
-single column below. Category chips scroll horizontally on phones; filters collapse behind a "Filters" button.
-All tap targets are at least 44 px.
+Container 1200 px, fluid gutters. Home: one-line heading, category chips and one row of filters, so the first row of
+cards is fully visible at 1440x900. Listing grid: 4 columns above 70 rem, 3 to 52 rem, 2 below. Detail: two
+columns above 52 rem; left is the photo (3:2) and the description, right is badges, title, price, the offer panel
+and the facts. Below 52 rem it is one column (photo, title and price, facts, description, offer panel) with a
+sticky "Make an offer" bar that hides once the panel is on screen. Chips scroll horizontally on phones and the
+filters sit behind a "Filters" button. Tap targets are 44 px on phones.
 
 ## Views and modules
 Hash routes keep nginx free of rewrite rules: `#/` (home, filters in the query) and `#/listing/<id>`.
@@ -41,7 +53,7 @@ web/app/components/       header, auth-dialog, listing-card, state (loading/empt
 web/app/{art,categories,format,samples,dom}.js   photo placeholder, fixed lists, formatting, sample label, DOM builder
 web/app/app.css           product styles (imports tokens.css, base.css)
 ```
-`web/demo.html` and `demo.js` stay until phase 2 replaces them; both pages share the sessionStorage key.
+`web/demo.html`, `demo.js` and `demo.css` keep working until phase 2; both front ends share the sessionStorage key.
 
 ## Copy rules
 Plain language for buyers and sellers. Never show UUIDs, status enums (`PAID_SIMULATED`), category keys,
@@ -70,13 +82,14 @@ visitor sends or withdraws an offer it refreshes immediately. Phase-1 trade stat
 ## Sample listings
 `scripts/seed-samples.py` creates twelve listings through the public API from a dedicated "Sample Seller"
 account. Descriptions start with `[Sample] `; the UI shows a Sample badge and an explanatory note and strips the
-marker. It only creates (skips titles that already exist) and never deletes. Run it against the server only on
-the owner's go-ahead.
+marker. It only creates (skips titles that already exist) and never deletes. Owner decision (2026-12-04): the
+samples are seeded on the live server when M6-01 ships, run by the lead at deploy time. The seller password comes
+from `SAMPLE_SELLER_PASSWORD` or `SAMPLE_SELLER_PASSWORD_FILE` (server secrets), never from arguments or git.
 
 ## Phase 2 (not started)
 Create/edit listing and publish/unpublish; my listings; my offers and trades with accept/reject/withdraw, payment
-simulation, handover confirmation and cancel; real photos after M6-02; retire `demo.html`/`demo.js`; remove test
-leftovers on the server; keyboard and screen-reader pass; update the browser smoke test.
+simulation, handover confirmation and cancel; real photos after M6-02; delete `demo.html`, `demo.js` and `demo.css` once the new views cover pay, confirm and cancel (owner
+decision 2026-12-04: retire and delete, not keep); remove test leftovers on the server; keyboard and screen-reader pass; update the browser smoke test.
 
 ## Known limits
 No text search (the search service is local only), so browsing uses category, suburb, condition and price.

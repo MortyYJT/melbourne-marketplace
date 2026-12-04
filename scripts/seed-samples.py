@@ -2,6 +2,9 @@
 """Create clearly labelled sample listings through the public API (stdlib only).
 
 Usage: SAMPLE_SELLER_PASSWORD=... scripts/seed-samples.py [base-url]   (default http://localhost:8088)
+       SAMPLE_SELLER_PASSWORD_FILE=/path/to/file scripts/seed-samples.py [base-url]
+The password is read only from the environment or from a file (never from arguments, so it stays out of
+process listings and shell history); it must not be committed. Keep it in the server secrets.
 
 Every sample description starts with "[Sample] ", which the web app turns into a "Sample" badge
 (web/app/samples.js). The script only creates: it never edits or deletes existing data, and it skips
@@ -17,8 +20,10 @@ import uuid
 BASE = (sys.argv[1] if len(sys.argv) > 1 else 'http://localhost:8088').rstrip('/')
 EMAIL = os.environ.get('SAMPLE_SELLER_EMAIL', 'sample-seller@example.test')
 PASSWORD = os.environ.get('SAMPLE_SELLER_PASSWORD')
-if not PASSWORD or len(PASSWORD) < 8:
-    sys.exit('Set SAMPLE_SELLER_PASSWORD (8 to 72 characters).')
+if not PASSWORD and os.environ.get('SAMPLE_SELLER_PASSWORD_FILE'):
+    PASSWORD = open(os.environ['SAMPLE_SELLER_PASSWORD_FILE']).read().strip()
+if not PASSWORD or not 8 <= len(PASSWORD) <= 72:
+    sys.exit('Set SAMPLE_SELLER_PASSWORD or SAMPLE_SELLER_PASSWORD_FILE (8 to 72 characters).')
 
 # (title, category, condition, price in dollars, suburb, description)
 SAMPLES = [
