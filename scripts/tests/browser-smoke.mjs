@@ -203,6 +203,26 @@ try {
   assert.deepEqual(rotations, [200], 'exactly one successful refresh across two tabs');
   const tokens = await Promise.all([tabA, tabB].map(tab => tab.evaluate(() => JSON.parse(localStorage.getItem('marketplace-session')).refreshToken)));
   assert.equal(tokens[0], tokens[1]);
+  // A form in progress survives a language switch and a session that ends in another tab.
+  await tabA.goto(`${base}/#/sell`);
+  await tabA.getByLabel(zh['sell.title']).fill('别丢了我的输入');
+  await tabA.getByRole('button', {name: 'EN', exact: true}).click();
+  assert.equal(await tabA.locator('input[name=title]').inputValue(), '别丢了我的输入', 'typed text survives a language switch');
+  assert.equal(await tabA.locator('html').getAttribute('lang'), 'en');
+  await tabA.getByRole('button', {name: '中文', exact: true}).click();
+  await tabB.locator('[data-fid=account]').click();
+  await tabB.locator('#account-menu').getByRole('button', {name: zh['nav.signOut']}).click();
+  await tabA.locator('.form-banner').waitFor({timeout: 5000});                       // "signed out" banner, form still there
+  assert.equal(await tabA.locator('input[name=title]').inputValue(), '别丢了我的输入', 'typed text survives the session ending');
+  // Another tab signs in as a different user: this tab must switch user, not keep showing the old one.
+  await tabB.getByRole('button', {name: zh['nav.signIn'], exact: true}).click();
+  await tabB.getByLabel(zh['auth.email']).fill(`smoke-seller-${suffix}@example.test`);
+  await tabB.getByLabel(zh['auth.password']).fill(password);
+  await tabB.locator('dialog button[type=submit]').click();
+  await tabB.locator('[data-fid=account]').waitFor({timeout: 8000});
+  await tabA.locator('[data-fid=account]').waitFor({timeout: 5000});
+  assert.match(await tabA.locator('[data-fid=account]').getAttribute('aria-label'), /测试卖家/, 'user switch reaches the other tab');
+  step('form survives language switch and a signed-out session; user switch propagates');
   await tabA.locator('[data-fid=account]').click();
   await tabA.locator('#account-menu').getByRole('button', {name: zh['nav.signOut']}).click();
   await tabB.getByRole('button', {name: zh['nav.signIn'], exact: true}).waitFor({timeout: 5000});   // sign-out reaches the other tab too

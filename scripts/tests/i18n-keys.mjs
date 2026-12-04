@@ -27,7 +27,7 @@ const families = {'status.': ['AVAILABLE', 'RESERVED', 'SOLD', 'DRAFT', 'OFFLINE
 for (const [prefix, names] of Object.entries(families)) for (const n of names) used.add(prefix + n);
 for (const st of ['OPEN', 'REJECTED', 'WITHDRAWN', 'EXPIRED', 'ACCEPTED']) { used.add(`offer.${st}.title`); used.add(`offer.${st}.text`); }
 for (const st of ['RESERVED', 'PAID_SIMULATED', 'COMPLETED', 'CANCELLED']) { used.add(`trade.${st}.title`); used.add(`trade.${st}.text`); }
-for (const code of ['OFFER_ALREADY_OPEN', 'LISTING_LOCKED', 'LISTING_SOLD', 'UNAUTHENTICATED', 'RATE_LIMITED']) used.add(`err.${code}`);
+for (const code of ['OFFER_ALREADY_OPEN', 'LISTING_LOCKED', 'LISTING_SOLD', 'UNAUTHENTICATED', 'RATE_LIMITED', 'PAYMENT_DEADLINE_PASSED', 'STATE_CONFLICT', 'VERSION_CONFLICT']) used.add(`err.${code}`);
 const unknown = [...used].filter(k => !(k in zh));
 assert.deepEqual(unknown, [], 'keys used in code but missing from the tables');
 const unused = Object.keys(zh).filter(k => !used.has(k));
