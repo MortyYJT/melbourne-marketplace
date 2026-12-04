@@ -1,0 +1,107 @@
+// Screenshots + behaviour checks for the M6 front end, against a running local stack (scripts/dev-up.sh).
+// Usage: PW_MODULE=/path/to/node_modules/playwright-core SAMPLE_SELLER_PASSWORD=... node scripts/design-screens.mjs [base-url] [out-dir]
+// Needs a Chromium build in the Playwright cache; override with CHROMIUM_PATH.
+import {createRequire} from 'node:module';
+import {mkdirSync, readdirSync, existsSync} from 'node:fs';
+import {homedir} from 'node:os';
+import {join} from 'node:path';
+
+const require = createRequire(import.meta.url);
+const {chromium} = require(process.env.PW_MODULE || 'playwright-core');
+const base = (process.argv[2] || 'http://localhost:8088').replace(/\/$/, '');
+const out = process.argv[3] || 'docs/design/m6-screens';
+const sellerPassword = process.env.SAMPLE_SELLER_PASSWORD;
+mkdirSync(out, {recursive: true});
+
+function chromiumPath() {
+  if (process.env.CHROMIUM_PATH) return process.env.CHROMIUM_PATH;
+  const cache = join(homedir(), 'Library/Caches/ms-playwright');
+  const dir = readdirSync(cache).filter(n => /^chromium-\d+$/.test(n)).sort().pop();
+  const sub = readdirSync(join(cache, dir)).find(n => n.startsWith('chrome-mac'));
+  const app = readdirSync(join(cache, dir, sub)).find(n => n.endsWith('.app'));
+  return join(cache, dir, sub, app, 'Contents/MacOS', app.replace(/\.app$/, ''));
+}
+
+async function api(path, method = 'GET', body, token) {
+  const headers = {'Content-Type': 'application/json', 'Idempotency-Key': crypto.randomUUID()};
+  if (token) headers.Authorization = `Bearer ${token}`;
+  const response = await fetch(base + path, {method, headers, body: body === undefined ? undefined : JSON.stringify(body)});
+  return response.json();
+}
+
+const sizes = [['1440', {width: 1440, height: 900}, 1], ['390', {width: 390, height: 844}, 2]];
+const themes = ['light', 'dark'];
+const browser = await chromium.launch({executablePath: chromiumPath()});
+const listings = (await api('/api/v1/listings?size=12&status=AVAILABLE')).items;
+const seller = sellerPassword ? await api('/api/v1/auth/login', 'POST', {email: 'sample-seller@example.test', password: sellerPassword}) : null;
+const problems = [];
+const refreshCalls = [];
+let index = 0;
+
+for (const [label, viewport, scale] of sizes) {
+  for (const theme of themes) {
+    const item = listings[index++ % listings.length];
+    const context = await browser.newContext({viewport, deviceScaleFactor: scale, colorScheme: theme, isMobile: label === '390', hasTouch: label === '390'});
+    const page = await context.newPage();
+    const tag = `${label}-${theme}`;
+    page.on('console', m => { if (['error', 'warning'].includes(m.type())) problems.push(`[${tag}] console ${m.type()}: ${m.text()}`); });
+    page.on('pageerror', e => problems.push(`[${tag}] pageerror: ${e.message}`));
+    page.on('request', r => { if (r.url().includes('/auth/refresh')) refreshCalls.push(tag); });
+    const shot = async name => { if (['offer', 'trade'].includes(name)) await page.locator('.panel').scrollIntoViewIfNeeded(); return page.screenshot({path: `${out}/${name}-${tag}.png`}); };
+    const settle = () => page.waitForTimeout(700); // let entry animations finish
+
+    await page.goto(`${base}/?theme=${theme}#/`);
+    await page.waitForSelector('.card');
+    await settle();
+    await shot('home');
+
+    await page.goto(`${base}/?theme=${theme}#/listing/${item.id}`);
+    await page.waitForSelector('.panel');
+    await settle();
+    await shot('detail');
+
+    // Sign-in dialog (opened from the offer panel), then a real registration.
+    await page.click('text=Sign in to make an offer');
+    await page.waitForSelector('dialog[open]');
+    await settle();
+    await shot('signin');
+    await page.click('dialog [role=tab]:has-text("Create account")');
+    const email = `buyer-${Date.now()}-${index}@example.test`;
+    await page.fill('dialog input[name=displayName]', 'Alex Buyer');
+    await page.fill('dialog input[name=email]', email);
+    await page.fill('dialog input[name=password]', 'screens-pass-2026');
+    await page.click('dialog button[type=submit]');
+    await page.waitForSelector('dialog', {state: 'detached'});
+    await page.waitForSelector('input[name=amount]');
+    await page.fill('input[name=amount]', String(Math.max(1, Math.round(item.priceCents / 100) - 5)));
+    await page.click('text=Send offer');
+    await page.waitForSelector('.offer-state--waiting');
+    await page.waitForTimeout(5200); // let the toasts leave
+    await shot('offer');
+
+    // Silent refresh: pretend the access token is nearly expired and wait for the timer to rotate it.
+    await page.evaluate(() => {
+      const s = JSON.parse(sessionStorage.getItem('marketplace-session'));
+      s.expiresAt = Date.now() + 61_000; sessionStorage.setItem('marketplace-session', JSON.stringify(s));
+    });
+    await page.reload();
+    await page.waitForSelector('.offer-state--waiting');
+    await page.waitForTimeout(2500);
+
+    // Trade status refresh: the seller accepts out of band; the open page should pick it up on its own.
+    if (seller?.accessToken) {
+      const offers = await api(`/api/v1/offers/mine?role=SELLER&listingId=${item.id}`, 'GET', undefined, seller.accessToken);
+      const open = offers.items.find(o => o.status === 'OPEN');
+      if (open) await api(`/api/v1/offers/${open.id}/accept`, 'POST', {}, seller.accessToken);
+      const started = Date.now();
+      await page.waitForSelector('.panel :text("reserved for you")', {timeout: 30000});
+      console.log(`[${tag}] trade status appeared after ${Math.round((Date.now() - started) / 1000)} s without reloading`);
+      await settle();
+      await shot('trade');
+    }
+    await context.close();
+  }
+}
+await browser.close();
+console.log(`silent refresh calls observed: ${refreshCalls.length} (${refreshCalls.join(', ')})`);
+console.log(problems.length ? `PROBLEMS:\n${problems.join('\n')}` : 'no console errors or CSP violations');
