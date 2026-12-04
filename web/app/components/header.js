@@ -20,7 +20,7 @@ export function mountHeader(root) {
     const theme = currentTheme();
     const next = THEMES[(THEMES.findIndex(([k]) => k === theme) + 1) % THEMES.length][0];
     clear(root).append(h('div', {class: 'container site-header__inner'},
-      h('a', {class: 'brand', href: '#/'}, h('span', {class: 'brand__mark', 'aria-hidden': 'true'}, '◐'), 'Melbourne Marketplace'),
+      h('a', {class: 'brand', href: '#/'}, h('span', {class: 'brand__mark', 'aria-hidden': 'true'}, 'M'), 'Melbourne Marketplace'),
       h('nav', {class: 'site-nav', 'aria-label': 'Main'},
         h('a', {class: 'nav-about', href: 'about.html'}, 'About'),
         h('button', {class: 'btn btn--quiet icon-btn', type: 'button', 'aria-label': THEMES.find(([k]) => k === theme)[1] + '. Click to change.',

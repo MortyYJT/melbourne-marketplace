@@ -32,6 +32,10 @@ export function listingView(id) {
   let state = null, stopped = false, signature = '', polling = null;
   const live = h('span', {class: 'live', role: 'status'});
   const panel = h('aside', {class: 'panel', 'aria-label': 'Make an offer'});
+  // Phones: a bar keeps "Make an offer" one tap away until the panel itself is on screen.
+  const bar = h('div', {class: 'offer-bar', 'data-hidden': 'true'});
+  let panelVisible = false, observer = null;
+  const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   async function fetchState() {
     const item = await request(`/api/v1/listings/${encodeURIComponent(id)}`);
@@ -64,25 +68,32 @@ export function listingView(id) {
     clear(root).append(
       h('nav', {class: 'crumbs', 'aria-label': 'Breadcrumb'}, h('a', {href: '#/'}, '← All listings')),
       h('div', {class: 'detail'},
-        h('article', {class: 'detail__main'},
+        h('div', {class: 'detail__left'},
           photo(item, {size: 'hero', alt: `${categoryOf(item.category).label} item (photo coming soon)`}),
-          h('div', {class: 'stack'},
+          h('section', {class: 'copy stack', 'aria-labelledby': 'about-item'},
+            h('h2', {id: 'about-item', class: 'visually-hidden'}, 'About this item'),
+            h('p', {class: 'prose'}, cleanDescription(item)),
+            seller && h('p', {class: 'muted'}, `Sold by ${seller.displayName}`))),
+        h('div', {class: 'detail__right'},
+          h('div', {class: 'head'},
             h('div', {class: 'chips'}, sample && h('span', {class: 'badge badge--sample'}, 'Sample listing'), statusBadge(item.status)),
             h('h1', {class: 'detail__title'}, item.title),
             h('p', {class: 'detail__price'}, money(item.priceCents)),
-            sample && h('p', {class: 'sample-note'}, 'This is a sample listing so you can try the marketplace. It isn’t a real item.')),
+            sample && h('p', {class: 'sample-note'}, 'A sample listing so you can try the marketplace. Not a real item.')),
+          panel,
           h('dl', {class: 'facts'},
             h('div', null, h('dt', null, 'Suburb'), h('dd', null, item.suburb)),
             h('div', null, h('dt', null, 'Condition'), h('dd', null, conditionLabel(item.condition))),
             h('div', null, h('dt', null, 'Category'), h('dd', null, categoryOf(item.category).label)),
-            h('div', null, h('dt', null, 'Listed'), h('dd', null, timeAgo(item.createdAt)))),
-          h('section', {'aria-labelledby': 'about-item'}, h('h2', {id: 'about-item', class: 'visually-hidden'}, 'About this item'), h('p', {class: 'prose'}, cleanDescription(item))),
-          seller && h('p', {class: 'muted'}, `Sold by ${seller.displayName}`)),
-        panel));
+            h('div', null, h('dt', null, 'Listed'), h('dd', null, timeAgo(item.createdAt)))))),
+      bar);
+    watchPanel();
     drawPanel();
   }
 
-  function drawPanel() {
+  function drawPanel() { drawPanelBody(); syncBar(); }
+
+  function drawPanelBody() {
     const {item, offer, trade} = state;
     const me = session.get();
     clear(panel);
@@ -105,6 +116,27 @@ export function listingView(id) {
       return;
     }
     panel.append(offerForm());
+  }
+
+  function syncBar() {
+    const {item, offer, trade} = state;
+    const me = session.get();
+    const canOffer = item.status === 'AVAILABLE' && !trade && !(offer && offer.status === 'OPEN' || offer?.status === 'ACCEPTED') && !(me && me.id === item.sellerId);
+    document.body.classList.toggle('has-offer-bar', canOffer);
+    clear(bar).append(h('span', {class: 'offer-bar__price'}, h('strong', null, money(item.priceCents)), h('span', null, 'Asking price')),
+      h('button', {class: 'btn btn--primary btn--large', type: 'button', onclick: () => {
+        if (!session.get()) { openAuth({reason: 'Sign in to make an offer'}); return; }
+        panel.scrollIntoView({behavior: reduceMotion() ? 'auto' : 'smooth', block: 'center'});
+        panel.querySelector('input')?.focus({preventScroll: true});
+      }}, 'Make an offer'));
+    bar.dataset.hidden = String(!canOffer || panelVisible);
+  }
+
+  function watchPanel() {
+    observer?.disconnect();
+    observer = new IntersectionObserver(([entry]) => { panelVisible = entry.isIntersecting; bar.dataset.hidden = String(panelVisible || !document.body.classList.contains('has-offer-bar')); },
+      {rootMargin: '0px 0px -72px 0px', threshold: 0.25}); // hide the bar only when a good part of the panel is visible
+    observer.observe(panel);
   }
 
   function offerForm() {
@@ -159,5 +191,5 @@ export function listingView(id) {
   // A sign-in / sign-out changes what the panel offers (the access token is not part of this view).
   const unsubscribe = session.subscribe(() => { if (state) { state.offer = null; state.trade = null; drawPanel(); polling?.now(); } });
   start();
-  return {node: root, destroy() { stopped = true; polling?.stop(); unsubscribe(); }};
+  return {node: root, destroy() { stopped = true; polling?.stop(); unsubscribe(); observer?.disconnect(); document.body.classList.remove('has-offer-bar'); }};
 }

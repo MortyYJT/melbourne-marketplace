@@ -1,8 +1,7 @@
-// Listing photo slot. Real uploads arrive in M6-02: until then every listing gets a calm, category-coloured
-// placeholder, varied per listing so a grid does not look like copies of one tile. When an image reference
+// Listing photo slot. Real uploads arrive in M6-02: until then every listing gets a neutral placeholder
+// with a category icon (colour is kept for meaning, so placeholders carry none). When an image reference
 // is an absolute path or URL (what M6-02 will store), the same slot shows the photo instead.
 import {h, svg} from './dom.js';
-import {categoryOf} from './categories.js';
 
 const GLYPHS = {
   furniture: ['M4 11a3 3 0 0 1 3-3h10a3 3 0 0 1 3 3v5H4z', 'M2 12.5v5.5h2', 'M22 12.5v5.5h-2', 'M6 18v2.5', 'M18 18v2.5'],
@@ -21,12 +20,6 @@ export function glyph(category, size = 24) {
     'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true', focusable: 'false'}, paths.map(d => svg('path', {d})));
 }
 
-function hash(text) {
-  let value = 2166136261;
-  for (const char of text) value = Math.imul(value ^ char.charCodeAt(0), 16777619);
-  return value >>> 0;
-}
-
 const photoUrl = ref => (/^(https?:)?\/\//.test(ref) || ref.startsWith('/')) ? ref : null;
 
 /**
@@ -35,8 +28,7 @@ const photoUrl = ref => (/^(https?:)?\/\//.test(ref) || ref.startsWith('/')) ? r
  */
 export function photo(item, {alt = '', size = 'card', index = 0} = {}) {
   const url = photoUrl((item.imageRefs || [])[index] || '');
-  const seed = hash(item.id + ':' + index);
-  const box = h('div', {class: `photo photo--${size}`, vars: {'--hue': categoryOf(item.category).hue, '--angle': seed % 360, '--shift': (seed >> 9) % 40}});
+  const box = h('div', {class: `photo photo--${size}`});
   if (url) {
     box.classList.add('photo--loading');
     box.append(h('img', {src: url, alt, loading: 'lazy', decoding: 'async', onload: () => box.classList.remove('photo--loading')}));

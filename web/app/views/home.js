@@ -28,15 +28,15 @@ export function homeView(params) {
   }
 
   const filters = h('form', {class: 'filters', id: 'filters', 'aria-label': 'Filters', onsubmit: e => e.preventDefault()},
-    h('label', {class: 'field'}, 'Suburb', h('select', {class: 'select', onchange: e => { set('suburb', e.target.value); apply(); }},
-      option('', 'All of Melbourne', params.get('suburb') || ''), SUBURBS.map(s => option(s, s, params.get('suburb') || '')))),
-    h('label', {class: 'field'}, 'Condition', h('select', {class: 'select', onchange: e => { set('condition', e.target.value); apply(); }},
-      option('', 'Any condition', params.get('condition') || ''), CONDITIONS.map(([k, l]) => option(k, l, params.get('condition') || '')))),
-    h('label', {class: 'field'}, 'Highest price', h('div', {class: 'input-money'}, h('input', {class: 'input', inputMode: 'decimal', placeholder: 'No limit', 'aria-label': 'Highest price in dollars',
+    h('select', {class: 'select', 'aria-label': 'Suburb', onchange: e => { set('suburb', e.target.value); apply(); }},
+      option('', 'All suburbs', params.get('suburb') || ''), SUBURBS.map(s => option(s, s, params.get('suburb') || ''))),
+    h('select', {class: 'select', 'aria-label': 'Condition', onchange: e => { set('condition', e.target.value); apply(); }},
+      option('', 'Any condition', params.get('condition') || ''), CONDITIONS.map(([k, l]) => option(k, l, params.get('condition') || ''))),
+    h('div', {class: 'input-money'}, h('input', {class: 'input', inputMode: 'decimal', placeholder: 'Highest price', 'aria-label': 'Highest price in dollars',
       value: params.has('maxPriceCents') ? Number(params.get('maxPriceCents')) / 100 : '',
-      onchange: e => { const c = dollarsToCents(e.target.value); set('maxPriceCents', c); apply(); }}))),
-    h('label', {class: 'field'}, 'Sort by', h('select', {class: 'select', onchange: e => { set('sort', e.target.value === 'NEWEST' ? '' : e.target.value); apply(); }},
-      SORTS.map(([k, l]) => option(k, l, params.get('sort') || 'NEWEST')))));
+      onchange: e => { const c = dollarsToCents(e.target.value); set('maxPriceCents', c); apply(); }})),
+    h('select', {class: 'select', 'aria-label': 'Sort by', onchange: e => { set('sort', e.target.value === 'NEWEST' ? '' : e.target.value); apply(); }},
+      SORTS.map(([k, l]) => option(k, l, params.get('sort') || 'NEWEST'))));
 
   const chips = h('div', {class: 'chips', role: 'group', 'aria-label': 'Category'});
   function drawChips() {
@@ -49,22 +49,25 @@ export function homeView(params) {
   const toggle = h('button', {class: 'btn filters__toggle', type: 'button', 'aria-expanded': 'false', 'aria-controls': 'filters',
     onclick: e => { const open = filters.classList.toggle('is-open'); e.currentTarget.setAttribute('aria-expanded', String(open)); }}, 'Filters');
 
+  const count = h('span', {class: 'muted', role: 'status'});
   root.append(
     h('section', {class: 'container hero'}, h('h1', null, 'Good things, second time around.'),
       h('p', {class: 'lead'}, 'Furniture, books, bikes and more from people around Melbourne. Make an offer and meet to hand it over.')),
-    h('div', {class: 'container'}, chips, h('div', {class: 'results-head'}, h('h2', null, 'Fresh listings'), toggle), filters, results));
+    h('div', {class: 'container'}, h('div', {class: 'toolbar'}, chips, filters),
+      h('div', {class: 'results-head'}, count, toggle), results));
 
   async function load() {
     const mine = ++serial;
     const page = Number(params.get('page') || 0);
     const query = new URLSearchParams({size: PAGE_SIZE, page, status: 'AVAILABLE'});
     for (const key of ['category', 'suburb', 'condition', 'sort', 'minPriceCents', 'maxPriceCents']) if (params.get(key)) query.set(key, params.get(key));
-    clear(results).append(skeletonGrid(8));
+    clear(results).append(skeletonGrid(8)); count.textContent = 'Loading…';
     try {
       const data = await request(`/api/v1/listings?${query}`);
       if (mine !== serial) return;
       const items = data.items;
       clear(results);
+      count.textContent = data.totalElements === 1 ? '1 listing' : `${data.totalElements} listings`;
       if (!items.length) {
         results.append(emptyState({title: 'Nothing here yet', text: 'Try a different suburb or category, or clear the filters.',
           action: h('a', {class: 'btn', href: '#/'}, 'Clear filters')}));
@@ -79,7 +82,7 @@ export function homeView(params) {
         h('button', {class: 'btn', type: 'button', disabled: last, onclick: () => go(page + 1)}, 'Next')));
     } catch (error) {
       if (mine !== serial) return;
-      clear(results).append(errorState({title: 'We couldn’t load listings', text: friendly(error), onRetry: load}));
+      count.textContent = ''; clear(results).append(errorState({title: 'We couldn’t load listings', text: friendly(error), onRetry: load}));
     }
   }
   const go = page => { page ? params.set('page', page) : params.delete('page'); replaceQuery(params); load(); scrollTo({top: 0, behavior: 'smooth'}); };
