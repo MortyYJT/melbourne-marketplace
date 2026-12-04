@@ -1,6 +1,6 @@
 # M6 front end — design
 
-Status: phase 1 (prototype). Owner decisions (2026-12-03, `note/decisions.md`): plain HTML, CSS and ES
+Status: phase 1 (prototype, approved) and phase 2 (all views, demo removed). Owner decisions (2026-12-03, `note/decisions.md`): plain HTML, CSS and ES
 modules; no framework, no build step; nginx serves static files. Focus: colour, motion, layout.
 Strict CSP applies (`default-src 'self'`): no inline scripts, no `style` attributes. The DOM helper
 (`web/app/dom.js`) sets styles through the CSSOM (`style.setProperty`), which the policy allows.
@@ -47,22 +47,24 @@ sticky "Make an offer" bar that hides once the panel is on screen. Chips scroll 
 filters sit behind a "Filters" button. Tap targets are 44 px on phones.
 
 ## Views and modules
-Hash routes keep nginx free of rewrite rules: `#/` (home, filters in the query) and `#/listing/<id>`.
+Hash routes keep nginx free of rewrite rules: `#/` (home, filters in the query), `#/listing/<id>`, `#/sell` and
+`#/sell/<id>` (create, edit), `#/mine` (my listings), `#/deals?role=BUYER|SELLER` (my offers and trades). Only
+`#/`-prefixed hashes are routes; the skip link's `#main` is handled by a click handler.
 ```
-web/index.html            home shell (marketplace is the home page)
-web/about.html            project page: status of M0–M5, architecture, live health (status.js)
-web/app/main.js           router → view, mounts the header
-web/app/router.js         hash parsing and links
-web/app/api.js            request() with silent refresh + friendly() error text; wraps demo-api.js
-web/app/session.js        session store, rotation, sign-in/up/out
+web/index.html            shell (marketplace is the home page)
+web/about.html, about.js, status.js   project page (translated, live health); status comes from app/project.js
+web/app/main.js           router → view, header, focus and title on route change
+web/app/router.js         hash parsing, page-number validation
+web/app/client.js         HTTP client (idempotency keys, correlation ids)
+web/app/api.js            request() with silent refresh + friendly() error text
+web/app/session.js        shared session store, cross-tab rotation, sign-in/up/out
 web/app/poll.js           visibility-aware refresh timer
-web/app/views/home.js     browse
-web/app/views/listing.js  detail + offer + trade status
-web/app/components/       header, auth-dialog, listing-card, state (loading/empty/error), toast
+web/app/i18n/             zh-CN.js, en.js, index.js (t(), setLang())
+web/app/views/            home, listing, sell, mine, deals
+web/app/components/       header, auth-dialog, confirm, listing-card, listing-actions, state, toast
 web/app/{art,categories,format,samples,dom}.js   photo placeholder, fixed lists, formatting, sample label, DOM builder
 web/app/app.css           product styles (imports tokens.css, base.css)
 ```
-
 
 ## Copy rules
 Plain language for buyers and sellers. Never show UUIDs, status enums (`PAID_SIMULATED`), category keys,
@@ -104,10 +106,26 @@ marker. It only creates (skips titles that already exist) and never deletes. Own
 samples are seeded on the live server when M6-01 ships, run by the lead at deploy time. The seller password comes
 from `SAMPLE_SELLER_PASSWORD` or `SAMPLE_SELLER_PASSWORD_FILE` (server secrets), never from arguments or git.
 
-## Phase 2 (not started)
-Create/edit listing and publish/unpublish; my listings; my offers and trades with accept/reject/withdraw, payment
-simulation, handover confirmation and cancel; real photos after M6-02; delete `demo.html`, `demo.js` and `demo.css` once the new views cover pay, confirm and cancel (owner
-decision 2026-12-04: retire and delete, not keep); remove test leftovers on the server; keyboard and screen-reader pass; update the browser smoke test.
+## Phase 2 (built)
+- **Sell / edit** (`views/sell.js`): title, description, category, condition, price, suburb. "Save draft" and "Publish" on a
+  new listing; "Save" and "Save and publish" when editing. Only drafts and taken-down listings are editable; an available
+  one asks to be taken down first. Photos are a fixed placeholder reference until M6-02.
+- **My listings** (`views/mine.js`): status, view, edit, publish, take down.
+- **My deals** (`views/deals.js`): buyer and seller tabs; offers (withdraw; accept or decline) and trades (simulated payment,
+  confirm handover, cancel with a confirmation dialog). Refreshes every 6 s like the detail page.
+- **Detail page for sellers:** edit, publish, take down and a link to the offers received.
+- `demo.html`, `demo.js`, `demo.css` and `web/fonts` are deleted; the HTTP client moved to `web/app/client.js`.
+
+## Accessibility notes
+Landmarks (banner, labelled navigation, `main`, footer) and a skip link that focuses `main`. Route changes move focus to
+`main` and set the document title (a listing's title for its page). Dialogs are native modal `<dialog>`s (focus trap,
+Escape, focus returned or moved to a sensible place after sign-in); the account menu is a disclosure button with
+`aria-expanded`, closed by Escape. Category chips and the language toggle use `aria-pressed` and are updated in place so
+focus is not lost; the header keeps focus across redraws. Live regions: the result count, toasts and form errors are
+announced; the "Updated hh:mm:ss" text is not (only a pause or a refresh failure is). The mobile offer bar is `inert` and
+`visibility: hidden` when not shown. Focus rings are never clipped (`.chips` has block padding). Reduced motion collapses
+all animation and the smooth scrolls. Checked by `browser-smoke.mjs` (skip link, menu keyboard, no overflow at 390 px) and
+by hand with the keyboard; no screen reader was run on a device.
 
 ## Known limits
 No text search (the search service is local only), so browsing uses category, suburb, condition and price.
