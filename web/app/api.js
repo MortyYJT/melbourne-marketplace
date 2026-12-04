@@ -1,5 +1,5 @@
-// The demo client plus session handling: refresh before expiry, and retry once after a 401.
-import {createClient} from '../demo-api.js';
+// The HTTP client plus session handling: refresh before expiry, and retry once after a 401.
+import {createClient} from './client.js';
 import {session, refresh} from './session.js';
 import {t} from './i18n/index.js';
 

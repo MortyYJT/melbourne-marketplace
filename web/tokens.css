@@ -53,7 +53,7 @@
   --ease-out: var(--motion-out); --ease-in: cubic-bezier(.4, 0, 1, 1); --ease-in-out: cubic-bezier(.4, 0, .2, 1);
   --dur-micro: var(--motion-instant); --dur-short: var(--motion-normal); --dur-long: var(--motion-emphasis);
 
-  /* Names used by about.html and demo.html until phase 2 retires the demo */
+  /* Names used by the project page (styles.css) */
   --color-paper: var(--bg); --color-paper-2: var(--panel); --color-paper-3: var(--raised);
   --color-ink: var(--ink); --color-ink-2: var(--ink-2); --color-muted: var(--ink-3);
   --color-rule: var(--line); --color-rule-2: var(--line-strong);

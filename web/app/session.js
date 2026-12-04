@@ -1,4 +1,4 @@
-// One session shared by every tab of the site (localStorage, same key as demo.js used in sessionStorage before).
+// One session shared by every tab of the site (localStorage).
 // Contract (docs/contracts/user-api.yaml): a refresh token is single use and rotates, so
 //  - refreshes are serialized across tabs with navigator.locks, and the stored session is re-read inside the lock:
 //    if another tab already rotated the token, this tab adopts the result and makes no network call;
@@ -7,7 +7,7 @@
 //  - sign-out waits for any refresh in flight, makes sure the access token is fresh, then revokes with the newest tokens;
 //  - a generation counter (epoch) drops late results after a sign-in or sign-out.
 // The `storage` event carries sign-in, sign-out and rotation to the other tabs.
-import {createClient} from '../demo-api.js';
+import {createClient} from './client.js';
 
 const KEY = 'marketplace-session';
 const LEAD_MS = 60_000;          // refresh this long before the access token expires

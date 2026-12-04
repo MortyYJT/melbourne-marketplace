@@ -1,12 +1,4 @@
-// Convert decimal AUD text without silently rounding fractional cents.
-export function cents(value) {
-  if (!/^\d+(\.\d{1,2})?$/.test(value)) throw new Error('Enter an AUD amount with at most two decimal places.');
-  const [whole, fraction = ''] = value.split('.');
-  const amount = Number(whole) * 100 + Number(fraction.padEnd(2, '0'));
-  if (!Number.isSafeInteger(amount)) throw new Error('Amount is too large.');
-  return amount;
-}
-
+// HTTP client: JSON in and out, correlation id on every call, and idempotency keys that survive an uncertain retry.
 export function createClient({token = () => null, fetcher = fetch} = {}) {
   // Preserve the key after an uncertain outcome so a manual retry is the same intent.
   const pending = new Map();
@@ -30,7 +22,7 @@ export function createClient({token = () => null, fetcher = fetch} = {}) {
       const fields = (data?.fieldErrors || []).map(item => `${item.field}: ${item.message}`).join('; ');
       const error = new Error([data?.detail || `Request failed (${response.status})`, fields, data?.code, data?.correlationId && `Reference: ${data.correlationId}`].filter(Boolean).join(' · '));
       error.status = response.status;
-      // Structured parts for callers that show their own wording (the message above stays for demo.js).
+      // Structured parts for callers that show their own wording (the message above is for logs).
       Object.assign(error, {code: data?.code, detail: data?.detail, reference: data?.correlationId, fields: data?.fieldErrors || [], retryAfter: response.headers.get('Retry-After')});
       throw error;
     }

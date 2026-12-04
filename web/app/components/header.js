@@ -20,14 +20,14 @@ function langToggle() {
   return h('div', {class: 'seg', role: 'group', 'aria-label': t('lang.label')}, option('zh-CN', '中文'), option('en', 'EN'));
 }
 
-/** Account menu: a button that opens a short list of links. Closes on Escape, outside click, or choosing a link. */
+/** Account menu: a disclosure button (aria-expanded) that reveals a short list of links. Closes on Escape, outside click, or choosing a link. */
 function accountMenu(user) {
   const menu = h('div', {class: 'menu', id: 'account-menu', hidden: true},
-    h('a', {href: '#/sell', role: 'menuitem'}, t('nav.sell')),
-    h('a', {href: '#/mine', role: 'menuitem'}, t('nav.mine')),
-    h('a', {href: '#/deals', role: 'menuitem'}, t('nav.deals')),
-    h('button', {type: 'button', role: 'menuitem', onclick: async () => { close(); await session.signOut(); toast(t('toast.signedOut')); location.hash = '#/'; }}, t('nav.signOut')));
-  const button = h('button', {class: 'btn btn--quiet account-btn', type: 'button', 'data-fid': 'account', 'aria-haspopup': 'menu', 'aria-expanded': 'false', 'aria-controls': 'account-menu', 'aria-label': `${t('nav.account')}: ${user.name}`,
+    h('a', {href: '#/sell'}, t('nav.sell')),
+    h('a', {href: '#/mine'}, t('nav.mine')),
+    h('a', {href: '#/deals'}, t('nav.deals')),
+    h('button', {type: 'button', onclick: async () => { close(); await session.signOut(); toast(t('toast.signedOut')); location.hash = '#/'; }}, t('nav.signOut')));
+  const button = h('button', {class: 'btn btn--quiet account-btn', type: 'button', 'data-fid': 'account', 'aria-expanded': 'false', 'aria-controls': 'account-menu', 'aria-label': `${t('nav.account')}: ${user.name}`,
     onclick: () => (menu.hidden ? open() : close())},
     h('span', {class: 'account-btn__initial', 'aria-hidden': 'true'}, [...user.name][0]?.toUpperCase() ?? '?'), h('span', {class: 'account-btn__name'}, user.name));
   const wrap = h('div', {class: 'menu-wrap'}, button, menu);
