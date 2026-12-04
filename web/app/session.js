@@ -2,9 +2,10 @@
 // Contract (docs/contracts/user-api.yaml): a refresh token is single use and rotates, so
 //  - refreshes are serialized across tabs with navigator.locks, and the stored session is re-read inside the lock:
 //    if another tab already rotated the token, this tab adopts the result and makes no network call;
-//  - a refresh whose outcome is unknown (network error, 5xx) or that the server rejects ends the session; the same
-//    token is never retried. A 429 (not processed) is retried after Retry-After and does not end the session;
-//  - sign-out waits for any refresh in flight, makes sure the access token is fresh, then revokes with the newest tokens;
+//  - a refresh whose outcome is unknown (network error, timeout, 5xx) or that the server rejects ends the session; the
+//    same token is never retried. A 429 was not processed: the lock is released at once, the session is kept and the
+//    refresh is rescheduled after Retry-After (nothing ever sleeps inside the lock);
+//  - sign-out waits for any refresh in flight, then runs under the same lock and revokes with the newest stored tokens;
 //  - a generation counter (epoch) drops late results after a sign-in or sign-out.
 // The `storage` event carries sign-in, sign-out and rotation to the other tabs.
 import {createClient} from './client.js';
@@ -48,7 +49,8 @@ function adopt() {
   if (was?.id !== next?.id) epoch++;
   state = next;
   schedule();
-  notify(!was && next ? 'signed-in' : was && !next ? 'signed-out' : 'refreshed');
+  // Whenever the user changes (including sign-out then sign-in as someone else) views must start over.
+  notify(was?.id !== next?.id ? (next ? 'signed-in' : 'signed-out') : 'refreshed');
 }
 
 function schedule() {
@@ -58,9 +60,9 @@ function schedule() {
 }
 
 const withLock = work => (navigator.locks ? navigator.locks.request('marketplace-refresh', work) : work());
-const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
-/** Rotate the token pair. Resolves true when the session continues; false when it ended. */
+/** Rotate the token pair. Resolves true when new tokens are in place or another tab rotated them; false otherwise
+ *  (the session ended, or the server asked us to wait and the refresh was rescheduled). */
 export function refresh() {
   if (!state?.refreshToken) return Promise.resolve(false);
   if (inflight) return inflight;
@@ -69,21 +71,21 @@ export function refresh() {
   inflight = withLock(async () => {
     const stored = read();
     if (storageOk && stored?.refreshToken !== used) { adopt(); return Boolean(state); }   // another tab rotated (or signed out) first
-    for (let attempt = 0; ; attempt++) {
-      try {
-        const tokens = await bare.request('/api/v1/auth/refresh', 'POST', {refreshToken: used});
-        if (!current()) return Boolean(state);
-        publish({...state, accessToken: tokens.accessToken, refreshToken: tokens.refreshToken, expiresAt: expiryOf(tokens)}, 'refreshed');
-        return true;
-      } catch (error) {
-        if (error.status === 429 && attempt < 3) {   // not processed: the same token is still good
-          await sleep(Math.min(60, Number(error.retryAfter) || 5) * 1000);
-          if (!current()) return Boolean(state);
-          continue;
+    try {
+      const tokens = await bare.request('/api/v1/auth/refresh', 'POST', {refreshToken: used}, {signal: AbortSignal.timeout(15_000)});
+      if (!current()) return Boolean(state);
+      publish({...state, accessToken: tokens.accessToken, refreshToken: tokens.refreshToken, expiresAt: expiryOf(tokens)}, 'refreshed');
+      return true;
+    } catch (error) {
+      if (error.status === 429) {                    // not processed: the same token is still good, try again later
+        if (current()) {
+          clearTimeout(timer);
+          timer = setTimeout(() => { refresh(); }, Math.min(60, Number(error.retryAfter) || 5) * 1000);
         }
-        if (current()) publish(null, 'expired');     // rejected, reused or outcome unknown: ask for a new sign-in
         return false;
       }
+      if (current()) publish(null, 'expired');       // rejected, reused, timed out or outcome unknown: ask for a new sign-in
+      return false;
     }
   }).finally(() => { inflight = null; });
   return inflight;
@@ -114,11 +116,16 @@ export const session = {
   },
 
   async signOut() {
-    await this.ensureFresh();            // revoke with a live access token and the newest refresh token
-    const current = state;
+    await this.ensureFresh();            // a live access token for the revoke call
+    // Under the refresh lock, with whatever is stored now: another tab may have rotated the tokens meanwhile.
+    const current = await withLock(async () => {
+      const latest = storageOk ? read() : state;
+      if (!latest) { adopt(); return null; }
+      epoch++;
+      publish(null, 'signed-out');
+      return latest;
+    });
     if (!current) return;
-    epoch++;
-    publish(null, 'signed-out');
     try { await createClient({token: () => current.accessToken}).request('/api/v1/auth/logout', 'POST', {refreshToken: current.refreshToken}); }
     catch { /* already signed out locally */ }
   }
