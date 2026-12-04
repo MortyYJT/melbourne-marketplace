@@ -33,8 +33,8 @@ h1, h2, h3 { text-wrap: balance; }
 .input:focus-visible, .select:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 .input::placeholder { color: var(--ink-3); }
 .input-money { position: relative; }
-.input-money::before { content: "$"; position: absolute; left: var(--space-sm); top: 50%; transform: translateY(-50%); color: var(--ink-3); }
-.input-money .input { padding-left: calc(var(--space-sm) + 1rem); }
+.input-money::before { content: "A$"; position: absolute; left: var(--space-sm); top: 50%; transform: translateY(-50%); color: var(--ink-3); }
+.input-money .input { padding-left: calc(var(--space-sm) + 1.6rem); }
 .form-error { color: var(--urgent); background: var(--urgent-soft); border-radius: var(--r-control); padding: var(--space-xs) var(--space-sm); font-size: var(--text-sm); }
 .stack { display: grid; gap: var(--space-md); }
 

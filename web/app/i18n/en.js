@@ -47,6 +47,7 @@ export default {
   'panel.sold': 'This item has been sold.', 'panel.findSimilar': 'Find something similar',
   'panel.busy': 'Someone is buying this right now. If the sale falls through it may open up again, so check back soon.',
   'panel.yourOffer': 'Your offer', 'panel.asking': 'Asking {price}', 'panel.send': 'Send offer', 'panel.note': 'An offer doesn’t reserve the item. Nothing is charged: payments are simulated.', 'panel.withdraw': 'Withdraw offer',
+  'panel.goPay': 'Go to payment', 'panel.goConfirm': 'Confirm handover', 'panel.viewTrade': 'View trade',
   'panel.askingPrice': 'Asking price',
   'offer.OPEN.title': 'Offer sent', 'offer.OPEN.text': 'Waiting for the seller to reply. Your offer doesn’t reserve the item.',
   'offer.REJECTED.title': 'Offer declined', 'offer.REJECTED.text': 'The seller declined this offer. You can make a new one.',

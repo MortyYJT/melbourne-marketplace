@@ -48,6 +48,7 @@ export default {
   'panel.sold': '这件商品已售出。', 'panel.findSimilar': '看看类似商品',
   'panel.busy': '有人正在购买这件商品。如果交易没有成功，它可能会重新上架，请稍后再来看看。',
   'panel.yourOffer': '你的出价', 'panel.asking': '标价 {price}', 'panel.send': '发送出价', 'panel.note': '出价不会锁定商品，也不会扣款：付款是模拟的。', 'panel.withdraw': '撤回出价',
+  'panel.goPay': '去付款', 'panel.goConfirm': '去确认交接', 'panel.viewTrade': '查看交易',
   'panel.askingPrice': '标价',
   'offer.OPEN.title': '已出价', 'offer.OPEN.text': '等待卖家回复。出价不会锁定商品。',
   'offer.REJECTED.title': '卖家婉拒了出价', 'offer.REJECTED.text': '卖家没有接受这次出价，你可以重新出价。',

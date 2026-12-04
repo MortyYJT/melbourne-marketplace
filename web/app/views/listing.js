@@ -112,7 +112,7 @@ export function listingView(id, {setTitle = () => {}} = {}) {
     }
     if (trade) {
       panel.append(h('div', {class: 'offer-state'}, h('strong', null, `${t(`trade.${trade.status}.title`)} · ${money(trade.amountCents)}`), h('p', null, t(`trade.${trade.status}.text`))),
-        h('a', {class: 'btn btn--block', href: '#/deals'}, t('nav.deals')));
+        h('a', {class: 'btn btn--block', href: '#/deals'}, trade.status === 'RESERVED' ? t('panel.goPay') : trade.status === 'PAID_SIMULATED' ? t('panel.goConfirm') : t('panel.viewTrade')));
       return;
     }
     if (offer && offer.status !== 'ACCEPTED') {
