@@ -14,13 +14,14 @@ Source: the owner's LeapAshore project, `web/app/globals.css` (colour, type, spa
 - **Flat depth.** A tone step or a 1 px translucent rule. Only floating things (dialog, toast) carry `--shadow-float`.
 - **Attention colours only for meaning.** Yellow mark = "Sample"; orange = reserved; red = error. Photo placeholders
   are neutral (`--sunken` with a category icon).
-- **System font stack, no web font** (the page asks no other host for type). Sizes 12 to 24 px for the product
+- **System font stack, no web font** (the page asks no other host for type): Latin system fonts first, then the CJK system fonts `PingFang SC`, `Hiragino Sans GB`, `Microsoft YaHei UI`, `Microsoft YaHei`, `Noto Sans CJK SC`, `Noto Sans SC`. Chinese text gets zero heading tracking and 1.6 body line-height. Sizes 12 to 24 px for the product
   (`--text-xs` to `--text-xl`), fluid headings; weights 400, 500, 600.
 - **Space** on a 4 px base; radius 4 (tags), 6 (controls), 8 (containers); control height 36 px (44 px on phones).
 - **Motion.** 100 to 300 ms, `cubic-bezier(.2,.8,.2,1)` for state changes and `(.16,1,.3,1)` for arrivals, 4 px of
   travel, `.985` dialog scale, 1 px press translate. Used for: card and detail arrival, hover tone, dialog open,
   toast, skeleton shimmer, the "live" dot, the mobile offer bar. `prefers-reduced-motion: reduce` collapses every
   animation and transition to ~0 ms in `base.css`; the sticky bar scroll falls back to an instant jump.
+- **No contradictory states.** The listing badge and the mobile offer bar are derived from the listing *and* the viewer's trade (`effectiveStatus` in `views/listing.js`): a reserved or paid trade shows the listing as reserved even while the public projection still says available.
 - **Contrast.** `python3 scripts/design-contrast.py` reads both palettes and checks 22 pairs (body text 7:1, other text
   4.5:1, input borders and focus ring 3:1) in light and dark; it exits 1 on a miss.
 
@@ -28,6 +29,14 @@ Deliberately not taken from LeapAshore: the sidebar app shell, the eight applica
 numeral font, Chinese UI text and product copy. One addition: `--line-strong` for input borders, because
 LeapAshore's translucent `--line-2` is about 1.3:1 and form controls need 3:1 (WCAG 1.4.11). The older pages
 (`about.html`, `demo.html`) keep their `--color-*` names as aliases of the new tokens until the demo is retired.
+
+## Language (owner decision 2026-12-04: Chinese by default, English switch)
+- `web/app/i18n/zh-CN.js` and `en.js` hold one flat string table each (same keys; `scripts/tests/i18n-keys.mjs` fails on a missing or unknown key); `t(key, {params})` in `i18n/index.js`. No framework, no build step.
+- Default `zh-CN`. The header toggle 中文 / EN stores the choice in `localStorage` (`marketplace-lang`); `?lang=en` overrides one page view (used for screenshots). `<html lang>` follows the language (set early by `theme-init.js`, then by the module) and so do document titles. Changing language redraws the header and the current view without a reload.
+- Everything the UI says is in the tables: `about.html` (via `data-i18n`, English text in the markup is the no-script fallback), toasts, error text (`friendly()` maps known codes and never shows server wording), relative times and dates (`Intl` with `zh-CN` / `en-AU`), condition, category and status labels, the Sample badge and note.
+- Money is Australian dollars written `A$120` or `A$12.50` in both languages, so the currency is never ambiguous.
+- User content (titles, descriptions, suburb names) is shown as written. Suburbs stay English because the API matches them by name. The 12 sample listings are written in Chinese; the `[Sample] ` marker stays machine-readable and the badge text comes from the table.
+- Chinese copy follows the same rules as English: plain words, no internal terms, payment is always 模拟付款.
 
 ## Layout grid
 Container 1200 px, fluid gutters. Home: one-line heading, category chips and one row of filters, so the first row of
