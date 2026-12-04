@@ -1,5 +1,5 @@
 // Home / browse. Filters live in the URL so a search can be shared and the back button works.
-import {h, clear} from '../dom.js';
+import {h, clear, fill} from '../dom.js';
 import {request, friendly} from '../api.js';
 import {CATEGORIES, SUBURBS} from '../categories.js';
 import {conditions} from '../format.js';
@@ -64,7 +64,7 @@ export function homeView(params) {
     const page = pageNumber(params);
     const query = new URLSearchParams({size: PAGE_SIZE, page, status: 'AVAILABLE'});
     for (const key of ['category', 'suburb', 'condition', 'sort', 'minPriceCents', 'maxPriceCents']) if (params.get(key)) query.set(key, params.get(key));
-    clear(results).append(skeletonGrid(8)); count.textContent = t('home.loading');
+    fill(results, skeletonGrid(8)); count.textContent = t('home.loading');
     try {
       const data = await request(`/api/v1/listings?${query}`);
       if (mine !== serial) return;
@@ -85,7 +85,7 @@ export function homeView(params) {
     } catch (error) {
       if (mine !== serial) return;
       count.textContent = '';
-      clear(results).append(errorState({title: t('home.errorTitle'), text: friendly(error), onRetry: load}));
+      fill(results, errorState({title: t('home.errorTitle'), text: friendly(error), onRetry: load}));
     }
   }
   const go = page => { page ? params.set('page', page) : params.delete('page'); replaceQuery(params); load(); scrollTo({top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'}); };

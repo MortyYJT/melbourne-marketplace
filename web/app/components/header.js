@@ -1,4 +1,4 @@
-import {h, clear} from '../dom.js';
+import {h, clear, fill} from '../dom.js';
 import {session} from '../session.js';
 import {t, getLang, setLang} from '../i18n/index.js';
 import {openAuth} from './auth-dialog.js';
@@ -53,7 +53,7 @@ export function mountHeader(root) {
     const theme = currentTheme();
     const next = THEMES[(THEMES.indexOf(theme) + 1) % THEMES.length];
     const label = t(`theme.${theme}`);
-    clear(root).append(h('div', {class: 'container site-header__inner'},
+    fill(root, h('div', {class: 'container site-header__inner'},
       h('a', {class: 'brand', href: '#/'}, h('span', {class: 'brand__mark', 'aria-hidden': 'true'}, 'M'),
         h('span', {class: 'brand__long'}, t('brand')), h('span', {class: 'brand__short'}, t('brand.short'))),
       h('nav', {class: 'site-nav', 'aria-label': t('nav.main')},

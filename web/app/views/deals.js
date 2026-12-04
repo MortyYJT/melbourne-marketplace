@@ -1,7 +1,7 @@
 // My offers and trades, as buyer or as seller, with every action the contract allows:
 // buyer: withdraw an offer, simulate payment; seller: accept or decline an offer; both: confirm handover, cancel.
 // Rows refresh on a timer too (poll.js), so the other side's actions show up without a reload.
-import {h, clear} from '../dom.js';
+import {h, clear, fill} from '../dom.js';
 import {request, friendly} from '../api.js';
 import {session} from '../session.js';
 import {money, dateTime} from '../format.js';
@@ -78,7 +78,7 @@ export function dealsView(params) {
     if (mine !== serial || stopped) return;
     const title = id => names[ids.indexOf(id)];
     signature = sig;
-    clear(body).append(
+    fill(body, 
       h('section', {'aria-labelledby': 'deals-trades'}, h('h2', {id: 'deals-trades', class: 'section-title'}, t('deals.trades')),
         trades.items.length ? h('ul', {class: 'rows'}, trades.items.map(x => tradeCard(x, title(x.listingId)))) : h('p', {class: 'muted'}, t('deals.noTrades'))),
       h('section', {'aria-labelledby': 'deals-offers'}, h('h2', {id: 'deals-offers', class: 'section-title'}, t('deals.offers')),
@@ -96,11 +96,11 @@ export function dealsView(params) {
     root.append(h('h1', {class: 'page-title'}, t('deals.title')),
       h('nav', {class: 'seg seg--wide', 'aria-label': t('deals.role')}, tab('BUYER', 'deals.buyer'), tab('SELLER', 'deals.seller')),
       body);
-    clear(body).append(skeletonGrid(2));
+    fill(body, skeletonGrid(2));
     signature = '';
     polling?.stop();
     polling = poller(load, {intervalMs: 6000});
-    load().catch(e => clear(body).append(errorState({title: t('deals.errorTitle'), text: friendly(e), onRetry: draw})));
+    load().catch(e => fill(body, errorState({title: t('deals.errorTitle'), text: friendly(e), onRetry: draw})));
   }
 
   const unsubscribe = session.subscribe((_, reason) => { if (reason !== 'refreshed') draw(); });

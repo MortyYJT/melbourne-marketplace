@@ -1,7 +1,7 @@
 // Listing detail + make an offer. The listing status shown to everyone is a projection and can lag the
 // trade for a few seconds, so this view re-reads the listing, the visitor's offer and its trade on a timer,
 // and never shows a status that contradicts the trade (see effectiveStatus).
-import {h, clear} from '../dom.js';
+import {h, clear, fill} from '../dom.js';
 import {request, friendly} from '../api.js';
 import {session} from '../session.js';
 import {categoryLabel} from '../categories.js';
@@ -72,7 +72,7 @@ export function listingView(id, {setTitle = () => {}} = {}) {
   function drawAll() {
     const {item, seller} = state;
     const sample = isSample(item);
-    clear(root).append(
+    fill(root, 
       h('nav', {class: 'crumbs', 'aria-label': t('detail.crumbs')}, h('a', {href: '#/'}, t('detail.back'))),
       h('div', {class: 'detail'},
         h('div', {class: 'detail__left'},
@@ -98,7 +98,7 @@ export function listingView(id, {setTitle = () => {}} = {}) {
     drawPanel();
   }
 
-  function drawPanel() { clear(badgeSlot).append(statusBadge(status())); drawPanelBody(); syncBar(); }
+  function drawPanel() { fill(badgeSlot, statusBadge(status())); drawPanelBody(); syncBar(); }
 
   function drawPanelBody() {
     const {item, offer, trade} = state;
@@ -149,7 +149,7 @@ export function listingView(id, {setTitle = () => {}} = {}) {
     const busy = trade || offer?.status === 'OPEN' || offer?.status === 'ACCEPTED';
     const canOffer = status() === 'AVAILABLE' && !busy && !(me && me.id === item.sellerId);
     document.body.classList.toggle('has-offer-bar', canOffer);
-    clear(bar).append(h('span', {class: 'offer-bar__price'}, h('strong', null, money(item.priceCents)), h('span', null, t('panel.askingPrice'))),
+    fill(bar, h('span', {class: 'offer-bar__price'}, h('strong', null, money(item.priceCents)), h('span', null, t('panel.askingPrice'))),
       h('button', {class: 'btn btn--primary btn--large', type: 'button', onclick: () => {
         if (!session.get()) { openAuth({reason: t('auth.reasonOffer')}); return; }
         panel.scrollIntoView({behavior: reduceMotion() ? 'auto' : 'smooth', block: 'center'});
@@ -202,13 +202,13 @@ export function listingView(id, {setTitle = () => {}} = {}) {
 
   function drawLive({paused, failed, at}) {
     live.className = `live${paused || failed ? ' live--paused' : ''}`;
-    clear(live).append(h('span', {class: 'live__dot', 'aria-hidden': 'true'}), paused ? t('panel.paused') : failed ? t('panel.failed') : t('panel.updated', {time: clock(at)}));
+    fill(live, h('span', {class: 'live__dot', 'aria-hidden': 'true'}), paused ? t('panel.paused') : failed ? t('panel.failed') : t('panel.updated', {time: clock(at)}));
     alert.textContent = paused ? t('panel.paused') : failed ? t('panel.failed') : '';
   }
 
   function showUnavailable() {
     document.body.classList.remove('has-offer-bar');
-    clear(root).append(errorState({title: t('detail.notFoundTitle'), text: t('detail.notFoundText'), onRetry: null}));
+    fill(root, errorState({title: t('detail.notFoundTitle'), text: t('detail.notFoundText'), onRetry: null}));
     root.querySelector('.state').append(h('a', {class: 'btn', href: '#/'}, t('detail.backToList')));
   }
 
@@ -217,7 +217,7 @@ export function listingView(id, {setTitle = () => {}} = {}) {
     catch (error) {
       if (stopped) return;
       if (error.status === 404) { showUnavailable(); return; }
-      clear(root).append(errorState({title: t('detail.errorTitle'), text: friendly(error), onRetry: () => { clear(root).append(skeletonGrid(1)); start(); }}));
+      fill(root, errorState({title: t('detail.errorTitle'), text: friendly(error), onRetry: () => { fill(root, skeletonGrid(1)); start(); }}));
       return;
     }
     if (stopped || !state) return;     // the view was closed (or the listing vanished) while the first load was in flight

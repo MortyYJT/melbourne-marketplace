@@ -185,6 +185,8 @@ body:has(dialog:modal) { overflow: hidden; }
 .site-footer a { color: var(--ink-2); }
 
 /* ---- Responsive ---- */
+/* The header already offers "sell" on wider screens; the page button is for phones, where the header hides it. */
+@media (min-width: 40.01rem) { .page-head .btn { display: none; } }
 @media (max-width: 70rem) { .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 52rem) {
   .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }

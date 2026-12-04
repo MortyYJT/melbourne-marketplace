@@ -5,7 +5,7 @@ import {listingView} from './views/listing.js';
 import {sellView} from './views/sell.js';
 import {mineView} from './views/mine.js';
 import {dealsView} from './views/deals.js';
-import {clear, h} from './dom.js';
+import {clear, h, fill} from './dom.js';
 import {t, onLangChange} from './i18n/index.js';
 
 const main = document.querySelector('#main');
@@ -21,7 +21,7 @@ function render({moveFocus = false} = {}) {
   current?.destroy?.();
   const route = parse();
   current = VIEWS[route.name](route, {setTitle});
-  clear(main).append(current.node);
+  fill(main, current.node);
   setTitle(t(route.name === 'sell' && route.id ? 'title.edit' : TITLES[route.name]));
   if (route.name !== 'home') scrollTo(0, 0);
   if (moveFocus) main.focus({preventScroll: true});   // a new page: keyboard and screen-reader users start at its top

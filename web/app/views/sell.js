@@ -1,6 +1,6 @@
 // Create or edit a listing. Drafts and taken-down listings are editable; an available one must be taken down first.
 // Photo upload is M6-02: until then the API's required image reference is a fixed placeholder (kept when editing).
-import {h, clear} from '../dom.js';
+import {h, clear, fill} from '../dom.js';
 import {request, friendly} from '../api.js';
 import {session} from '../session.js';
 import {CATEGORIES, SUBURBS} from '../categories.js';
@@ -20,7 +20,7 @@ export function sellView(id) {
   let stopped = false;
 
   function needSignIn() {
-    clear(root).append(emptyState({title: t('auth.reasonSell'), text: '', action: h('button', {class: 'btn btn--primary', type: 'button', onclick: () => openAuth({reason: t('auth.reasonSell')})}, t('nav.signIn'))}));
+    fill(root, emptyState({title: t('auth.reasonSell'), text: '', action: h('button', {class: 'btn btn--primary', type: 'button', onclick: () => openAuth({reason: t('auth.reasonSell')})}, t('nav.signIn'))}));
   }
 
   function form(item) {
@@ -72,17 +72,17 @@ export function sellView(id) {
 
   async function start() {
     if (!session.get()) { needSignIn(); return; }
-    if (!id) { clear(root).append(h('h1', {class: 'page-title'}, t('sell.new')), form(null)); return; }
-    clear(root).append(skeletonGrid(1));
+    if (!id) { fill(root, h('h1', {class: 'page-title'}, t('sell.new')), form(null)); return; }
+    fill(root, skeletonGrid(1));
     try {
       const item = await request(`/api/v1/listings/${encodeURIComponent(id)}`);
       if (stopped) return;
       if (!isEditable(item)) {
-        clear(root).append(emptyState({title: t('sell.lockedTitle'), text: t('sell.lockedText'), action: h('a', {class: 'btn', href: '#/mine'}, t('sell.toMine'))}));
+        fill(root, emptyState({title: t('sell.lockedTitle'), text: t('sell.lockedText'), action: h('a', {class: 'btn', href: '#/mine'}, t('sell.toMine'))}));
         return;
       }
-      clear(root).append(h('h1', {class: 'page-title'}, t('sell.edit')), form(item));
-    } catch (e) { clear(root).append(errorState({title: t('state.errorTitle'), text: friendly(e), onRetry: start})); }
+      fill(root, h('h1', {class: 'page-title'}, t('sell.edit')), form(item));
+    } catch (e) { fill(root, errorState({title: t('state.errorTitle'), text: friendly(e), onRetry: start})); }
   }
   const unsubscribe = session.subscribe((_, reason) => { if (!stopped && reason !== 'refreshed') start(); });
   start();

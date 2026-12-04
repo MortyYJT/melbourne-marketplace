@@ -1,5 +1,5 @@
 // My listings: everything the seller owns, with the actions that make sense for each status.
-import {h, clear} from '../dom.js';
+import {h, clear, fill} from '../dom.js';
 import {request, friendly} from '../api.js';
 import {session} from '../session.js';
 import {money} from '../format.js';
@@ -38,14 +38,14 @@ export function mineView(params) {
   async function load() {
     const mine = ++serial;
     if (!session.get()) {
-      clear(root).append(emptyState({title: t('mine.signIn'), text: '', action: h('button', {class: 'btn btn--primary', type: 'button', onclick: () => openAuth()}, t('nav.signIn'))}));
+      fill(root, emptyState({title: t('mine.signIn'), text: '', action: h('button', {class: 'btn btn--primary', type: 'button', onclick: () => openAuth()}, t('nav.signIn'))}));
       return;
     }
     const page = pageNumber(params);
     try {
       const data = await request(`/api/v1/listings/mine?size=12&page=${page}`);
       if (mine !== serial || stopped) return;
-      clear(root).append(
+      fill(root, 
         h('div', {class: 'page-head'}, h('h1', {class: 'page-title'}, t('mine.title')), h('a', {class: 'btn btn--primary', href: '#/sell'}, t('nav.sell'))),
         data.items.length
           ? h('ul', {class: 'rows'}, data.items.map(row))
@@ -54,11 +54,11 @@ export function mineView(params) {
           h('button', {class: 'btn', type: 'button', disabled: data.page === 0, onclick: () => go(page - 1)}, t('pager.prev')),
           h('span', {class: 'muted'}, t('pager.page', {page: data.page + 1, pages: Math.max(1, Math.ceil(data.totalElements / data.size))})),
           h('button', {class: 'btn', type: 'button', disabled: (data.page + 1) * data.size >= data.totalElements, onclick: () => go(page + 1)}, t('pager.next'))));
-    } catch (e) { if (mine === serial) clear(root).append(errorState({title: t('mine.errorTitle'), text: friendly(e), onRetry: load})); }
+    } catch (e) { if (mine === serial) fill(root, errorState({title: t('mine.errorTitle'), text: friendly(e), onRetry: load})); }
   }
   const go = page => { page ? params.set('page', page) : params.delete('page'); load(); };
 
-  clear(root).append(skeletonGrid(4));
+  fill(root, skeletonGrid(4));
   const unsubscribe = session.subscribe((_, reason) => { if (reason !== 'refreshed') load(); });
   load();
   return {node: root, destroy() { stopped = true; serial++; unsubscribe(); }};

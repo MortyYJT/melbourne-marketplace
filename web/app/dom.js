@@ -36,3 +36,6 @@ export function svg(tag, attrs, ...children) {
 }
 
 export function clear(node) { node.replaceChildren(); return node; }
+
+/** Replace a node's content. Unlike Node.append, it skips false, null and undefined, so `cond && node` is safe. */
+export function fill(node, ...children) { node.replaceChildren(); append(node, children); return node; }
