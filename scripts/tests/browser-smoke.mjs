@@ -26,11 +26,9 @@ async function register(page,role) {
 }
 async function status(page,text) { await page.locator('.badge').filter({hasText:new RegExp('^'+text+'$')}).first().waitFor(); }
 try {
-  await seller.goto(base+'/');
+  await seller.goto(base+'/about.html');
   await seller.locator('h1').waitFor();
   assert.match(await seller.locator('h1').textContent(), /One item/);
-  await seller.evaluate(() => document.fonts.ready);
-  assert.equal(await seller.evaluate(async () => (await document.fonts.load('400 16px "Host Grotesk"')).length),1);
   await seller.goto(base+'/demo.html');
   await seller.getByRole('heading',{name:'Around Melbourne'}).waitFor();
   await register(seller,'seller');
@@ -105,9 +103,8 @@ try {
   await seller.getByRole('button',{name:'Previous',exact:true}).click();
   await seller.waitForURL('**page=0**');
   assert.equal(await seller.getByLabel('Suburb',{exact:true}).inputValue(),'Carlton');
-  assert.equal(await seller.evaluate(async () => (await document.fonts.load('500 16px "Host Grotesk"')).length),1);
   assert.deepEqual(errors,[]);
-  console.log('PASS browser: register, default browse/filter/pagination, create/edit, publish/unpublish, withdraw/reject/accept, payment, both handovers, SOLD, cancel, XSS text, mobile layout, landing/fonts under CSP; no JS/CSP errors');
+  console.log('PASS browser: register, default browse/filter/pagination, create/edit, publish/unpublish, withdraw/reject/accept, payment, both handovers, SOLD, cancel, XSS text, mobile layout, about page under CSP; no JS/CSP errors');
 } catch(error) {
   console.error('Buyer page:', await buyer.locator('body').innerText());
   console.error('Seller page:', await seller.locator('body').innerText());

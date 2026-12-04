@@ -1,7 +1,5 @@
 @import url('./tokens.css');
 @import url('./base.css');
-@font-face {font-family:'Host Grotesk';src:url('./fonts/host-grotesk-400.ttf') format('truetype');font-weight:400;font-display:swap}
-@font-face {font-family:'Host Grotesk';src:url('./fonts/host-grotesk-500.ttf') format('truetype');font-weight:500;font-display:swap}
 .masthead,.split,.actions,.pager {display:flex;align-items:center;justify-content:space-between;gap:var(--space-md);flex-wrap:wrap}
 .masthead {padding-block:var(--space-lg);border-bottom:1px solid var(--color-rule)}
 .wordmark {font-weight:500;text-decoration:none}.demo-shell {max-width:1200px}.intro {padding-block:var(--space-2xl)}

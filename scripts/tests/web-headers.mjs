@@ -12,15 +12,15 @@ function headers(path) {
     }).on('error',reject);
   });
 }
-for(const path of ['/', '/demo.html', '/demo.js', '/demo-api.js', '/status.js', '/about.html', '/app/main.js', '/app/app.css', '/app/views/listing.js', '/demo.css', '/styles.css', '/tokens.css', '/base.css', '/fonts/host-grotesk-400.ttf', '/api/v1/health', '/api/v1/users/me', '/api/missing.js', '/.hidden.js']) {
+for(const path of ['/', '/demo.html', '/demo.js', '/demo-api.js', '/status.js', '/about.html', '/app/main.js', '/app/app.css', '/app/views/listing.js', '/demo.css', '/styles.css', '/tokens.css', '/base.css', '/api/v1/health', '/api/v1/users/me', '/api/missing.js', '/.hidden.js']) {
   const {raw,status} = await headers(path);
   const values = name => raw.filter((value,index) => index % 2 === 1 && raw[index-1].toLowerCase() === name.toLowerCase());
   assert.deepEqual(values('Content-Security-Policy'),[policy],path);
   assert.deepEqual(values('X-Content-Type-Options'),['nosniff'],path);
   assert.deepEqual(values('Referrer-Policy'),['strict-origin-when-cross-origin'],path);
   if(path.startsWith('/api/')) assert.deepEqual(values('Cache-Control'),['no-store'],path);
-  else if(!path.startsWith('/fonts/') && path !== '/.hidden.js') assert.deepEqual(values('Cache-Control'),['no-cache'],path);
+  else if(path !== '/.hidden.js') assert.deepEqual(values('Cache-Control'),['no-cache'],path);
   else assert(!values('Cache-Control').includes('no-cache'),path);
   if(!path.startsWith('/api/')) assert.equal(status,path === '/.hidden.js' ? 403 : 200,path);
 }
-console.log('PASS CSP, unique security headers, revalidated HTML/JS/CSS, API no-store and font delivery');
+console.log('PASS CSP, unique security headers, revalidated HTML/JS/CSS, API no-store');

@@ -1,60 +1,102 @@
-/* Shared design tokens. Palette values are checked by scripts/design-contrast.py.
-   Theme: follows the system; html[data-theme="light|dark"] overrides it (web/app/theme-init.js). */
+/* Design tokens for the marketplace front end.
+
+   Visual system: taken from the owner's LeapAshore project (web/app/globals.css and motion.css,
+   which in turn use the Codex desktop app's computed colours). Neutral grey and white surfaces in
+   light and dark; ink (near black in light, near white in dark) is the only action colour; depth is
+   a tone step or a 1px translucent rule, and only floating things (dialog, toast) carry a shadow;
+   attention colours appear only for meaning (yellow mark = "Sample", orange = reserved, red = error);
+   the system font stack is used and no web font is loaded. Values are copied from that source; the
+   marketplace adds --line-strong (input borders held to 3:1) and drops its line colours and sidebar.
+
+   Theme: follows the system; html[data-theme="light|dark"] overrides it (app/theme-init.js).
+   The marked palette blocks are read by scripts/design-contrast.py. */
 :root {
   color-scheme: light;
-  --space-3xs: 2px; --space-2xs: 4px; --space-xs: 8px; --space-sm: 12px; --space-md: 16px; --space-lg: 24px; --space-xl: 40px; --space-2xl: 64px; --space-3xl: 96px; --space-4xl: 144px;
-  /* Type scale: Host Grotesk 400/500 only, so hierarchy comes from size, tracking and colour. */
-  --text-xs: 0.8125rem; --text-sm: 0.875rem; --text-md: 1rem; --text-lg: 1.25rem; --text-xl: 1.5625rem; --text-2xl: 1.953rem; --text-3xl: 2.441rem;
-  --text-display-s: clamp(2.25rem, 4vw + 0.5rem, 3.75rem); --text-display: clamp(2.75rem, 5vw + 1rem, 5.25rem);
-  --text-section: clamp(2rem, 2.5vw + 1rem, 3.5rem); --text-title: clamp(1.25rem, 0.75vw + 0.875rem, 1.625rem); --text-lead: clamp(1.125rem, 0.35vw + 1rem, 1.375rem);
-  --ease-out: cubic-bezier(0.16, 1, 0.3, 1); --ease-in: cubic-bezier(0.7, 0, 0.84, 0); --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
-  --dur-micro: 120ms; --dur-short: 220ms; --dur-long: 420ms;
-  --container: 1280px; --gutter: 32px; --gap-columns: 24px; --section-gap-s: 120px; --section-gap: 144px; --section-gap-l: 176px;
-  --z-base: 1; --z-raised: 10; --z-dropdown: 100; --z-sticky: 200; --z-sticky-nav: 300; --z-modal: 400; --z-toast: 500; --z-tooltip: 600;
-  --font-display: "Host Grotesk", ui-sans-serif, system-ui, sans-serif; --font-body: var(--font-display);
-  --font-outlier: "Atkinson Hyperlegible Mono", ui-monospace, monospace;
-  --radius-card: 14px; --radius-pill: 999px; --radius-control: 10px; --rule-hair: 1px;
-  --shadow-card: 0 1px 2px oklch(20% 0.02 60 / 0.06), 0 6px 18px oklch(20% 0.02 60 / 0.05);
-  --shadow-lift: 0 2px 4px oklch(20% 0.02 60 / 0.08), 0 14px 32px oklch(20% 0.02 60 / 0.10);
-  --tracking-display: -0.03em; --display-weight: 500;
-  --color-error: var(--color-bad); --color-success: var(--color-ok);
+
   /* palette:light */
-  --color-paper: oklch(98.6% 0.007 85); --color-paper-2: oklch(95.6% 0.011 85); --color-paper-3: oklch(100% 0 0);
-  --color-ink: oklch(21% 0.014 60); --color-ink-2: oklch(36% 0.014 60); --color-muted: oklch(45% 0.012 60);
-  --color-rule: oklch(89% 0.010 80); --color-rule-2: oklch(60% 0.012 70);
-  --color-accent: oklch(42% 0.105 160); --color-accent-hover: oklch(35% 0.095 160); --color-accent-ink: oklch(98.6% 0.007 85); --color-accent-soft: oklch(94.5% 0.040 160); --color-focus: oklch(42% 0.105 160);
-  --color-highlight: oklch(85% 0.15 85); --color-highlight-ink: oklch(24% 0.05 80);
-  --color-cool: oklch(47% 0.14 250); --color-cool-soft: oklch(94% 0.03 250);
-  --color-ok: oklch(40% 0.12 150); --color-ok-soft: oklch(94% 0.05 150); --color-warn: oklch(42% 0.10 70); --color-warn-soft: oklch(94% 0.06 85); --color-bad: oklch(46% 0.17 25); --color-bad-soft: oklch(95% 0.03 25);
+  --bg: #ffffff; --panel: #f6f6f6; --raised: #ffffff;
+  --sunken: rgb(26 28 31 / 0.047); --hover: rgb(26 28 31 / 0.055); --selected: rgb(26 28 31 / 0.12);
+  --scrim: rgb(0 0 0 / 0.3);
+  --ink: #1a1c1f; --ink-2: #606164; --ink-3: #6a6b6d;
+  --line: rgb(26 28 31 / 0.08); --line-2: rgb(26 28 31 / 0.118); --line-strong: #8a8b8d;
+  --action: #1a1c1f; --action-hover: #303030; --on-action: #ffffff;
+  --focus: #0169cc; --selection: #e0f0ff;
+  --mark: #ffe48c; --mark-soft: #fff6d9; --mark-ink: #4d3b00;
+  --warn: #923b0f; --warn-soft: rgb(251 106 34 / 0.07);
+  --urgent: #ba2623; --urgent-soft: rgb(250 66 62 / 0.08);
+  --shadow-float: 0 8px 16px -4px rgb(0 0 0 / 0.12), 0 2px 4px -1px rgb(0 0 0 / 0.08);
   /* end */
+
+  /* Type: system stack only. Weights 400 and 500, and 600 for headings. */
+  --font-ui: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, "Helvetica Neue", Arial, sans-serif;
+  --font-display: var(--font-ui); --font-body: var(--font-ui);
+  --font-code: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, Menlo, monospace; --font-outlier: var(--font-code);
+  --text-xs: 0.75rem; --text-sm: 0.875rem; --text-md: 1rem; --text-lg: 1.25rem; --text-xl: 1.5rem; --text-2xl: 1.875rem; --text-3xl: 2.25rem;
+  --text-display-s: clamp(1.75rem, 1.2vw + 1.4rem, 2.25rem); --text-display: clamp(2.25rem, 4vw + 1rem, 4rem);
+  --text-section: clamp(1.5rem, 1.5vw + 1rem, 2.25rem); --text-title: clamp(1.125rem, 0.5vw + 1rem, 1.375rem); --text-lead: clamp(1rem, 0.3vw + 0.95rem, 1.125rem);
+  --tracking-display: -0.02em; --display-weight: 600;
+
+  /* Space on a 4 px base (named for the older pages too) */
+  --space-3xs: 2px; --space-2xs: 4px; --space-xs: 8px; --space-sm: 12px; --space-md: 16px; --space-lg: 24px; --space-xl: 40px; --space-2xl: 64px; --space-3xl: 96px; --space-4xl: 144px;
+  --container: 1200px; --gutter: 32px; --gap-columns: 16px; --section-gap-s: 96px; --section-gap: 120px; --section-gap-l: 144px;
+  --z-base: 1; --z-raised: 10; --z-dropdown: 100; --z-sticky: 200; --z-sticky-nav: 300; --z-modal: 400; --z-toast: 500; --z-tooltip: 600;
+
+  /* Radius: tags, controls, containers */
+  --r-tag: 4px; --r-control: 6px; --r-box: 8px; --radius-card: var(--r-box); --radius-control: var(--r-control);
+  --radius-pill: var(--r-control); /* legacy name used by the older pages: buttons are not pills here */
+  --control-height: 36px; --rule-hair: 1px;
+
+  /* Motion (LeapAshore motion.css): 100 to 300 ms, 4 px of travel, .985 scale, 1 px press */
+  --motion-instant: 100ms; --motion-fast: 140ms; --motion-normal: 180ms; --motion-smooth: 220ms; --motion-emphasis: 300ms;
+  --motion-ease: cubic-bezier(.2, .8, .2, 1); --motion-out: cubic-bezier(.16, 1, .3, 1);
+  --motion-distance: 4px; --motion-scale: .985;
+  --ease-out: var(--motion-out); --ease-in: cubic-bezier(.4, 0, 1, 1); --ease-in-out: cubic-bezier(.4, 0, .2, 1);
+  --dur-micro: var(--motion-instant); --dur-short: var(--motion-normal); --dur-long: var(--motion-emphasis);
+
+  /* Names used by about.html and demo.html until phase 2 retires the demo */
+  --color-paper: var(--bg); --color-paper-2: var(--panel); --color-paper-3: var(--raised);
+  --color-ink: var(--ink); --color-ink-2: var(--ink-2); --color-muted: var(--ink-3);
+  --color-rule: var(--line); --color-rule-2: var(--line-strong);
+  --color-accent: var(--action); --color-accent-hover: var(--action-hover); --color-accent-ink: var(--on-action); --color-accent-soft: var(--sunken); --color-focus: var(--focus);
+  --color-highlight: var(--mark); --color-highlight-ink: var(--mark-ink);
+  --color-cool: var(--ink-2); --color-cool-soft: var(--sunken);
+  --color-ok: var(--ink); --color-ok-soft: var(--sunken); --color-warn-soft: var(--warn-soft); --color-bad: var(--urgent); --color-bad-soft: var(--urgent-soft);
+  --color-error: var(--urgent); --color-success: var(--ink);
+  --shadow-card: none; --shadow-lift: var(--shadow-float);
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     color-scheme: dark;
-    --shadow-card: 0 1px 2px oklch(0% 0 0 / 0.30); --shadow-lift: 0 14px 32px oklch(0% 0 0 / 0.40);
     /* palette:dark */
-    --color-paper: oklch(18.5% 0.010 240); --color-paper-2: oklch(24% 0.011 240); --color-paper-3: oklch(21.5% 0.011 240);
-    --color-ink: oklch(95% 0.006 90); --color-ink-2: oklch(85% 0.008 90); --color-muted: oklch(73% 0.010 90);
-    --color-rule: oklch(31% 0.010 240); --color-rule-2: oklch(55% 0.012 240);
-    --color-accent: oklch(78% 0.13 160); --color-accent-hover: oklch(84% 0.12 160); --color-accent-ink: oklch(17% 0.04 160); --color-accent-soft: oklch(28% 0.05 160); --color-focus: oklch(78% 0.13 160);
-    --color-highlight: oklch(82% 0.14 85); --color-highlight-ink: oklch(22% 0.04 80);
-    --color-cool: oklch(77% 0.12 245); --color-cool-soft: oklch(29% 0.05 245);
-    --color-ok: oklch(78% 0.14 150); --color-ok-soft: oklch(26% 0.04 150); --color-warn: oklch(80% 0.13 80); --color-warn-soft: oklch(28% 0.05 80); --color-bad: oklch(76% 0.15 25); --color-bad-soft: oklch(27% 0.05 25);
+    --bg: #181818; --panel: #141414; --raised: #2d2d2d;
+    --sunken: rgb(255 255 255 / 0.05); --hover: rgb(255 255 255 / 0.08); --selected: rgb(223 223 223 / 0.16);
+    --scrim: rgb(0 0 0 / 0.5);
+    --ink: #dfdfdf; --ink-2: #bcbcbc; --ink-3: #999999;
+    --line: rgb(255 255 255 / 0.082); --line-2: rgb(255 255 255 / 0.157); --line-strong: #7b7b7b;
+    --action: #dfdfdf; --action-hover: #ededed; --on-action: #2d2d2d;
+    --focus: #0285ff; --selection: #0f2e4a;
+    --mark: #6e5400; --mark-soft: #261d00; --mark-ink: #ffe48c;
+    --warn: #ff8549; --warn-soft: rgb(251 106 34 / 0.16);
+    --urgent: #ff6764; --urgent-soft: rgb(250 66 62 / 0.16);
+    --shadow-float: 0 8px 16px -4px rgb(0 0 0 / 0.19), 0 2px 4px -1px rgb(0 0 0 / 0.08);
     /* end */
   }
 }
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --shadow-card: 0 1px 2px oklch(0% 0 0 / 0.30); --shadow-lift: 0 14px 32px oklch(0% 0 0 / 0.40);
   /* palette:dark-forced */
-  --color-paper: oklch(18.5% 0.010 240); --color-paper-2: oklch(24% 0.011 240); --color-paper-3: oklch(21.5% 0.011 240);
-  --color-ink: oklch(95% 0.006 90); --color-ink-2: oklch(85% 0.008 90); --color-muted: oklch(73% 0.010 90);
-  --color-rule: oklch(31% 0.010 240); --color-rule-2: oklch(55% 0.012 240);
-  --color-accent: oklch(78% 0.13 160); --color-accent-hover: oklch(84% 0.12 160); --color-accent-ink: oklch(17% 0.04 160); --color-accent-soft: oklch(28% 0.05 160); --color-focus: oklch(78% 0.13 160);
-  --color-highlight: oklch(82% 0.14 85); --color-highlight-ink: oklch(22% 0.04 80);
-  --color-cool: oklch(77% 0.12 245); --color-cool-soft: oklch(29% 0.05 245);
-  --color-ok: oklch(78% 0.14 150); --color-ok-soft: oklch(26% 0.04 150); --color-warn: oklch(80% 0.13 80); --color-warn-soft: oklch(28% 0.05 80); --color-bad: oklch(76% 0.15 25); --color-bad-soft: oklch(27% 0.05 25);
+  --bg: #181818; --panel: #141414; --raised: #2d2d2d;
+  --sunken: rgb(255 255 255 / 0.05); --hover: rgb(255 255 255 / 0.08); --selected: rgb(223 223 223 / 0.16);
+  --scrim: rgb(0 0 0 / 0.5);
+  --ink: #dfdfdf; --ink-2: #bcbcbc; --ink-3: #999999;
+  --line: rgb(255 255 255 / 0.082); --line-2: rgb(255 255 255 / 0.157); --line-strong: #7b7b7b;
+  --action: #dfdfdf; --action-hover: #ededed; --on-action: #2d2d2d;
+  --focus: #0285ff; --selection: #0f2e4a;
+  --mark: #6e5400; --mark-soft: #261d00; --mark-ink: #ffe48c;
+  --warn: #ff8549; --warn-soft: rgb(251 106 34 / 0.16);
+  --urgent: #ff6764; --urgent-soft: rgb(250 66 62 / 0.16);
+  --shadow-float: 0 8px 16px -4px rgb(0 0 0 / 0.19), 0 2px 4px -1px rgb(0 0 0 / 0.08);
   /* end */
 }
