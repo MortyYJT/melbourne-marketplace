@@ -1,0 +1,7 @@
+java=21.0.13.1+2-LTS
+layout=Listing service container (eclipse-temurin:21-jre, cpuset 0,1, 384 MiB, -Xmx160m SerialGC ActiveProcessorCount=2, Tomcat 50, Hikari 5; Redisson timeout 300 ms, retries 0, pool 64) <- HTTP <- generator container (own JVM, cpuset 5,6,7,8); PG cpuset 2,3 384 MiB shared_buffers=64MB pg_stat_statements; Redis cpuset 4 16 MiB maxmemory 8mb allkeys-lru; diagnose=true
+path=generator -> Listing GET /api/v1/listings/{id} directly (no gateway); Listing governance (hot keys) off
+groups=[A, B, E] keys=50000 zipf=0.99 write_every=100 (writes = 1.0% of arrivals, Zipf-chosen keys)
+rates=[4000, 8000, 12000] warm_s=10 measure_s=20 repeats=1 p99_bound_ms=100.0 prewarm_s=20 generator_connections=100 (requests beyond that wait client-side; the wait counts)
+postgres=postgres (PostgreSQL) 17.12 (Debian 17.12-1.pgdg13+1)
+redis=Redis server v=7.4.12 sha=00000000:0 malloc=jemalloc-5.3.0 bits=64 build=41e69bfad3e13021
