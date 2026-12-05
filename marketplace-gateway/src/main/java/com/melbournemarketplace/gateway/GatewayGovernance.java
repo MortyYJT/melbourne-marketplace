@@ -118,7 +118,7 @@ class GatewayGovernance {
         public Mono<Void> filter(
                 ServerWebExchange exchange,
                 org.springframework.cloud.gateway.filter.GatewayFilterChain chain) {
-            String path = normalise(exchange.getRequest().getPath().value());
+            String path = normalise(exchange.getRequest().getPath());
             if (!path.startsWith("/api/v1/")) return chain.filter(exchange);
             String tier =
                     path.startsWith("/api/v1/auth/")
@@ -160,7 +160,7 @@ class GatewayGovernance {
             var limits =
                     new ArrayList<>(List.of(new GatewayTokenBucket.Limit(60, 120), identityLimit));
             if (tier.equals("auth")) {
-                String path = exchange.getRequest().getPath().value();
+                String path = normalise(exchange.getRequest().getPath());
                 String segment = path.substring(path.lastIndexOf('/') + 1);
                 String operation =
                         switch (segment) {
@@ -231,12 +231,18 @@ class GatewayGovernance {
     }
 
     /**
-     * The path as route matching sees it: without a trailing slash and without ;path parameters, so that
-     * "/api/v1/photos/" and "/api/v1/photos;x=1" reach the same route and the same tier as "/api/v1/photos".
+     * The path as route matching sees it: each segment percent-decoded and without ;path parameters, empty segments
+     * (a trailing or doubled slash) dropped. "/api/v1/photos/", "/api/v1/photos;x=1" and "/api/v1/photo%73" reach
+     * the same route, so they must fall into the same limiter tier; likewise "/api/v1/auth/%6cogin".
      */
-    static String normalise(String path) {
-        String clean = path.replaceAll(";[^/]*", "");
-        return clean.length() > 1 && clean.endsWith("/") ? clean.substring(0, clean.length() - 1) : clean;
+    static String normalise(org.springframework.http.server.PathContainer path) {
+        var clean = new StringBuilder();
+        for (var element : path.elements()) {
+            if (element instanceof org.springframework.http.server.PathContainer.PathSegment segment && !segment.valueToMatch().isEmpty()) {
+                clean.append('/').append(segment.valueToMatch());
+            }
+        }
+        return clean.toString();
     }
 
     static String clientIp(ServerWebExchange exchange, boolean trustProxy) {

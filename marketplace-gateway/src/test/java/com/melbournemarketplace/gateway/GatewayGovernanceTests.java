@@ -166,13 +166,13 @@ class GatewayGovernanceTests {
                 var bucket = new GatewayTokenBucket(new ReactiveStringRedisTemplate(factory));
                 var admission = configuration.admission(bucket, problems, meters, false);
                 java.util.function.BiFunction<String, String, org.springframework.web.server.ServerWebExchange> post = (path, user) ->
-                        MockServerWebExchange.from(MockServerHttpRequest.post(path)
+                        MockServerWebExchange.from(MockServerHttpRequest.method(org.springframework.http.HttpMethod.POST, java.net.URI.create(path))
                                         .remoteAddress(new InetSocketAddress("192.0.2.10", 12345)))
                                 .mutate().principal(Mono.just(() -> user)).build();
                 var flooder = UUID.randomUUID().toString();
                 var forwarded = new AtomicInteger();
                 // The bucket holds 12; every spelling of the path draws from it, so the 13th is rejected whichever it is.
-                String[] spellings = {"/api/v1/photos", "/api/v1/photos/", "/api/v1/photos;x=1", "/api/v1/photos/;y"};
+                String[] spellings = {"/api/v1/photos", "/api/v1/photos/", "/api/v1/photos;x=1", "/api/v1/photos/;y", "/api/v1/photo%73", "/api/v1//photos"};
                 for (int i = 0; i < 12; i++) {
                     admission.filter(post.apply(spellings[i % spellings.length], flooder), exchange -> {
                         forwarded.incrementAndGet();
@@ -196,6 +196,35 @@ class GatewayGovernanceTests {
                     return Mono.empty();
                 }).block();
                 assertThat(forwarded).hasValue(13);
+            } finally {
+                meters.close();
+                factory.destroy();
+            }
+        }
+    }
+
+    @Test
+    void percentEncodedAuthPathsAreLimitedAsLoginNotAsAnotherRoute() {
+        try (var redis = new GenericContainer<>("redis:7.4").withExposedPorts(6379)) {
+            redis.start();
+            var configuration = new GatewayGovernance();
+            var factory = configuration.limiterConnectionFactory(
+                    "redis://" + redis.getHost() + ":" + redis.getMappedPort(6379), "");
+            factory.afterPropertiesSet();
+            factory.start();
+            var meters = new SimpleMeterRegistry();
+            try {
+                var admission = configuration.admission(new GatewayTokenBucket(new ReactiveStringRedisTemplate(factory)), problems, meters, false);
+                java.util.function.Function<String, org.springframework.web.server.ServerWebExchange> login = path ->
+                        MockServerWebExchange.from(MockServerHttpRequest.method(org.springframework.http.HttpMethod.POST, java.net.URI.create(path))
+                                .remoteAddress(new InetSocketAddress("192.0.2.20", 12345)));
+                // Login allows 5 then refills 0.2/s: the sixth is refused with a wait of about 5 s. Under the wrong tier
+                // ("other" auth operations refill 1/s) the wait would be 1 s.
+                for (int i = 0; i < 5; i++) admission.filter(login.apply("/api/v1/auth/%6cogin"), exchange -> Mono.empty()).block();
+                var rejected = login.apply("/api/v1/auth/login");
+                admission.filter(rejected, exchange -> Mono.error(new AssertionError("must not proxy"))).block();
+                assertThat(rejected.getResponse().getStatusCode().value()).isEqualTo(429);
+                assertThat(Long.parseLong(rejected.getResponse().getHeaders().getFirst("Retry-After"))).isBetween(4L, 5L);
             } finally {
                 meters.close();
                 factory.destroy();
