@@ -1,0 +1,34 @@
+{
+  "elapsedSeconds" : 162.091884708,
+  "wal" : {
+    "active" : true,
+    "wal_status" : "reserved",
+    "retained_bytes" : 232,
+    "lag_bytes" : 232
+  },
+  "reconciliation" : {
+    "extra" : 0,
+    "missing" : 0,
+    "changed" : 0
+  },
+  "storage" : {
+    "es" : {
+      "docs" : {
+        "count" : 1000000,
+        "deleted" : 0,
+        "total_size_in_bytes" : 185353486
+      },
+      "store" : {
+        "size_in_bytes" : 185354742,
+        "total_data_set_size_in_bytes" : 185354742,
+        "reserved_in_bytes" : 0
+      }
+    },
+    "pg" : {
+      "total_bytes" : 969056256,
+      "index_bytes" : 458416128,
+      "gin_bytes" : 108560384
+    }
+  },
+  "rows" : 1000000
+}

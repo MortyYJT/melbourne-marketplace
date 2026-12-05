@@ -1,0 +1,107 @@
+{
+  "startedAt" : "2026-12-05T21:58:05.709241Z",
+  "endedAt" : "2026-12-05T21:58:25.718837Z",
+  "run" : "es",
+  "backend" : "es",
+  "rows" : 1000000,
+  "concurrency" : 8,
+  "planCacheMode" : "auto",
+  "errors" : 0,
+  "firstError" : "",
+  "overall" : {
+    "elapsedSeconds" : 20.009550625,
+    "p99Millis" : 32.33325,
+    "throughputPerSecond" : 617.5051220072065,
+    "samples" : 12356,
+    "maxMillis" : 50.236958,
+    "p90Millis" : 23.34925,
+    "p50Millis" : 11.309167,
+    "p95Millis" : 26.617333
+  },
+  "queries" : {
+    "geo-distance" : {
+      "elapsedSeconds" : 20.009550625,
+      "p99Millis" : 36.024708,
+      "throughputPerSecond" : 205.80172324584626,
+      "samples" : 4118,
+      "maxMillis" : 50.236958,
+      "p90Millis" : 28.125542,
+      "p50Millis" : 20.22225,
+      "p95Millis" : 30.456583
+    },
+    "filters-newest" : {
+      "elapsedSeconds" : 20.009550625,
+      "p99Millis" : 20.964792,
+      "throughputPerSecond" : 205.85169938068012,
+      "samples" : 4119,
+      "maxMillis" : 38.580167,
+      "p90Millis" : 14.536458,
+      "p50Millis" : 8.542417,
+      "p95Millis" : 16.647083
+    },
+    "text-newest" : {
+      "elapsedSeconds" : 20.009550625,
+      "p99Millis" : 21.410625,
+      "throughputPerSecond" : 205.85169938068012,
+      "samples" : 4119,
+      "maxMillis" : 41.207791,
+      "p90Millis" : 14.575625,
+      "p50Millis" : 8.515458,
+      "p95Millis" : 16.790208
+    }
+  },
+  "cpuStat" : {
+    "before" : {
+      "es" : {
+        "usage_usec" : 99686708,
+        "user_usec" : 96736204,
+        "system_usec" : 2950504,
+        "nice_usec" : 0,
+        "nr_periods" : 0,
+        "nr_throttled" : 0,
+        "throttled_usec" : 0,
+        "nr_bursts" : 0,
+        "burst_usec" : 0,
+        "wall_nanos" : 1796507885646753672
+      },
+      "pg" : {
+        "usage_usec" : 201398042,
+        "user_usec" : 180551217,
+        "system_usec" : 20846824,
+        "nice_usec" : 0,
+        "nr_periods" : 0,
+        "nr_throttled" : 0,
+        "throttled_usec" : 0,
+        "nr_bursts" : 0,
+        "burst_usec" : 0,
+        "wall_nanos" : 1796507885704322673
+      }
+    },
+    "after" : {
+      "es" : {
+        "usage_usec" : 139219148,
+        "user_usec" : 135672990,
+        "system_usec" : 3546157,
+        "nice_usec" : 0,
+        "nr_periods" : 0,
+        "nr_throttled" : 0,
+        "throttled_usec" : 0,
+        "nr_bursts" : 0,
+        "burst_usec" : 0,
+        "wall_nanos" : 1796507905762267543
+      },
+      "pg" : {
+        "usage_usec" : 201487426,
+        "user_usec" : 180583147,
+        "system_usec" : 20904279,
+        "nice_usec" : 0,
+        "nr_periods" : 0,
+        "nr_throttled" : 0,
+        "throttled_usec" : 0,
+        "nr_bursts" : 0,
+        "burst_usec" : 0,
+        "wall_nanos" : 1796507905807322876
+      }
+    }
+  }
+}

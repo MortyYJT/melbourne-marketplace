@@ -1,0 +1,29 @@
+{
+  "status" : "complete",
+  "storage" : {
+    "es" : {
+      "docs" : {
+        "count" : 1000000,
+        "deleted" : 0,
+        "total_size_in_bytes" : 185353486
+      },
+      "store" : {
+        "size_in_bytes" : 185354913,
+        "total_data_set_size_in_bytes" : 185354913,
+        "reserved_in_bytes" : 0
+      }
+    },
+    "pg" : {
+      "total_bytes" : 969056256,
+      "index_bytes" : 458416128,
+      "gin_bytes" : 108560384
+    }
+  },
+  "wal" : {
+    "active" : true,
+    "wal_status" : "reserved",
+    "retained_bytes" : 784,
+    "lag_bytes" : 552
+  },
+  "rows" : 1000000
+}
