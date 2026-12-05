@@ -107,10 +107,98 @@ try {
   assert.equal(await seller.locator('h1 img').count(), 0, 'listing title is text, not markup');
   step('markup in a title is shown as text');
 
+  // --- photos: pick, compress in the browser, upload, reorder, remove, publish, gallery ---------------------------
+  // The images are made in the page (canvas), so the test needs no files. The first one is large and carries a
+  // fake EXIF/GPS segment, which must not reach the stored file.
+  const makeImage = (width, height, type) => seller.evaluate(async ([w, h, mime]) => {
+    const canvas = Object.assign(document.createElement('canvas'), {width: w, height: h});
+    const g = canvas.getContext('2d');
+    for (let i = 0; i < 400; i++) { g.fillStyle = `hsl(${(i * 37) % 360} 70% ${20 + (i % 50)}%)`; g.fillRect((i * 97) % w, (i * 53) % h, w / 4, h / 5); }
+    const noise = g.getImageData(0, 0, w, h);                       // camera-like grain, so the file is large
+    for (let i = 0; i < noise.data.length; i += 4) { const n = (i * 2654435761 >>> 24) % 48; noise.data[i] += n; noise.data[i + 1] += n; noise.data[i + 2] += n; }
+    g.putImageData(noise, 0, 0);
+    const blob = await new Promise(resolve => canvas.toBlob(resolve, mime, 0.95));
+    return [...new Uint8Array(await blob.arrayBuffer())];
+  }, [width, height, type]);
+  const withGps = bytes => {                       // insert an APP1 segment with GPS text right after SOI
+    const text = Buffer.from('Exif\0\0GPSLatitude=-37.8136;GPSLongitude=144.9631');
+    const segment = Buffer.concat([Buffer.from([0xff, 0xe1, (text.length + 2) >> 8, (text.length + 2) & 0xff]), text]);
+    return Buffer.concat([bytes.subarray(0, 2), segment, bytes.subarray(2)]);
+  };
+  const jpegBig = withGps(Buffer.from(await makeImage(3200, 2000, 'image/jpeg')));
+  const pngWide = Buffer.from(await makeImage(2400, 1200, 'image/png'));
+  const jpegTall = Buffer.from(await makeImage(1200, 2400, 'image/jpeg'));
+  assert.ok(jpegBig.length > 300 * 1024, 'the test photo is bigger than the upload limit before compression');
+
+  const photoTitle = `照片冒烟 ${suffix}`;
+  await seller.goto(`${base}/#/sell`);
+  await seller.getByLabel(zh['sell.title']).fill(photoTitle);
+  await seller.getByLabel(zh['sell.description']).fill('带照片的商品。');
+  await seller.getByLabel(zh['sell.price']).fill('80');
+  await seller.locator('input[type=file]').setInputFiles([
+    {name: 'big.jpg', mimeType: 'image/jpeg', buffer: jpegBig}, {name: 'wide.png', mimeType: 'image/png', buffer: pngWide},
+    {name: 'tall.jpg', mimeType: 'image/jpeg', buffer: jpegTall}]);
+  await seller.locator('.photo-tile').nth(2).waitFor();
+  await seller.waitForFunction(() => document.querySelectorAll('.photo-tile').length === 3 && !document.querySelector('.photo-tile__state'));
+  assert.equal(await seller.locator('.photo-tile__cover').count(), 1);
+  assert.equal(await seller.locator('.photo-tile canvas').count(), 3, 'previews are canvases, not blob: images');
+  await seller.getByRole('button', {name: zh['photo.moveLater'].replace('{n}', '1')}).click();     // wide.png becomes the cover
+  await seller.getByRole('button', {name: zh['photo.remove'].replace('{n}', '3')}).click();         // drop the third
+  assert.equal(await seller.locator('.photo-tile').count(), 2);
+  assert.equal(await seller.locator('.photos .field__label .muted').textContent(), '2/6');
+  // Switching language keeps the photos (and the typed text).
+  await seller.getByRole('button', {name: 'EN', exact: true}).click();
+  assert.equal(await seller.locator('.photo-tile').count(), 2);
+  assert.equal(await seller.locator('.photo-tile__cover').textContent(), 'Cover');
+  await seller.getByRole('button', {name: '中文', exact: true}).click();
+  // More than six: only the room left is taken and the seller is told.
+  await seller.locator('input[type=file]').setInputFiles(Array.from({length: 6}, (_, i) => ({name: `more${i}.jpg`, mimeType: 'image/jpeg', buffer: jpegTall})));
+  await seller.waitForFunction(() => document.querySelectorAll('.photo-tile').length === 6 && !document.querySelector('.photo-tile__state'));
+  assert.ok((await seller.locator('.photos [role=status]').textContent()).includes('6'));
+  assert.ok(await seller.getByRole('button', {name: zh['photo.add']}).isDisabled(), 'no more photos once there are six');
+  for (let n = 6; n > 2; n--) await seller.getByRole('button', {name: zh['photo.remove'].replace('{n}', String(n))}).click();
+  assert.equal(await seller.locator('.photo-tile').count(), 2);
+  await seller.getByRole('button', {name: zh['sell.publish'], exact: true}).click();
+  await seller.waitForURL('**#/listing/*');
+  const listingP = idOf(seller);
+  const thumbs = seller.locator('.gallery__thumb');
+  await thumbs.nth(1).waitFor();
+  assert.equal(await thumbs.count(), 2);
+  const hero = seller.locator('.gallery .photo--hero img');
+  await seller.waitForFunction(() => document.querySelector('.gallery .photo--hero img')?.naturalWidth > 0);
+  const firstSrc = await hero.getAttribute('src');
+  assert.match(firstSrc, /^\/photos\/p\/[0-9a-f-]{36}\.jpg$/);
+  const size = await hero.evaluate(img => [img.naturalWidth, img.naturalHeight]);
+  assert.deepEqual(size, [1600, 800], 'the cover (2400x1200 png) was resized to a 1600 px long edge');
+  await thumbs.nth(1).click();
+  await seller.waitForFunction(old => document.querySelector('.gallery .photo--hero img')?.getAttribute('src') !== old && document.querySelector('.gallery .photo--hero img').naturalWidth > 0, firstSrc);
+  assert.equal(await thumbs.nth(1).getAttribute('aria-pressed'), 'true');
+  const stored = await seller.context().request.get(base + await hero.getAttribute('src'));
+  assert.equal(stored.status(), 200);
+  assert.equal(stored.headers()['content-type'], 'image/jpeg');
+  assert.match(stored.headers()['cache-control'], /immutable/);
+  assert.equal(stored.headers()['content-security-policy'], "default-src 'none'; sandbox");
+  const bytes = await stored.body();
+  assert.ok(bytes.length <= 300 * 1024 && bytes[0] === 0xff && bytes[1] === 0xd8);
+  const gpsPhoto = await seller.context().request.get(base + firstSrc.replace('.jpg', '-t.jpg'));     // thumbnail of the cover
+  assert.equal(gpsPhoto.status(), 200);
+  assert.ok((await gpsPhoto.body()).length <= 40 * 1024);
+  // Both stored photos (the PNG cover and big.jpg, which carried the GPS text) must be free of it.
+  for (const src of [firstSrc, await hero.getAttribute('src')]) assert.ok(!(await (await seller.context().request.get(base + src)).body()).includes('GPSLatitude'), 'no GPS in stored photos');
+  await seller.goto(`${base}/#/mine`);
+  await seller.locator('.row-card', {hasText: photoTitle}).locator('img').waitFor();
+  await seller.waitForFunction(() => [...document.querySelectorAll('.row-card img')].some(img => img.naturalWidth > 0 && /-t\.jpg$/.test(img.src)));
+  step('photos: compress in the browser, upload with progress, reorder, remove, limit of six, gallery, no GPS stored');
+
+  // A listing without photos still works: the card shows the category placeholder.
+  assert.equal(await seller.locator('.row-card', {hasText: titleA}).locator('img').count(), 0);
+
   // --- buyer on a phone: browse, sticky bar, offer, withdraw, offer again ----------------------------
   await register(buyer, 'buyer', '买家');
   await buyer.goto(`${base}/#/?category=furniture`);
   await buyer.locator('.card').first().waitFor();
+  await buyer.locator('.card', {hasText: photoTitle}).locator('img').waitFor();
+  await buyer.waitForFunction(() => [...document.querySelectorAll('.card img')].some(img => img.naturalWidth > 0 && /-t\.jpg$/.test(img.src)));
   await noOverflow(buyer, 'home');
   await buyer.goto(`${base}/#/listing/${listingA}`);
   await buyer.locator('.panel').waitFor();

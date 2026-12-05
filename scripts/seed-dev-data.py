@@ -78,7 +78,7 @@ for title, category, condition, dollars, suburb, text in LISTINGS:
         continue
     status, item = call('/api/v1/listings', 'POST', {
         'title': title, 'description': text, 'category': category, 'condition': condition,
-        'priceCents': dollars * 100, 'suburb': suburb, 'imageRefs': ['pending/no-photo.jpg']}, token)
+        'priceCents': dollars * 100, 'suburb': suburb, 'imageRefs': ['static/no-photo.jpg']}, token)
     if status != 201:
         sys.exit(f'Creating "{title}" failed ({status}): {item}')
     status, _ = call(f"/api/v1/listings/{item['id']}/publish", 'POST', {'expectedContentVersion': item['contentVersion']}, token)

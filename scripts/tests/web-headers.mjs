@@ -36,4 +36,13 @@ for(const path of ['/photos/p/01950000-0000-7000-8000-00000000ffff.jpg', '/photo
   assert.deepEqual(values('Referrer-Policy'),['strict-origin-when-cross-origin'],path);
   assert.deepEqual(values('Cache-Control'),[],path);
 }
+{ // The shipped placeholder is a real file: immutable cache, the same locked-down policy.
+  const {raw,status} = await headers('/photos/static/no-photo.jpg');
+  const values = name => raw.filter((value,index) => index % 2 === 1 && raw[index-1].toLowerCase() === name.toLowerCase());
+  assert.equal(status,200);
+  assert.deepEqual(values('Content-Type'),['image/jpeg']);
+  assert.deepEqual(values('Content-Security-Policy'),[photoPolicy]);
+  assert.deepEqual(values('X-Content-Type-Options'),['nosniff']);
+  assert.deepEqual(values('Cache-Control'),['public, max-age=31536000, immutable']);
+}
 console.log('PASS CSP, unique security headers, revalidated HTML/JS/CSS, API no-store, removed pages 404, photo 404 headers');

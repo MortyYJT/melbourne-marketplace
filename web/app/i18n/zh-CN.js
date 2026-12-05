@@ -36,7 +36,7 @@ export default {
   'cat.furniture': '家具', 'cat.electronics': '数码电子', 'cat.clothing': '服饰', 'cat.books': '图书', 'cat.sports': '运动户外', 'cat.home': '家居园艺', 'cat.kids': '母婴儿童', 'cat.other': '其他',
 
   'detail.back': '← 全部商品', 'detail.crumbs': '导航路径',
-  'detail.about': '商品描述', 'detail.seller': '卖家：{name}', 'detail.photoAlt': '{category}商品（照片即将上线）',
+  'detail.about': '商品描述', 'detail.seller': '卖家：{name}', 'detail.photoAlt': '{category}商品照片',
   'facts.suburb': '区域', 'facts.condition': '成色', 'facts.category': '分类', 'facts.listed': '发布时间',
   'detail.notFoundTitle': '找不到这件商品', 'detail.notFoundText': '它可能已被删除或售出，去看看其他商品吧。', 'detail.backToList': '返回商品列表', 'detail.errorTitle': '商品加载失败',
   'state.errorTitle': '加载失败', 'state.errorText': '请检查网络后重试。', 'state.retry': '重试',
@@ -68,7 +68,7 @@ export default {
   'form.signedOut': '登录已过期，你填写的内容还在。重新登录后继续。',
 
   'sell.new': '发布商品', 'sell.edit': '编辑商品', 'sell.title': '标题', 'sell.description': '描述', 'sell.category': '分类', 'sell.condition': '成色',
-  'sell.price': '价格（澳元）', 'sell.suburb': '所在区域', 'sell.photos': '照片上传功能即将推出，目前商品会显示占位图。',
+  'sell.price': '价格（澳元）', 'sell.suburb': '所在区域', 'sell.photos': '第一张是封面。照片会先在你的设备上压缩，并去掉位置等拍摄信息。不添加照片也可以发布，商品会显示占位图。',
   'sell.draftHint': '保存为草稿时只有你自己能看到，发布后才会出现在集市里。', 'sell.saveDraft': '保存草稿', 'sell.publish': '发布', 'sell.save': '保存', 'sell.savePublish': '保存并发布',
   'sell.cancel': '取消', 'sell.lockedTitle': '在售商品需要先下架', 'sell.lockedText': '先下架这件商品，再回来编辑。', 'sell.toMine': '去我的商品',
   'sell.titleHint': '最多 120 个字符。', 'sell.descHint': '说明成色、尺寸、使用情况和交接方式。',
@@ -87,5 +87,13 @@ export default {
   'time.now': '刚刚',
   'footer.note': '© 墨尔本集市',
   'noscript': '这个集市需要启用 JavaScript。',
-
+  'sell.photosLabel': '照片', 'detail.photoOf': '第 {n} 张，共 {total} 张',
+  'photo.add': '添加照片', 'photo.count': '{n}/{max}', 'photo.cover': '封面', 'photo.position': '第 {n} 张，共 {total} 张',
+  'photo.tooMany': '最多 {max} 张照片，多出的没有添加。', 'photo.compressing': '正在压缩…', 'photo.waiting': '等待上传…', 'photo.uploading': '正在上传',
+  'photo.moveEarlier': '把第 {n} 张照片往前移', 'photo.moveLater': '把第 {n} 张照片往后移', 'photo.remove': '删除第 {n} 张照片', 'photo.retry': '重试',
+  'photo.busy': '照片还在上传，请等它们完成后再保存。', 'photo.failed': '有照片没有传上去。请重试或删除它，再保存。',
+  'photo.err.decode': '这张图片打不开，请换一张 JPEG、PNG 或 WebP。', 'photo.err.tooBig': '这张照片太大，压缩后仍超出限制。',
+  'photo.err.rejected': '这张照片无法使用，请换一张。', 'photo.err.quota': '你的照片数量已达上限，请先删除不用的商品。',
+  'photo.err.full': '照片存储空间已满，暂时无法上传。你仍可以不带照片发布。', 'photo.err.rate': '上传太频繁，请稍后再试。',
+  'photo.err.auth': '登录已失效，请重新登录后再试。', 'photo.err.network': '网络出错，请重试。', 'photo.err.generic': '上传失败，请重试。', 'photo.err.aborted': '已取消。'
 };

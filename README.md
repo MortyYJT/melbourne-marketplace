@@ -113,6 +113,7 @@ scripts/e2e.sh                    # Default http://localhost:8088
 scripts/e2e.sh https://market.mortyyjt.site
 node --test scripts/tests/client.test.mjs     # Node check for the UI HTTP client
 node scripts/tests/i18n-keys.mjs              # both string tables match; every key used exists
+node scripts/tests/photos.test.mjs            # photo compression limits, upload failures, photo list (no browser)
 node scripts/tests/web-headers.mjs            # CSP and cache headers (needs the local stack)
 # Browser smoke test (needs the local stack and a Chromium in the Playwright cache):
 #   mkdir -p /tmp/pw && (cd /tmp/pw && npm i playwright-core) && PW_MODULE=/tmp/pw/node_modules/playwright-core node scripts/tests/browser-smoke.mjs

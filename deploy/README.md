@@ -463,3 +463,27 @@ writable by UID/GID 10001. It counts against the existing 384 MiB container cap;
 there is no volume or cap increase. These optional diagnostic files may be lost
 when full or on restart; Micrometer counters remain the operational source.
 The [review checks](../docs/experiments/m5-02-review.md) record the real startup/blocking probe.
+
+## Listing photos (M6-02, ADR-013)
+
+Uploaded photos live in the Docker named volume `photo-data`, which Listing writes at `/var/photos` and
+nginx serves read-only at `/photos/`. The shipped bundle needs no new file: `compose.server-lite.yaml`,
+`nginx.conf` and `Dockerfile.runtime` already carry the change, and `web/img/static/` ships with `web/`.
+
+- **Expected volume name:** `marketplace_photo-data` (Compose project `marketplace`). Before the first
+  activation run `docker volume ls` on the host: if that name already exists and is not ours, stop and
+  rename instead of sharing it. Nothing prunes it while the stack uses it; never run `docker volume prune`
+  with the stack down.
+- **Ownership:** a new volume takes the owner of `/var/photos` from the first image that mounts it. The
+  Listing image owns it as uid 10001, and Compose creates `listing` before `web` (web waits for gateway,
+  gateway for listing). Do not start `web` alone against a missing volume.
+- **Caddy:** the site block above needs no change. The only Caddy setting that could matter is a
+  `request_body { max_size ... }` limit on the market site: uploads are at most about 600 KiB, so a limit
+  below 1 MiB would break them (Caddy has none by default). nginx caps API bodies at 640 KiB itself.
+- **Disk:** photos are capped at 300 MiB (`MARKETPLACE_PHOTOS_MAX_BYTES`), 100 per seller, with a 1.5 GiB
+  free-space floor on the photo filesystem (`MARKETPLACE_PHOTOS_MIN_FREE_BYTES`). When full, uploads answer
+  507 and listings can still be created with the placeholder. Watch `marketplace.photos.bytes`.
+- **Rollback:** the application-only rollback keeps the volume; the previous release shows placeholders.
+  The V6 migration only adds a table, so it needs no undo.
+- **Manual backup** (optional, at most 300 MiB):
+  `docker run --rm -v marketplace_photo-data:/v:ro -v "$PWD":/b alpine tar czf /b/photos.tgz -C /v .`

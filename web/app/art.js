@@ -1,7 +1,7 @@
-// Listing photo slot. Real uploads arrive in M6-02: until then every listing gets a neutral placeholder
-// with a category icon (colour is kept for meaning, so placeholders carry none). When an image reference
-// is an absolute path or URL (what M6-02 will store), the same slot shows the photo instead.
+// Listing photo slot. A listing without a photo (or with a file that will not load) gets a neutral placeholder
+// with a category icon: colour is kept for meaning, so placeholders carry none.
 import {h, svg} from './dom.js';
+import {photoPath, thumbPath} from './photos.js';
 
 const GLYPHS = {
   furniture: ['M4 11a3 3 0 0 1 3-3h10a3 3 0 0 1 3 3v5H4z', 'M2 12.5v5.5h2', 'M22 12.5v5.5h-2', 'M6 18v2.5', 'M18 18v2.5'],
@@ -20,26 +20,24 @@ export function glyph(category, size = 24) {
     'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true', focusable: 'false'}, paths.map(d => svg('path', {d})));
 }
 
-/** Only same-origin photo references are loaded (M6-02 stores them on this site); anything else gets the placeholder. */
-function photoUrl(ref) {
-  if (!/^(\/(?!\/)|https?:\/\/)/.test(ref)) return null;   // a site path or an absolute URL; bare names are not photos yet
-  try { const url = new URL(ref, location.origin); return url.origin === location.origin ? url.href : null; }
-  catch { return null; }
-}
-
 /**
+ * One photo slot: the picture of `item.imageRefs[index]` (the thumbnail in cards and rows, the large image for `hero`),
+ * or the neutral category placeholder when the listing has no photo or the file cannot be loaded.
  * @param {{category: string, id: string, imageRefs?: string[]}} item
  * @param {{alt?: string, size?: 'card'|'hero', index?: number}} options  alt is empty for decorative use
  */
 export function photo(item, {alt = '', size = 'card', index = 0} = {}) {
-  const url = photoUrl((item.imageRefs || [])[index] || '');
+  const ref = (item.imageRefs || [])[index] || '';
+  const url = size === 'hero' ? photoPath(ref) : thumbPath(ref);
   const box = h('div', {class: `photo photo--${size}`});
+  const placeholder = () => {
+    box.classList.remove('photo--loading');
+    box.replaceChildren(h('span', {class: 'photo__glyph'}, glyph(item.category, size === 'hero' ? 72 : 44)));
+    if (alt) { box.setAttribute('role', 'img'); box.setAttribute('aria-label', alt); }
+  };
   if (url) {
     box.classList.add('photo--loading');
-    box.append(h('img', {src: url, alt, loading: 'lazy', decoding: 'async', onload: () => box.classList.remove('photo--loading')}));
-  } else {
-    box.append(h('span', {class: 'photo__glyph'}, glyph(item.category, size === 'hero' ? 72 : 44)));
-    if (alt) { box.setAttribute('role', 'img'); box.setAttribute('aria-label', alt); }
-  }
+    box.append(h('img', {src: url, alt, loading: 'lazy', decoding: 'async', onload: () => box.classList.remove('photo--loading'), onerror: placeholder}));
+  } else placeholder();
   return box;
 }

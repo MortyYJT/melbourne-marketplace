@@ -1,5 +1,6 @@
 // Create or edit a listing. Drafts and taken-down listings are editable; an available one must be taken down first.
-// Photo upload is M6-02: until then the API's required image reference is a fixed placeholder (kept when editing).
+// Photos are shrunk in the browser and uploaded one by one (ADR-013); a listing with none gets the placeholder reference,
+// because the API requires at least one.
 // The form survives a language switch (snapshot/restore) and a session that ends mid-edit (a banner, not a restart).
 import {h, clear, fill} from '../dom.js';
 import {request, friendly} from '../api.js';
@@ -12,15 +13,17 @@ import {skeletonGrid, errorState, emptyState} from '../components/state.js';
 import {toast} from '../components/toast.js';
 import {openAuth} from '../components/auth-dialog.js';
 import {publishListing, isEditable} from '../components/listing-actions.js';
+import {photoPicker, uploadWithSession} from '../components/photo-picker.js';
+import {createPhotoSet, compress, isUploadedRef, PLACEHOLDER_REF} from '../photos.js';
 
-const PLACEHOLDER_REF = 'pending/no-photo.jpg';
 const enc = encodeURIComponent;
 
 export function sellView(id, {restore = null} = {}) {
   const root = h('div', {class: 'container narrow'});
   let stopped = false, formNode = null, banner = null, loaded = null, owner = null;   // owner: who the form belongs to
+  let photoSet = restore?.id === id ? restore.photos ?? null : null, picker = null;                                // the form's photos; a language switch hands them on
 
-  const snapshot = () => (formNode ? {id, values: Object.fromEntries(new FormData(formNode)), item: loaded} : null);
+  const snapshot = () => (formNode ? {id, values: Object.fromEntries(new FormData(formNode)), item: loaded, photos: photoSet} : null);
 
   function needSignIn() {
     formNode = null;
@@ -33,6 +36,9 @@ export function sellView(id, {restore = null} = {}) {
     const error = h('p', {class: 'form-error', role: 'alert', hidden: true});
     banner = h('p', {class: 'form-error form-banner', role: 'alert', hidden: true}, t('form.signedOut'), ' ',
       h('button', {class: 'btn', type: 'button', onclick: () => openAuth()}, t('nav.signIn')));
+    photoSet ??= createPhotoSet({compress, upload: uploadWithSession, initial: (item?.imageRefs || []).filter(isUploadedRef)});
+    picker?.destroy();
+    picker = photoPicker(photoSet);
     const suburbs = item?.suburb && !SUBURBS.includes(item.suburb) ? [item.suburb, ...SUBURBS] : SUBURBS;
     const val = (name, fallback) => values?.[name] ?? fallback;
     const field = (label, control, hint) => h('label', {class: 'field'}, label, control, hint && h('span', {class: 'field__hint'}, hint));
@@ -48,7 +54,7 @@ export function sellView(id, {restore = null} = {}) {
       h('div', {class: 'row'},
         field(t('sell.price'), h('div', {class: 'input-money'}, h('input', {class: 'input', name: 'price', required: true, inputMode: 'decimal', autocomplete: 'off', value: val('price', item ? (item.priceCents / 100).toFixed(item.priceCents % 100 ? 2 : 0) : '')}))),
         field(t('sell.suburb'), h('select', {class: 'select', name: 'suburb'}, suburbs.map(s => h('option', {value: s, selected: val('suburb', item?.suburb || 'Carlton') === s}, s))))),
-      h('p', {class: 'muted'}, t('sell.photos')), h('p', {class: 'muted'}, t('sell.draftHint')), error,
+      picker.node, h('p', {class: 'muted'}, t('sell.draftHint')), error,
       h('div', {class: 'actions'}, save, publish, cancel));
     banner.hidden = Boolean(session.get());
 
@@ -56,6 +62,7 @@ export function sellView(id, {restore = null} = {}) {
       if (!f.reportValidity()) return;
       const data = Object.fromEntries(new FormData(f));
       error.hidden = true;
+      if (photoSet.busy() || photoSet.failed()) { error.textContent = t(photoSet.busy() ? 'photo.busy' : 'photo.failed'); error.hidden = false; return; }
       let priceCents;
       try { priceCents = toCents(data.price); if (priceCents < 100) throw new Error(t('err.amountMin')); }
       catch (e) { error.textContent = e.message; error.hidden = false; return; }
@@ -64,7 +71,7 @@ export function sellView(id, {restore = null} = {}) {
       (intent === 'publish' ? publish : save).setAttribute('aria-busy', 'true');
       try {
         const body = {title: data.title.trim(), description: data.description.trim(), category: data.category, condition: data.condition,
-          priceCents, suburb: data.suburb, imageRefs: item?.imageRefs?.length ? item.imageRefs : [PLACEHOLDER_REF]};
+          priceCents, suburb: data.suburb, imageRefs: photoSet.refs().length ? photoSet.refs() : [PLACEHOLDER_REF]};
         if (item) body.expectedContentVersion = item.contentVersion;
         item = loaded = await request(item ? `/api/v1/listings/${enc(item.id)}` : '/api/v1/listings', item ? 'PATCH' : 'POST', body);
         cancel.href = listingHref(item.id);          // from now on "cancel" leaves for the saved listing
@@ -110,12 +117,12 @@ export function sellView(id, {restore = null} = {}) {
     if (formNode && banner) {
       const me = session.get();
       // Someone else signed in: the kept listing and version belong to the previous user, so start over.
-      if (me && owner && me.id !== owner) { formNode = null; banner = null; loaded = null; restore = null; start(); return; }
+      if (me && owner && me.id !== owner) { formNode = null; banner = null; loaded = null; restore = null; photoSet = null; start(); return; }
       banner.hidden = Boolean(me);                   // same user (or signed out): keep the input and say what happened
       return;
     }
     start();
   });
   start();
-  return {node: root, snapshot, destroy() { stopped = true; unsubscribe(); }};
+  return {node: root, snapshot, destroy() { stopped = true; unsubscribe(); picker?.destroy(); }};
 }
