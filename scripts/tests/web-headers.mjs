@@ -12,7 +12,7 @@ function headers(path) {
     }).on('error',reject);
   });
 }
-for(const path of ['/', '/app/main.js', '/app/client.js', '/app/theme-init.js', '/app/favicon.svg', '/app/i18n/zh-CN.js', '/app/app.css', '/app/views/listing.js', '/styles.css', '/tokens.css', '/base.css', '/api/v1/health', '/api/v1/users/me', '/api/missing.js', '/.hidden.js']) {
+for(const path of ['/', '/app/main.js', '/app/client.js', '/app/theme-init.js', '/icons/favicon.svg', '/icons/manifest.json', '/app/i18n/zh-CN.js', '/app/app.css', '/app/views/listing.js', '/styles.css', '/tokens.css', '/base.css', '/api/v1/health', '/api/v1/users/me', '/api/missing.js', '/.hidden.js']) {
   const {raw,status} = await headers(path);
   const values = name => raw.filter((value,index) => index % 2 === 1 && raw[index-1].toLowerCase() === name.toLowerCase());
   assert.deepEqual(values('Content-Security-Policy'),[policy],path);
