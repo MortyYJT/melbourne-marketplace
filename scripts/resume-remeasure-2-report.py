@@ -34,7 +34,7 @@ def num(value):
 
 
 def cache_http():
-    root = RESULT / 'cache-http'
+    root = RESULT / os.environ.get('CACHE_DIR', 'cache-http')
     rows = list(csv.DictReader((root / 'measurements.csv').open()))
     out = ['## Highest open-loop rate sustained (all reads done, 0 errors, P99 ≤ 100 ms)\n',
            '| Group | per repeat (reads/s) | median | first failing step per repeat: P99 ms / reads done |',
