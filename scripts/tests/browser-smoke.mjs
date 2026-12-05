@@ -77,7 +77,7 @@ try {
   await seller.getByRole('button', {name: '中文', exact: true}).click();
   step('home page in Chinese, switch to English persists across reload');
   assert.equal(await seller.locator('footer a').count(), 0, 'the footer carries no links');
-  assert.equal((await seller.goto(`${base}/about.html`)).status(), 404, 'the removed about page is gone');
+  assert.equal((await seller.context().request.get(`${base}/about.html`)).status(), 404, 'the removed about page is gone');
 
   // --- seller: account, draft, edit, publish ---------------------------------------------------------
   await register(seller, 'seller', '卖家');
