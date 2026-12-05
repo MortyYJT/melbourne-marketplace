@@ -2,6 +2,7 @@ package com.melbournemarketplace.listing;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.reset;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
@@ -184,6 +185,18 @@ class PhotoUploadTests extends ListingInfrastructureTest {
                     .andExpect(status().is(507)).andExpect(jsonPath("$.code").value("PHOTO_STORAGE_FULL"));
             mvc.perform(PhotoTestSupport.upload(seller, key, image(), thumb())).andExpect(status().isCreated())
                     .andExpect(content().json(first.getResponse().getContentAsString(), true));
+        } finally {
+            reset(store);
+        }
+        assertThat(tmpFiles()).isEqualTo(tmpBefore);
+    }
+
+    @Test
+    void aFailureCreatingTheSecondTempFileDoesNotLeakTheFirst() throws Exception {
+        long tmpBefore = tmpFiles();
+        doThrow(new java.io.IOException("no space")).when(store).tempFile(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.eq(true));
+        try {
+            mvc.perform(PhotoTestSupport.upload(Ids.newId(), UUID.randomUUID(), image(), thumb())).andExpect(status().is5xxServerError());
         } finally {
             reset(store);
         }

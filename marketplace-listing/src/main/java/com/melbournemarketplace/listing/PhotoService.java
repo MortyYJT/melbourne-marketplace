@@ -48,8 +48,10 @@ class PhotoService {
         check(image, MAX_IMAGE_BYTES);
         check(thumb, MAX_THUMB_BYTES);
         UUID id = Ids.newId();
-        Path tempImage = store.tempFile(id, false), tempThumb = store.tempFile(id, true);
+        Path tempImage = null, tempThumb = null;
         try {
+            tempImage = store.tempFile(id, false);
+            tempThumb = store.tempFile(id, true);
             var digest = MessageDigest.getInstance("SHA-256");
             var imageResult = sanitise(image, tempImage, IMAGE, digest);
             var thumbResult = sanitise(thumb, tempThumb, THUMB, digest);
@@ -62,8 +64,8 @@ class PhotoService {
             throw new IllegalStateException("SHA-256 is required by the JDK", e);
         } finally {
             // After a successful publish the temp files are already gone.
-            Files.deleteIfExists(tempImage);
-            Files.deleteIfExists(tempThumb);
+            if (tempImage != null) Files.deleteIfExists(tempImage);
+            if (tempThumb != null) Files.deleteIfExists(tempThumb);
         }
     }
 
