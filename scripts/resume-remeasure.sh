@@ -9,8 +9,8 @@ result_dir=docs/experiments/results/resume-remeasure/$experiment
 mkdir -p "$result_dir"
 export JAVA_HOME="${JAVA_HOME:-$HOME/.local/jdks/temurin-21/Contents/Home}"
 case "$experiment" in
-    cache) command="./mvnw -B -Pt3-throughput -pl marketplace-listing -am verify -Dt3.output=../$result_dir" ;;
-    search) command="./mvnw -B -Pt4-experiments -pl marketplace-search -am test -Dt4.output=../$result_dir" ;;
+    cache*) command="./mvnw -B -Pt3-throughput -pl marketplace-listing -am verify -Dt3.output=../$result_dir" ;;
+    search*) command="./mvnw -B -Pt4-experiments -pl marketplace-search -am test -Dt4.output=../$result_dir" ;;
     *) echo "unknown experiment: $experiment" >&2; exit 2 ;;
 esac
 {
