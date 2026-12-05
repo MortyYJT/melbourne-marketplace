@@ -1,0 +1,10 @@
+java=21.0.13.1+2-LTS
+os=Mac OS X 26.7.3 arch=aarch64
+jvm_processors=4
+max_heap_bytes=805306368
+layout=two Listing Spring contexts in one JVM; service-layer calls, no HTTP/JWT; load generator threads share the JVM
+PG cap=512MiB pg_stat_statements; Redis cap=16MiB/maxmemory8mb/allkeys-lru
+keys=128 groups=[A, B, C, D, E] distributions=[uniform, zipf] closed_clients=[8, 32] open_rates=[5000, 10000, 20000, 30000, 35000, 40000, 50000, 60000, 80000, 100000, 200000, 400000] open_workers=64
+repeats=3 warmup_s=5 measure_s=15 open_warmup_s=3 open_measure_s=10 write_period_ms=100 p99_bound_ms=100.0
+postgres=postgres (PostgreSQL) 17.12 (Debian 17.12-1.pgdg13+1)
+redis=Redis server v=7.4.12 sha=00000000:0 malloc=jemalloc-5.3.0 bits=64 build=41e69bfad3e13021
