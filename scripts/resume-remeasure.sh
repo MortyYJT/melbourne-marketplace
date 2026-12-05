@@ -5,10 +5,16 @@ set -eu
 cd "$(dirname "$0")/.."
 experiment=$1
 shift
-result_dir=docs/experiments/results/resume-remeasure/$experiment
+result_dir=docs/experiments/results/${RESULT_ROOT:-resume-remeasure}/$experiment
 mkdir -p "$result_dir"
 export JAVA_HOME="${JAVA_HOME:-$HOME/.local/jdks/temurin-21/Contents/Home}"
 case "$experiment" in
+    cache-http*)
+        # The service and generator containers run from these classes and copied dependency jars.
+        ./mvnw -B -q -pl marketplace-listing -am -DskipTests package dependency:copy-dependencies \
+            -DincludeScope=test -DoutputDirectory=target/t3http-lib > /dev/null
+        command="./mvnw -B -Pt3-http -pl marketplace-listing -am verify -Dtest=none -Dsurefire.failIfNoSpecifiedTests=false -Dt3h.output=../$result_dir" ;;
+    governance*) command="scripts/t5-governance.sh --out=../resume-remeasure-2/$experiment" ;;
     cache*) command="./mvnw -B -Pt3-throughput -pl marketplace-listing -am verify -Dt3.output=../$result_dir" ;;
     search*) command="./mvnw -B -Pt4-experiments -pl marketplace-search -am test -Dt4.output=../$result_dir" ;;
     *) echo "unknown experiment: $experiment" >&2; exit 2 ;;
@@ -47,6 +53,6 @@ if caffeinate -i -s -m $command "$@" > "$result_dir/build.log" 2>&1; then status
     echo "exit_code=$status"
 } >> "$result_dir/run.txt"
 # Keep a portable excerpt; the full build log holds local paths and is not committed.
-grep -E '^T3T |^T4 phase|Tests run:|BUILD SUCCESS|BUILD FAILURE|Total time:' "$result_dir/build.log" > "$result_dir/output.txt" || true
+grep -E '^T3T |^T3H |^T5 RUN|^T4 phase|Tests run:|BUILD SUCCESS|BUILD FAILURE|Total time:' "$result_dir/build.log" > "$result_dir/output.txt" || true
 cat "$result_dir/run.txt"
 exit "$status"
