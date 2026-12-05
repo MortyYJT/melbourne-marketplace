@@ -23,7 +23,7 @@ for (const file of files) {
 const families = {'status.': ['AVAILABLE', 'RESERVED', 'SOLD', 'DRAFT', 'OFFLINE'], 'cond.': ['NEW', 'LIKE_NEW', 'GOOD', 'FAIR', 'POOR'],
   'cat.': ['furniture', 'electronics', 'clothing', 'books', 'sports', 'home', 'kids', 'other'], 'sort.': ['NEWEST', 'PRICE_ASC', 'PRICE_DESC'],
   'offerStatus.': ['OPEN', 'ACCEPTED', 'REJECTED', 'WITHDRAWN', 'EXPIRED'], 'tradeStatus.': ['RESERVED', 'PAID_SIMULATED', 'COMPLETED', 'CANCELLED'],
-  'about.state.': ['UP', 'DOWN', 'Unknown', 'Unreachable'], 'theme.': ['system', 'light', 'dark']};
+  'theme.': ['system', 'light', 'dark']};
 for (const [prefix, names] of Object.entries(families)) for (const n of names) used.add(prefix + n);
 for (const st of ['OPEN', 'REJECTED', 'WITHDRAWN', 'EXPIRED', 'ACCEPTED']) { used.add(`offer.${st}.title`); used.add(`offer.${st}.text`); }
 for (const st of ['RESERVED', 'PAID_SIMULATED', 'COMPLETED', 'CANCELLED']) { used.add(`trade.${st}.title`); used.add(`trade.${st}.text`); }

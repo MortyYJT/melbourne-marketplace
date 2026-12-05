@@ -202,7 +202,7 @@ body:has(dialog:modal) { overflow: hidden; }
 }
 @media (max-width: 40rem) {
   :root { --control-height: 44px; --gutter: 16px; }
-  .site-nav a.nav-about:not(.btn), .nav-sell { display: none; }
+  .nav-sell { display: none; }
   .brand__long { display: none; } .brand__short { display: inline; }
   .account-btn { padding: 0; width: var(--control-height); } .account-btn__name { display: none; } .account-btn__initial { display: grid; }
   .input, .select { font-size: 1rem; } /* 16 px stops iOS from zooming into a focused field */

@@ -66,16 +66,18 @@ const idOf = page => page.url().split('/listing/')[1];
 
 try {
   // --- language: default Chinese, switch persists --------------------------------------------------
-  await seller.goto(`${base}/about.html`);
+  await seller.goto(`${base}/`);
   assert.equal(await seller.locator('html').getAttribute('lang'), 'zh-CN');
-  assert.equal((await seller.locator('h1').textContent()).trim(), zh['about.h1']);
+  assert.equal((await seller.locator('h1').textContent()).trim(), zh['home.h1']);
   await seller.getByRole('button', {name: 'EN', exact: true}).click();
   assert.equal(await seller.locator('html').getAttribute('lang'), 'en');
-  assert.match(await seller.locator('h1').textContent(), /One item/);
+  assert.match(await seller.locator('h1').textContent(), /Good things/);
   await seller.reload();
   assert.equal(await seller.locator('html').getAttribute('lang'), 'en');
   await seller.getByRole('button', {name: '中文', exact: true}).click();
-  step('about page in Chinese, switch to English persists across reload');
+  step('home page in Chinese, switch to English persists across reload');
+  assert.equal(await seller.locator('footer a').count(), 0, 'the footer carries no links');
+  assert.equal((await seller.goto(`${base}/about.html`)).status(), 404, 'the removed about page is gone');
 
   // --- seller: account, draft, edit, publish ---------------------------------------------------------
   await register(seller, 'seller', '卖家');
@@ -147,7 +149,7 @@ try {
   await seller.getByText(zh['tradeStatus.COMPLETED']).first().waitFor();
   await buyer.goto(`${base}/#/listing/${listingA}`);
   await buyer.locator('.badge-slot', {hasText: zh['status.SOLD']}).waitFor({timeout: 20000});
-  step('simulated payment, two-sided handover, listing sold');
+  step('mark as paid, two-sided handover, listing sold');
 
   // --- listing B: decline, offer again, accept, cancel with confirmation ------------------------------
   await buyer.goto(`${base}/#/listing/${listingB}`);
@@ -231,7 +233,7 @@ try {
   await shared.close();
 
   assert.deepEqual(errors, []);
-  console.log('PASS browser smoke: about page, i18n, sell/edit/publish, offers, accept/decline/withdraw, pay, handover, cancel, XSS text, mobile layout; no JS/CSP errors');
+  console.log('PASS browser smoke: i18n, sell/edit/publish, offers, accept/decline/withdraw, pay, handover, cancel, XSS text, mobile layout; no JS/CSP errors');
 } catch (error) {
   console.error('FAIL', error.message, errors.length ? '\nbrowser errors: ' + errors.join(' | ') : '');
   await seller.screenshot({path: '/tmp/smoke-seller.png'}).catch(() => {});

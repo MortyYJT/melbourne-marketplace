@@ -3,10 +3,10 @@ export default {
   'lang.name': 'EN', 'lang.label': 'Language',
   'brand': 'Melbourne Marketplace', 'brand.short': 'Marketplace',
   'title.home': 'Melbourne Marketplace · second-hand finds around Melbourne', 'title.listing': 'Listing · Melbourne Marketplace', 'title.sell': 'Sell an item · Melbourne Marketplace',
-  'title.edit': 'Edit listing · Melbourne Marketplace', 'title.mine': 'My listings · Melbourne Marketplace', 'title.deals': 'My deals · Melbourne Marketplace', 'title.about': 'About · Melbourne Marketplace',
+  'title.edit': 'Edit listing · Melbourne Marketplace', 'title.mine': 'My listings · Melbourne Marketplace', 'title.deals': 'My deals · Melbourne Marketplace',
   'skip': 'Skip to content',
 
-  'nav.about': 'About', 'nav.signIn': 'Sign in', 'nav.signOut': 'Sign out', 'nav.sell': 'Sell an item', 'nav.mine': 'My listings', 'nav.deals': 'My deals',
+  'nav.signIn': 'Sign in', 'nav.signOut': 'Sign out', 'nav.sell': 'Sell an item', 'nav.mine': 'My listings', 'nav.deals': 'My deals',
   'nav.main': 'Main', 'nav.account': 'Account menu', 'nav.home': 'Back to the marketplace',
   'theme.system': 'Theme: match device', 'theme.light': 'Theme: light', 'theme.dark': 'Theme: dark', 'theme.change': 'Click to change.',
 
@@ -64,7 +64,7 @@ export default {
   'err.amount': 'Enter an amount in dollars, like 25 or 25.50.', 'err.amountLarge': 'That amount is too large.', 'err.amountMin': 'Offers start at A$1.',
 
   'err.PAYMENT_DEADLINE_PASSED': 'The payment deadline has passed; this trade may already have been cancelled.', 'err.STATE_CONFLICT': 'That can’t be done right now. The page may be out of date, please refresh and try again.', 'err.VERSION_CONFLICT': 'This was just changed. Please refresh the page and try again.',
-  'form.signedOut': 'You’ve been signed out. What you typed is still here. Sign in again to continue.', 'about.meta': 'Melbourne Marketplace: a local second-hand marketplace for Melbourne, built as a backend engineering project.',
+  'form.signedOut': 'You’ve been signed out. What you typed is still here. Sign in again to continue.',
 
   'sell.new': 'Sell an item', 'sell.edit': 'Edit listing', 'sell.title': 'Title', 'sell.description': 'Description', 'sell.category': 'Category', 'sell.condition': 'Condition',
   'sell.price': 'Price (AUD)', 'sell.suburb': 'Suburb', 'sell.photos': 'Photo upload is coming soon. For now listings show a placeholder picture.',
@@ -87,29 +87,4 @@ export default {
   'footer.note': '© Melbourne Marketplace',
   'noscript': 'This marketplace needs JavaScript.',
 
-  'about.skip': 'Skip to content', 'about.nav.market': 'Marketplace', 'about.nav.arch': 'Architecture', 'about.nav.eng': 'Engineering', 'about.nav.github': 'GitHub',
-  'about.h1': 'One item.\nOne trade.',
-  'about.lead': 'A local C2C second-hand marketplace for Melbourne, built as a backend engineering project. The marketplace now runs end to end; payments are simulated.',
-  'about.cta': 'Browse the marketplace',
-  'about.health.title': 'Live service health', 'about.health.refresh': 'Refresh status', 'about.health.checking': 'Checking backend services…', 'about.health.initial': 'Status not checked yet.',
-  'about.health.allUp': 'All demo services are reachable.', 'about.health.someDown': 'Some demo services are down.', 'about.health.checked': 'Checked {time}.',
-  'about.health.unavailable': 'Health endpoint unavailable. Backend status is unknown; try refreshing.', 'about.health.aria': 'Backend service health',
-  'about.svc.gateway': 'Gateway', 'about.svc.user': 'User', 'about.svc.listing': 'Listing', 'about.svc.trade': 'Trade', 'about.svc.search': 'Search',
-  'about.state.UP': 'UP', 'about.state.DOWN': 'DOWN', 'about.state.Unknown': 'Unknown', 'about.state.Unreachable': 'Unreachable', 'about.state.local': 'Local only',
-  'about.health.caption': 'Health checks show service reachability, not completed marketplace features.', 'about.health.noscript': 'Enable JavaScript to check live status, or open the health JSON.',
-  'about.arch.h2': 'Five services.\nClear ownership.', 'about.arch.lead': 'The running architecture. Search exists in the repository and runs locally; it is not deployed on this server.',
-  'about.arch.aria': 'Browser sends HTTP requests through Gateway to four services', 'about.arch.entry': 'Browser ↓ Gateway', 'about.arch.flow': 'HTTP routing to service owners',
-  'about.arch.user': 'Accounts, profiles, credentials and tokens.', 'about.arch.listing': 'Item details and a public status projection. Photo upload is planned.',
-  'about.arch.trade': 'Tradability, offers, trades, simulated payments and messages.', 'about.arch.search': 'A derived, rebuildable Elasticsearch index kept current by change data capture. Local only.',
-  'about.arch.caption': 'Gateway owns routing and cross-cutting access controls, not business data. Each service owns its data; no cross-service database reads.',
-  'about.eng.h2': 'Where the project stands', 'about.eng.badge': '{version} · {done} complete',
-  'about.eng.t1': 'Concurrent trades & state machines', 'about.eng.t2': 'Reliable events & distributed transactions', 'about.eng.t3': 'Multi-level caching & hot data consistency', 'about.eng.t4': 'Search & change data capture', 'about.eng.t5': 'Traffic governance & performance diagnosis',
-  'about.eng.done': 'Done', 'about.eng.doneLocal': 'Done · local only',
-  'about.eng.caption': 'Milestones M0 to M5 are complete: services, listings, the full offer-to-handover trade loop, caching, search and change data capture, traffic governance and observability. Elasticsearch search and change data capture run only in the local stack; the public server runs the gateway, user, listing and trade services. The new product front end (M6-01) has shipped. Reports with the numbers and their limits are in the repository.',
-  'about.dec.h2': 'Key decisions', 'about.dec.lead': 'Designed first, then built and tested.',
-  'about.dec.1h': 'One authority for tradability', 'about.dec.1p': 'Trade decides tradability; Listing keeps a versioned projection.',
-  'about.dec.2h': 'A small, explicit state machine', 'about.dec.2p': 'Reserved, simulated payment, completed or cancelled; two-party handover.',
-  'about.dec.3h': 'Retries with identity', 'about.dec.3p': 'Scoped idempotency keys replay responses and reject changed input.',
-  'about.dec.4h': 'Events with a recovery path', 'about.dec.4p': 'Transactional outbox and consumer inbox: at-least-once delivery, deduplicated.',
-  'about.foot.1': 'Built to learn.\nDesigned to explain.', 'about.foot.github': 'Project on GitHub', 'about.foot.small': 'Single-node demo deployment; not high-availability; payments are simulated.'
 };

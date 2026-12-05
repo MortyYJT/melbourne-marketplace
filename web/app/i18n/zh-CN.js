@@ -4,10 +4,10 @@ export default {
   'lang.name': '中文', 'lang.label': '语言',
   'brand': '墨尔本集市', 'brand.short': '墨尔本集市',
   'title.home': '墨尔本集市 · 墨尔本的二手好物', 'title.listing': '商品详情 · 墨尔本集市', 'title.sell': '发布商品 · 墨尔本集市',
-  'title.edit': '编辑商品 · 墨尔本集市', 'title.mine': '我的商品 · 墨尔本集市', 'title.deals': '我的交易 · 墨尔本集市', 'title.about': '关于 · 墨尔本集市',
+  'title.edit': '编辑商品 · 墨尔本集市', 'title.mine': '我的商品 · 墨尔本集市', 'title.deals': '我的交易 · 墨尔本集市',
   'skip': '跳到正文',
 
-  'nav.about': '关于', 'nav.signIn': '登录', 'nav.signOut': '退出登录', 'nav.sell': '发布商品', 'nav.mine': '我的商品', 'nav.deals': '我的交易',
+  'nav.signIn': '登录', 'nav.signOut': '退出登录', 'nav.sell': '发布商品', 'nav.mine': '我的商品', 'nav.deals': '我的交易',
   'nav.main': '主导航', 'nav.account': '账号菜单', 'nav.home': '返回集市',
   'theme.system': '主题：跟随系统', 'theme.light': '主题：浅色', 'theme.dark': '主题：深色', 'theme.change': '点击切换。',
 
@@ -65,7 +65,7 @@ export default {
   'err.amount': '请输入金额，例如 25 或 25.50。', 'err.amountLarge': '金额太大了。', 'err.amountMin': '出价最低 A$1。',
 
   'err.PAYMENT_DEADLINE_PASSED': '付款时限已过，这笔交易可能已被自动取消。', 'err.STATE_CONFLICT': '这项操作现在做不了，页面状态可能已变化，请刷新后再试。', 'err.VERSION_CONFLICT': '内容刚刚被修改过，请刷新页面后再试。',
-  'form.signedOut': '登录已过期，你填写的内容还在。重新登录后继续。', 'about.meta': '墨尔本集市：一个面向墨尔本的本地二手交易平台，也是一个后端工程项目。',
+  'form.signedOut': '登录已过期，你填写的内容还在。重新登录后继续。',
 
   'sell.new': '发布商品', 'sell.edit': '编辑商品', 'sell.title': '标题', 'sell.description': '描述', 'sell.category': '分类', 'sell.condition': '成色',
   'sell.price': '价格（澳元）', 'sell.suburb': '所在区域', 'sell.photos': '照片上传功能即将推出，目前商品会显示占位图。',
@@ -88,29 +88,4 @@ export default {
   'footer.note': '© 墨尔本集市',
   'noscript': '这个集市需要启用 JavaScript。',
 
-  'about.skip': '跳到正文', 'about.nav.market': '集市', 'about.nav.arch': '架构', 'about.nav.eng': '工程', 'about.nav.github': 'GitHub',
-  'about.h1': '一件商品，一笔交易。',
-  'about.lead': '一个面向墨尔本的本地二手交易平台，同时也是一个后端工程项目。集市现已端到端跑通；付款是模拟的。',
-  'about.cta': '去逛逛集市',
-  'about.health.title': '服务实时状态', 'about.health.refresh': '刷新状态', 'about.health.checking': '正在检查后端服务…', 'about.health.initial': '尚未检查状态。',
-  'about.health.allUp': '所有演示服务均可访问。', 'about.health.someDown': '部分演示服务已停止。', 'about.health.checked': '检查时间 {time}。',
-  'about.health.unavailable': '状态接口不可用，后端状态未知，请尝试刷新。', 'about.health.aria': '后端服务状态',
-  'about.svc.gateway': '网关', 'about.svc.user': '用户', 'about.svc.listing': '商品', 'about.svc.trade': '交易', 'about.svc.search': '搜索',
-  'about.state.UP': '运行中', 'about.state.DOWN': '已停止', 'about.state.Unknown': '未知', 'about.state.Unreachable': '无法连接', 'about.state.local': '仅本地',
-  'about.health.caption': '状态检查只说明服务是否可访问，不代表功能已经完成。', 'about.health.noscript': '请启用 JavaScript 查看实时状态，或直接打开状态数据。',
-  'about.arch.h2': '五个服务，\n各司其职。', 'about.arch.lead': '当前运行的架构。搜索服务在代码库中并可在本地运行，但没有部署到这台服务器。',
-  'about.arch.aria': '浏览器通过网关向四个服务发送请求', 'about.arch.entry': '浏览器 ↓ 网关', 'about.arch.flow': '请求按归属路由到各服务',
-  'about.arch.user': '账号、资料、凭证和令牌。', 'about.arch.listing': '商品信息和对外公开的状态副本。照片上传在计划中。',
-  'about.arch.trade': '能否交易的判定、出价、交易、模拟付款和消息。', 'about.arch.search': '可重建的 Elasticsearch 索引，由变更数据捕获保持更新。仅本地。',
-  'about.arch.caption': '网关只负责路由和通用访问控制，不持有业务数据。每个服务各自拥有数据，不跨服务读数据库。',
-  'about.eng.h2': '项目进展', 'about.eng.badge': '{version} · {done} 已完成',
-  'about.eng.t1': '并发交易与状态机', 'about.eng.t2': '可靠事件与分布式事务', 'about.eng.t3': '多级缓存与热点数据一致性', 'about.eng.t4': '搜索与变更数据捕获', 'about.eng.t5': '流量治理与性能诊断',
-  'about.eng.done': '已完成', 'about.eng.doneLocal': '已完成 · 仅本地',
-  'about.eng.caption': '里程碑 M0 到 M5 已全部完成：服务、商品、从出价到交接的完整交易流程、缓存、搜索与变更数据捕获、流量治理和可观测性。Elasticsearch 搜索和变更数据捕获只在本地环境运行；公开服务器运行网关、用户、商品和交易服务。新的产品前端（M6-01）已上线。带数据及其局限的报告都在代码库里。',
-  'about.dec.h2': '关键决策', 'about.dec.lead': '先设计，再实现和验证。',
-  'about.dec.1h': '可交易性只有一个权威', 'about.dec.1p': '由交易服务判定能否交易；商品服务保存带版本号的状态副本。',
-  'about.dec.2h': '小而明确的状态机', 'about.dec.2p': '已预订、模拟付款、完成或取消；买卖双方各自确认交接。',
-  'about.dec.3h': '带身份的重试', 'about.dec.3p': '限定范围的幂等键会重放原响应，并拒绝内容被改动的重复请求。',
-  'about.dec.4h': '可恢复的事件', 'about.dec.4p': '事务性发件箱加消费端收件箱：至少一次投递，并去重。',
-  'about.foot.1': '为学习而建，\n为讲清楚而设计。', 'about.foot.github': 'GitHub 上的项目', 'about.foot.small': '单节点演示部署，非高可用；付款是模拟的。'
 };
