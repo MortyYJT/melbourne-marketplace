@@ -173,7 +173,7 @@ stateDiagram-v2
 
 ```mermaid
 flowchart TB
-    Client[Web Demo / API Client] --> GW[Spring Cloud Gateway]
+    Client[Web / API Client] --> GW[Spring Cloud Gateway]
     GW --> U[User Service]
     GW --> L[Listing Service]
     GW --> T[Trade Service]
