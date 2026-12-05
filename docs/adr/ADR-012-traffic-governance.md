@@ -32,6 +32,7 @@ request costs one token. A blocked bucket does not debit the others.
 | Client IP | 60 / 120 | Across public routed API calls |
 | Authenticated user | 30 / 60 | Across routes; anonymous fallback IP 15 / 30 |
 | Identity + auth route | register 0.1 / 3; login 0.2 / 5; refresh 1 / 5 | Additional bucket on auth routes |
+| Identity + upload | 0.5 / 12 | Additional bucket on `POST /api/v1/photos` (amendment 4, ADR-013) |
 
 Use authenticated JWT sub; otherwise socket IP. The server chain is Caddy ->
 nginx -> gateway. Nginx trusts only the external edge network CIDR through its
@@ -46,7 +47,8 @@ false by default, so direct callers cannot spoof identity with that header.
 Health/metrics/disabled search remain outside routed API limiting. Authentication
 and denylist validation still run; login/register/refresh still ignore stale bearer.
 
-Add per-gateway Sentinel QPS safety caps auth=20, reads=200, writes=50. These
+Add per-gateway Sentinel QPS safety caps auth=20, reads=200, writes=50, and upload=30 for
+`POST /api/v1/photos` (amendment 4: uploads are their own tier and no longer count as writes). These
 remain local when Redis keys evict/reset; no global category buckets are needed
 for the single deployed gateway. Limiter Redis errors/timeouts fail **open for
 all routes, including auth**; after a failure the gateway skips limiter Redis for

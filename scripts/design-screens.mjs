@@ -6,6 +6,7 @@ import {createRequire} from 'node:module';
 import {mkdirSync, readdirSync, existsSync} from 'node:fs';
 import {homedir} from 'node:os';
 import {join} from 'node:path';
+import {uploadScene} from './photo-fixtures.mjs';
 
 const require = createRequire(import.meta.url);
 const {chromium} = require(process.env.PW_MODULE || 'playwright-core');
@@ -41,6 +42,18 @@ const themes = ['light', 'dark'];
 const browser = await chromium.launch({executablePath: chromiumPath()});
 const seller = await api('/api/v1/auth/login', 'POST', {email: process.env.DEV_SELLER_EMAIL || 'dev-seller@example.test', password: sellerPassword});
 if (!seller.accessToken) { console.error('Dev seller cannot sign in: run scripts/seed-dev-data.py first.'); process.exit(2); }
+// Showcase listings with photos (1 to 4 each), so the home grid and the detail gallery show real pictures next to the seeded placeholders.
+{
+  const helper = await (await browser.newContext()).newPage();
+  const showcase = [['实木餐桌', 'furniture', 28000, 20], ['折叠自行车', 'sports', 18000, 140], ['复古台灯', 'home', 3500, 40], ['儿童绘本一套', 'kids', 2200, 300], ['二手相机', 'electronics', 42000, 210], ['羊毛大衣', 'clothing', 9000, 10]];
+  for (const [n, [title, category, priceCents, hue]] of showcase.entries()) {
+    const imageRefs = [];
+    for (let i = 0; i < Math.min(4, 1 + n % 4); i++) imageRefs.push(await uploadScene(helper, base, seller.accessToken, (hue + i * 25) % 360));
+    const item = await api('/api/v1/listings', 'POST', {title, description: '成色良好，可以自提，欢迎来看。', category, condition: 'GOOD', priceCents, suburb: 'Carlton', imageRefs}, seller.accessToken);
+    await api(`/api/v1/listings/${item.id}/publish`, 'POST', {expectedContentVersion: item.contentVersion}, seller.accessToken);
+  }
+  await helper.context().close();
+}
 const listings = (await api('/api/v1/listings/mine?size=100', 'GET', undefined, seller.accessToken)).items.filter(i => i.status === 'AVAILABLE');   // the script accepts offers as this seller
 if (!listings.length) { console.error('The dev seller has no available listings: run scripts/seed-dev-data.py first.'); process.exit(2); }
 const problems = [];

@@ -7,7 +7,7 @@ import {session} from '../session.js';
 import {categoryLabel} from '../categories.js';
 import {money, conditionLabel, timeAgo, toCents, clock} from '../format.js';
 import {t} from '../i18n/index.js';
-import {photo} from '../art.js';
+import {gallery} from '../components/gallery.js';
 import {poller} from '../poll.js';
 import {statusBadge} from '../components/listing-card.js';
 import {skeletonGrid, errorState} from '../components/state.js';
@@ -77,7 +77,7 @@ export function listingView(id, {setTitle = () => {}} = {}) {
       h('nav', {class: 'crumbs', 'aria-label': t('detail.crumbs')}, h('a', {href: '#/'}, t('detail.back'))),
       h('div', {class: 'detail'},
         h('div', {class: 'detail__left'},
-          photo(item, {size: 'hero', alt: t('detail.photoAlt', {category: categoryLabel(item.category)})}),
+          gallery(item, {alt: t('detail.photoAlt', {category: categoryLabel(item.category)})}),
           h('section', {class: 'copy stack', 'aria-labelledby': 'about-item'},
             h('h2', {id: 'about-item', class: 'visually-hidden'}, t('detail.about')),
             h('p', {class: 'prose'}, item.description),

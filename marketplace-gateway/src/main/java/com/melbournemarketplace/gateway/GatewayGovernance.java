@@ -76,7 +76,7 @@ class GatewayGovernance {
             MeterRegistry meters,
             @Value("${marketplace.governance.trust-proxy:false}") boolean trustProxy) {
         FlowRuleManager.loadRules(
-                List.of(rule("auth", 20), rule("reads", 200), rule("writes", 50)));
+                List.of(rule("auth", 20), rule("reads", 200), rule("writes", 50), rule("upload", 30)));
         return new Admission(bucket, problems, meters, trustProxy);
     }
 
@@ -118,19 +118,25 @@ class GatewayGovernance {
         public Mono<Void> filter(
                 ServerWebExchange exchange,
                 org.springframework.cloud.gateway.filter.GatewayFilterChain chain) {
-            String path = exchange.getRequest().getPath().value();
+            String path = normalise(exchange.getRequest().getPath());
             if (!path.startsWith("/api/v1/")) return chain.filter(exchange);
             String tier =
                     path.startsWith("/api/v1/auth/")
                             ? "auth"
-                            : exchange.getRequest().getMethod() == HttpMethod.GET
-                                    ? "reads"
-                                    : "writes";
+                            : path.equals("/api/v1/photos")
+                                    ? "upload"
+                                    : exchange.getRequest().getMethod() == HttpMethod.GET
+                                            ? "reads"
+                                            : "writes";
             return Mono.defer(
                     () -> {
-                        try (var entry = SphU.entry("gateway." + tier)) {
-                        } catch (BlockException exception) {
-                            return reject(exchange, tier, 1);
+                        // Uploads draw on the global cap only after their per-user bucket admitted them (see proceed):
+                        // one user hammering the endpoint must not use up the cap for everyone else.
+                        if (!tier.equals("upload")) {
+                            try (var entry = SphU.entry("gateway." + tier)) {
+                            } catch (BlockException exception) {
+                                return reject(exchange, tier, 1);
+                            }
                         }
                         String ip = clientIp(exchange, trustProxy);
                         return exchange.getPrincipal()
@@ -154,7 +160,7 @@ class GatewayGovernance {
             var limits =
                     new ArrayList<>(List.of(new GatewayTokenBucket.Limit(60, 120), identityLimit));
             if (tier.equals("auth")) {
-                String path = exchange.getRequest().getPath().value();
+                String path = normalise(exchange.getRequest().getPath());
                 String segment = path.substring(path.lastIndexOf('/') + 1);
                 String operation =
                         switch (segment) {
@@ -170,11 +176,17 @@ class GatewayGovernance {
                 keys.add("gov:v1:auth:" + operation + ":" + identity);
                 limits.add(limit);
             }
+            if (tier.equals("upload")) {
+                // A listing takes up to 6 photos, one request each: allow about two listings'
+                // worth in a burst, then 30 uploads a minute.
+                keys.add("gov:v1:upload:" + identity);
+                limits.add(new GatewayTokenBucket.Limit(.5, 12));
+            }
             if (degraded) {
                 long until = skipUntil.get(), now = nanos.getAsLong();
                 if (now - until < 0 || !skipUntil.compareAndSet(until, now + DEADLINE.toNanos())) {
                     meters.counter("marketplace.limiter.unavailable", "tier", tier).increment();
-                    return chain.filter(exchange);
+                    return proceed(exchange, chain, tier);
                 }
             }
             return bucket.take(keys, limits)
@@ -192,7 +204,20 @@ class GatewayGovernance {
                             wait ->
                                     wait > 0
                                             ? reject(exchange, tier, wait)
-                                            : chain.filter(exchange));
+                                            : proceed(exchange, chain, tier));
+        }
+
+        private Mono<Void> proceed(
+                ServerWebExchange exchange,
+                org.springframework.cloud.gateway.filter.GatewayFilterChain chain,
+                String tier) {
+            if (tier.equals("upload")) {
+                try (var entry = SphU.entry("gateway.upload")) {
+                } catch (BlockException exception) {
+                    return reject(exchange, tier, 1);
+                }
+            }
+            return chain.filter(exchange);
         }
 
         Mono<Void> reject(ServerWebExchange exchange, String tier, long wait) {
@@ -203,6 +228,21 @@ class GatewayGovernance {
                     ErrorCode.RATE_LIMITED,
                     "Request rate exceeded; retry after the indicated delay.");
         }
+    }
+
+    /**
+     * The path as route matching sees it: each segment percent-decoded and without ;path parameters, empty segments
+     * (a trailing or doubled slash) dropped. "/api/v1/photos/", "/api/v1/photos;x=1" and "/api/v1/photo%73" reach
+     * the same route, so they must fall into the same limiter tier; likewise "/api/v1/auth/%6cogin".
+     */
+    static String normalise(org.springframework.http.server.PathContainer path) {
+        var clean = new StringBuilder();
+        for (var element : path.elements()) {
+            if (element instanceof org.springframework.http.server.PathContainer.PathSegment segment && !segment.valueToMatch().isEmpty()) {
+                clean.append('/').append(segment.valueToMatch());
+            }
+        }
+        return clean.toString();
     }
 
     static String clientIp(ServerWebExchange exchange, boolean trustProxy) {

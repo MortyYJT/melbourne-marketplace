@@ -47,7 +47,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: i18n tables and HTTP client
+      - name: i18n tables, HTTP client and photo handling
         run: |
           node scripts/tests/i18n-keys.mjs
           node --test scripts/tests/client.test.mjs
+          node scripts/tests/photos.test.mjs

@@ -134,3 +134,18 @@ by hand with the keyboard; no screen reader was run on a device.
 ## Known limits
 No text search (the search service is local only), so browsing uses category, suburb, condition and price.
 Photos are generated placeholders until M6-02. Sessions live in `sessionStorage` (per tab, ended on close).
+
+## Photos (M6-02, ADR-013)
+- `web/app/photos.js` (no app imports, tested under Node by `scripts/tests/photos.test.mjs`) shrinks a picked file with
+  `createImageBitmap(file, {imageOrientation: 'from-image'})` and a canvas: JPEG, long edge 1600 px and 300 KB, plus a
+  400 px thumbnail of 40 KB; it always re-encodes, which applies the camera rotation and drops EXIF/GPS, and fills
+  transparency with white. Upload is one `POST /api/v1/photos` per photo through `XMLHttpRequest` (only it reports upload
+  progress), one at a time, with a fixed `Idempotency-Key` per photo so a retry is the same upload.
+- The photo list is a small state object (`createPhotoSet`): up to 6 slots, reorder, remove, retry. The sell form keeps
+  it across a language switch. Saving waits for uploads and refuses failed ones; with no photo the listing gets the
+  `static/no-photo.jpg` reference and shows the category placeholder.
+- Previews are the thumbnail canvases themselves, so the strict CSP gets **no** `blob:` or `data:` image source.
+- Cards and rows load `<ref>-t.jpg`; the detail page loads the large image with a thumbnail strip (`components/gallery.js`).
+  A ref that is not `p/<uuid>.jpg` or `static/<name>.jpg`, or a file that fails to load, shows the placeholder.
+- Texts are `photo.*`, `sell.photos*` and `detail.photoOf` in both language tables; errors are plain sentences per cause
+  (cannot open, too large, quota, storage full, too many uploads, signed out, network).

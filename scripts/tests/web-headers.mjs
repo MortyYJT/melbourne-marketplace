@@ -25,4 +25,33 @@ for(const path of ['/', '/app/main.js', '/app/client.js', '/app/theme-init.js', 
 }
 // The removed project page is not served and nothing falls back to index.html for it.
 for(const path of ['/about.html', '/about.js', '/status.js']) assert.equal((await headers(path)).status, 404, path);
-console.log('PASS CSP, unique security headers, revalidated HTML/JS/CSS, API no-store, removed pages 404');
+// Photos (ADR-013): their own locked-down policy, and a 404 must never be cached as immutable.
+const photoPolicy = "default-src 'none'; sandbox";
+for(const path of ['/photos/p/01950000-0000-7000-8000-00000000ffff.jpg', '/photos/static/missing.jpg']) {
+  const {raw,status} = await headers(path);
+  const values = name => raw.filter((value,index) => index % 2 === 1 && raw[index-1].toLowerCase() === name.toLowerCase());
+  assert.equal(status,404,path);
+  assert.deepEqual(values('Content-Security-Policy'),[photoPolicy],path);
+  assert.deepEqual(values('X-Content-Type-Options'),['nosniff'],path);
+  assert.deepEqual(values('Referrer-Policy'),['strict-origin-when-cross-origin'],path);
+  assert.deepEqual(values('Cache-Control'),[],path);
+}
+{ // The shipped placeholder is a real file: immutable cache, the same locked-down policy.
+  const {raw,status} = await headers('/photos/static/no-photo.jpg');
+  const values = name => raw.filter((value,index) => index % 2 === 1 && raw[index-1].toLowerCase() === name.toLowerCase());
+  assert.equal(status,200);
+  assert.deepEqual(values('Content-Type'),['image/jpeg']);
+  assert.deepEqual(values('Content-Security-Policy'),[photoPolicy]);
+  assert.deepEqual(values('X-Content-Type-Options'),['nosniff']);
+  assert.deepEqual(values('Cache-Control'),['public, max-age=31536000, immutable']);
+}
+// A directory is never listed, and it carries the same headers.
+for(const path of ['/photos/p/', '/photos/static/']) {
+  const {raw,status} = await headers(path);
+  const values = name => raw.filter((value,index) => index % 2 === 1 && raw[index-1].toLowerCase() === name.toLowerCase());
+  assert([403,404].includes(status),`${path} ${status}`);
+  assert.deepEqual(values('Content-Security-Policy'),[photoPolicy],path);
+  assert.deepEqual(values('X-Content-Type-Options'),['nosniff'],path);
+  assert.deepEqual(values('Cache-Control'),[],path);
+}
+console.log('PASS CSP, unique security headers, revalidated HTML/JS/CSS, API no-store, removed pages 404, photo file and directory headers');

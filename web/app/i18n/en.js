@@ -35,7 +35,7 @@ export default {
   'cat.furniture': 'Furniture', 'cat.electronics': 'Electronics', 'cat.clothing': 'Clothing', 'cat.books': 'Books', 'cat.sports': 'Sports & outdoors', 'cat.home': 'Home & garden', 'cat.kids': 'Kids & baby', 'cat.other': 'Other',
 
   'detail.back': '← All listings', 'detail.crumbs': 'Breadcrumb',
-  'detail.about': 'About this item', 'detail.seller': 'Sold by {name}', 'detail.photoAlt': '{category} item (photo coming soon)',
+  'detail.about': 'About this item', 'detail.seller': 'Sold by {name}', 'detail.photoAlt': '{category} item photo',
   'facts.suburb': 'Suburb', 'facts.condition': 'Condition', 'facts.category': 'Category', 'facts.listed': 'Listed',
   'detail.notFoundTitle': 'This listing isn’t available', 'detail.notFoundText': 'It may have been removed or sold. Browse for something similar.', 'detail.backToList': 'Back to listings', 'detail.errorTitle': 'We couldn’t load this listing',
   'state.errorTitle': 'We couldn’t load this', 'state.errorText': 'Check your connection and try again.', 'state.retry': 'Try again',
@@ -67,7 +67,7 @@ export default {
   'form.signedOut': 'You’ve been signed out. What you typed is still here. Sign in again to continue.',
 
   'sell.new': 'Sell an item', 'sell.edit': 'Edit listing', 'sell.title': 'Title', 'sell.description': 'Description', 'sell.category': 'Category', 'sell.condition': 'Condition',
-  'sell.price': 'Price (AUD)', 'sell.suburb': 'Suburb', 'sell.photos': 'Photo upload is coming soon. For now listings show a placeholder picture.',
+  'sell.price': 'Price (AUD)', 'sell.suburb': 'Suburb', 'sell.photos': 'The first photo is the cover. Photos are resized on your device first, and location and camera details are removed. You can publish without photos; the listing then shows a placeholder.',
   'sell.draftHint': 'A draft is visible only to you. It appears in the marketplace once you publish it.', 'sell.saveDraft': 'Save draft', 'sell.publish': 'Publish', 'sell.save': 'Save', 'sell.savePublish': 'Save and publish',
   'sell.cancel': 'Cancel', 'sell.lockedTitle': 'Take it down to edit', 'sell.lockedText': 'Take this listing down first, then come back to edit it.', 'sell.toMine': 'Go to my listings',
   'sell.titleHint': 'Up to 120 characters.', 'sell.descHint': 'Describe the condition, size, wear and how you can hand it over.',
@@ -86,5 +86,13 @@ export default {
   'time.now': 'just now',
   'footer.note': '© Melbourne Marketplace',
   'noscript': 'This marketplace needs JavaScript.',
-
+  'sell.photosLabel': 'Photos', 'detail.photoOf': 'Photo {n} of {total}',
+  'photo.add': 'Add photos', 'photo.count': '{n}/{max}', 'photo.cover': 'Cover', 'photo.position': 'Photo {n} of {total}',
+  'photo.tooMany': 'Up to {max} photos. The extra ones were not added.', 'photo.compressing': 'Resizing…', 'photo.waiting': 'Waiting to upload…', 'photo.uploading': 'Uploading',
+  'photo.moveEarlier': 'Move photo {n} earlier', 'photo.moveLater': 'Move photo {n} later', 'photo.remove': 'Remove photo {n}', 'photo.retry': 'Try again',
+  'photo.busy': 'Photos are still uploading. Save once they finish.', 'photo.failed': 'A photo did not upload. Try it again or remove it, then save.',
+  'photo.err.decode': 'This image cannot be opened. Try a JPEG, PNG or WebP.', 'photo.err.tooBig': 'This photo is too large, even after resizing.',
+  'photo.err.rejected': 'This photo cannot be used. Try another one.', 'photo.err.quota': 'You have reached your photo limit. Remove photos from items you no longer need.',
+  'photo.err.full': 'Photo storage is full right now. You can still publish without photos.', 'photo.err.rate': 'Too many uploads. Try again in a moment.',
+  'photo.err.auth': 'Your sign-in has ended. Sign in again and retry.', 'photo.err.network': 'Network problem. Try again.', 'photo.err.generic': 'Upload failed. Try again.', 'photo.err.aborted': 'Cancelled.'
 };

@@ -31,6 +31,10 @@ spring:
               uri: ${marketplace.services.trade-url}
               predicates:
                 - Path=/api/v1/offers/**,/api/v1/trades/**
+            - id: photos
+              uri: ${marketplace.services.listing-url}
+              predicates:
+                - Path=/api/v1/photos
             - id: listings
               uri: ${marketplace.services.listing-url}
               predicates:

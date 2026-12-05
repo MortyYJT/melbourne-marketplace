@@ -152,6 +152,17 @@ class GatewayAuthTests {
     }
 
     @Test
+    void photoUploadsRequireAuthenticationAndRouteToListing() {
+        client.post().uri("/api/v1/photos").contentType(org.springframework.http.MediaType.MULTIPART_FORM_DATA)
+                .exchange().expectStatus().isUnauthorized();
+        int before = API_REQUESTS.get();
+        client.post().uri("/api/v1/photos").contentType(org.springframework.http.MediaType.MULTIPART_FORM_DATA)
+                .headers(h -> h.setBearerAuth(token(claims(), KEYS))).exchange().expectStatus().isOk()
+                .expectBody().jsonPath("$.forwarded").isEqualTo(true);
+        assertThat(API_REQUESTS.get()).isEqualTo(before + 1);
+    }
+
+    @Test
     void myListingsAndListingMutationsRemainPrivate() {
         client.get().uri("/api/v1/listings/mine").exchange().expectStatus().isUnauthorized();
         client.post().uri("/api/v1/listings").exchange().expectStatus().isUnauthorized();

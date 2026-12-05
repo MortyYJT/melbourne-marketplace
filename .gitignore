@@ -20,3 +20,4 @@ deploy/prepared/
 
 # Internal working notes (handoff, decisions) stay local; they are not published.
 note/
+marketplace-listing/data/

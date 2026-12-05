@@ -17,21 +17,34 @@ import java.nio.charset.StandardCharsets;
 
 /**
  * Index creation on a busy cluster can take longer than the 2 s query budget (CI flake: create
- * waited for shard allocation). A local server that acknowledges after 2.5 s reproduces it without
- * Elasticsearch: the default path times out, the admin path does not.
+ * waited for shard allocation). A local server reproduces it without Elasticsearch: the default
+ * path times out, the admin path does not.
+ *
+ * <p>No assertion races the clock. The query-budget request is never answered until the test is
+ * over, so the client can only leave it by timing out (the timeout is detected on the I/O
+ * reactor's select tick, which can be late; a fixed 2.5 s reply could win that race). The admin
+ * request is answered after 2.5 s, longer than the 2 s query budget, and succeeds because its
+ * budget is 35 s: only a lower bound on the delay matters, so load cannot make it fail.
  */
 class SearchIndexAdminTimeoutTests {
     @Test
     void indexAdministrationOutlastsTheQuerySocketTimeout() throws Exception {
+        var neverAnswered = new java.util.concurrent.CountDownLatch(1);
         var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/", exchange -> {
             exchange.getRequestBody().readAllBytes();
+            String index = exchange.getRequestURI().getPath().substring(1);
             try {
+                if (index.equals("query-budget")) {
+                    neverAnswered.await();
+                    return;
+                }
                 Thread.sleep(2500);
             } catch (InterruptedException interrupted) {
                 Thread.currentThread().interrupt();
+            } finally {
+                if (index.equals("query-budget")) exchange.close();
             }
-            String index = exchange.getRequestURI().getPath().substring(1);
             byte[] body = ("{\"acknowledged\":true,\"shards_acknowledged\":true,\"index\":\"" + index + "\"}")
                     .getBytes(StandardCharsets.UTF_8);
             exchange.getResponseHeaders().set("Content-Type", "application/json");
@@ -49,6 +62,7 @@ class SearchIndexAdminTimeoutTests {
             assertThat(causes(failure)).as("default 2 s budget").anyMatch(SocketTimeoutException.class::isInstance);
             assertThat(new SearchIndex(es, new ObjectMapper(), null).create("ci01")).isEqualTo("listings-v1-ci01");
         } finally {
+            neverAnswered.countDown();
             server.stop(0);
         }
     }
