@@ -40,7 +40,14 @@ class T3HttpIT {
             PREWARM = Integer.getInteger("t3h.prewarmSeconds", 20);
     static final double ZIPF = Double.parseDouble(System.getProperty("t3h.zipf", "0.99")),
             BOUND_MS = Double.parseDouble(System.getProperty("t3h.p99BoundMs", "100"));
-    static final String LISTING_CPUS = "0,1", PG_CPUS = "2,3", REDIS_CPUS = "4", LOAD_CPUS = "5,6,7,8";
+    static final String LISTING_CPUS = "0,1", PG_CPUS = "2,3", LOAD_CPUS = "5,6,7,8";
+    // Defaults are the server-lite cache Redis (1 CPU here, 16 MiB, maxmemory 8mb). The equal-resources
+    // configuration gives Redis what PostgreSQL gets: 2 CPUs and 384 MiB (maxmemory 256mb).
+    static final String REDIS_CPUS = System.getProperty("t3h.redisCpus", "4"),
+            REDIS_MAXMEMORY = System.getProperty("t3h.redisMaxmemory", "8mb");
+    static final int REDIS_MEMORY_MIB = Integer.getInteger("t3h.redisMemMiB", 16);
+    // Diagnosis mode: 1 s samples of Redis, cgroups and Listing metrics plus one thread dump per step.
+    static final boolean DIAGNOSE = Boolean.getBoolean("t3h.diagnose");
     static final ObjectMapper JSON = new ObjectMapper();
 
     @Test
@@ -56,9 +63,9 @@ class T3HttpIT {
                         .withNetwork(network).withNetworkAliases("pg")
                         .withCommand("postgres", "-c", "shared_buffers=64MB", "-c", "max_connections=50",
                                 "-c", "shared_preload_libraries=pg_stat_statements", "-c", "pg_stat_statements.track=all");
-                var redis = pinned(new GenericContainer<>("redis:7.4"), REDIS_CPUS, 16)
+                var redis = pinned(new GenericContainer<>("redis:7.4"), REDIS_CPUS, REDIS_MEMORY_MIB)
                         .withNetwork(network).withNetworkAliases("redis").withExposedPorts(6379)
-                        .withCommand("redis-server", "--maxmemory", "8mb", "--maxmemory-policy", "allkeys-lru",
+                        .withCommand("redis-server", "--maxmemory", REDIS_MAXMEMORY, "--maxmemory-policy", "allkeys-lru",
                                 "--save", "", "--appendonly", "no");
                 var load = classpathContainer(network, LOAD_CPUS, 1024).withCommand("sleep", "infinity")) {
             pg.start();
@@ -91,11 +98,13 @@ class T3HttpIT {
                 String started = Instant.now().toString(), loadavg = loadAverage();
                 var cpuBefore = cpuMicros(listing);
                 long wallBefore = System.nanoTime();
+                var sampler = DIAGNOSE ? diagnose(run, listing, redis, load) : null;
                 var exec = load.execInContainer("java", "-Xmx768m", "-XX:+UseParallelGC", "-cp", CLASSPATH,
                         T3HttpLoad.class.getName(), "--url=http://listing:8080",
                         "--jdbc=jdbc:postgresql://pg:5432/test", "--redis=redis:6379", "--rate=" + rate,
                         "--warm=" + WARM, "--seconds=" + SECONDS, "--keys=" + KEYS, "--zipf=" + ZIPF,
                         "--writeEvery=" + WRITE_EVERY, "--seed=" + (1000L * repeat + rate));
+                if (sampler != null) sampler.shutdownNow();
                 double cores = (cpuMicros(listing) - cpuBefore) / 1e6 / ((System.nanoTime() - wallBefore) / 1e9);
                 String line = exec.getStdout().lines().filter(l -> l.startsWith("RESULT ")).findFirst()
                         .orElseThrow(() -> new IllegalStateException(run + " generator failed:\n" + exec.getStderr()));
@@ -124,6 +133,67 @@ class T3HttpIT {
             }
             Files.writeString(OUT.resolve("listing-" + group + "-" + repeat + ".log"), listing.getLogs());
         }
+    }
+
+    static final String DIAGNOSE_HEADER = "run,t_ms,redis_ops_per_sec,redis_commands,redis_cpu_s,redis_evicted,"
+            + "redis_used_memory,redis_clients,redis_rejected_connections,redis_error_replies,redis_cgroup_memory,"
+            + "redis_cgroup_memory_max_events,redis_cpu_usec,listing_cpu_usec,load_cpu_usec,tomcat_busy,gc_count,gc_seconds,"
+            + "hikari_pending,hikari_active,threads_live\n";
+
+    /**
+     * Samples every second while a step runs. One SIGQUIT thread dump goes to the service log
+     * about 22 s in (generator start-up plus 10 s warm-up plus ~10 s of the measured window).
+     */
+    static java.util.concurrent.ScheduledExecutorService diagnose(String run, GenericContainer<?> listing,
+            GenericContainer<?> redis, GenericContainer<?> load) throws Exception {
+        var file = OUT.resolve("diagnose.csv");
+        if (!Files.exists(file)) Files.writeString(file, DIAGNOSE_HEADER);
+        var http = java.net.http.HttpClient.newHttpClient();
+        var metrics = java.net.URI.create("http://localhost:" + listing.getMappedPort(8080) + "/actuator/prometheus");
+        long start = System.currentTimeMillis();
+        var executor = java.util.concurrent.Executors.newSingleThreadScheduledExecutor();
+        executor.scheduleAtFixedRate(() -> {
+            try {
+                var info = new HashMap<String, String>();
+                for (String line : redis.execInContainer("redis-cli", "INFO").getStdout().split("\r?\n"))
+                    if (line.contains(":")) info.put(line.substring(0, line.indexOf(':')), line.substring(line.indexOf(':') + 1));
+                var events = redis.execInContainer("cat", "/sys/fs/cgroup/memory.events").getStdout();
+                var memory = redis.execInContainer("cat", "/sys/fs/cgroup/memory.current").getStdout().trim();
+                var prom = http.send(java.net.http.HttpRequest.newBuilder(metrics).build(),
+                        java.net.http.HttpResponse.BodyHandlers.ofString()).body();
+                String row = String.join(",", run, Long.toString(System.currentTimeMillis() - start),
+                        info.get("instantaneous_ops_per_sec"), info.get("total_commands_processed"),
+                        String.format(Locale.ROOT, "%.3f", Double.parseDouble(info.get("used_cpu_sys")) + Double.parseDouble(info.get("used_cpu_user"))),
+                        info.get("evicted_keys"), info.get("used_memory"), info.get("connected_clients"),
+                        info.get("rejected_connections"), info.getOrDefault("total_error_replies", ""), memory,
+                        events.lines().filter(l -> l.startsWith("max ")).map(l -> l.substring(4)).findFirst().orElse(""),
+                        Long.toString(cpuMicros(redis)), Long.toString(cpuMicros(listing)), Long.toString(cpuMicros(load)),
+                        metric(prom, "tomcat_threads_busy_threads"), metric(prom, "jvm_gc_pause_seconds_count"),
+                        metric(prom, "jvm_gc_pause_seconds_sum"), metric(prom, "hikaricp_connections_pending"),
+                        metric(prom, "hikaricp_connections_active"), metric(prom, "jvm_threads_live_threads"));
+                Files.writeString(file, row + "\n", StandardOpenOption.APPEND);
+                if (System.currentTimeMillis() - start >= 22_000 && System.currentTimeMillis() - start < 23_000) {
+                    listing.execInContainer("sh", "-c", "kill -3 1");
+                    Files.writeString(OUT.resolve("thread-dump-marks.txt"), run + " dump at t_ms="
+                            + (System.currentTimeMillis() - start) + "\n", StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+                }
+            } catch (Exception e) {
+                // A sample that fails (container busy) is skipped, not fatal to the measurement.
+            }
+        }, 0, 1, java.util.concurrent.TimeUnit.SECONDS);
+        return executor;
+    }
+
+    /** Sum of all series of one Prometheus metric name. */
+    static String metric(String body, String name) {
+        double sum = 0;
+        boolean found = false;
+        for (String line : body.split("\n"))
+            if (line.startsWith(name + "{") || line.startsWith(name + " ")) {
+                sum += Double.parseDouble(line.substring(line.lastIndexOf(' ') + 1));
+                found = true;
+            }
+        return found ? String.format(Locale.ROOT, "%.3f", sum) : "";
     }
 
     static final String CLASSPATH = "/app/classes:/app/test-classes:/app/lib/*";
@@ -158,7 +228,7 @@ class T3HttpIT {
                         "--marketplace.governance.enabled=false", "--marketplace.mq.enabled=false",
                         "--management.tracing.enabled=false", "--marketplace.internal-token=t3-local-only",
                         "--marketplace.auth.jwk-set-uri=http://localhost:9/jwks",
-                        "--logging.level.root=WARN",
+                        "--logging.level.root=WARN", "--server.tomcat.mbeanregistry.enabled=" + DIAGNOSE,
                         "--t3.group=" + group, "--t3.variant=" + !group.equals("E"))
                 .waitingFor(Wait.forHttp("/actuator/health").forPort(8080).withStartupTimeout(Duration.ofMinutes(2)));
     }
@@ -195,9 +265,10 @@ class T3HttpIT {
     void environment(PostgreSQLContainer<?> pg, GenericContainer<?> redis) throws Exception {
         Files.writeString(OUT.resolve("environment.txt"), "java=" + System.getProperty("java.runtime.version")
                 + "\nlayout=Listing service container (eclipse-temurin:21-jre, cpuset " + LISTING_CPUS
-                + ", 384 MiB, -Xmx160m SerialGC ActiveProcessorCount=2, Tomcat 50, Hikari 5) <- HTTP <- generator container (own JVM, cpuset "
-                + LOAD_CPUS + "); PG cpuset " + PG_CPUS + " 384 MiB shared_buffers=64MB pg_stat_statements; Redis cpuset "
-                + REDIS_CPUS + " 16 MiB maxmemory 8mb allkeys-lru"
+                + ", 384 MiB, -Xmx160m SerialGC ActiveProcessorCount=2, Tomcat 50, Hikari 5; Redisson timeout 300 ms, retries 0, pool 64)"
+                + " <- HTTP <- generator container (own JVM, cpuset " + LOAD_CPUS + "); PG cpuset " + PG_CPUS
+                + " 384 MiB shared_buffers=64MB pg_stat_statements; Redis cpuset " + REDIS_CPUS + " " + REDIS_MEMORY_MIB
+                + " MiB maxmemory " + REDIS_MAXMEMORY + " allkeys-lru; diagnose=" + DIAGNOSE
                 + "\npath=generator -> Listing GET /api/v1/listings/{id} directly (no gateway); Listing governance (hot keys) off"
                 + "\ngroups=" + GROUPS + " keys=" + KEYS + " zipf=" + ZIPF + " write_every=" + WRITE_EVERY
                 + " (writes = " + String.format(Locale.ROOT, "%.1f", 100.0 / WRITE_EVERY) + "% of arrivals, Zipf-chosen keys)"
