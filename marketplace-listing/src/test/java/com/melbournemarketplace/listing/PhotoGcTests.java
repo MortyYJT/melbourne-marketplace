@@ -24,6 +24,10 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.reset;
 import org.springframework.test.web.servlet.MockMvc;
 
 @SpringBootTest
@@ -33,6 +37,9 @@ class PhotoGcTests extends ListingInfrastructureTest {
     @Autowired ObjectMapper json;
     @Autowired JdbcTemplate jdbc;
     @Autowired PhotoGc gc;
+    @Autowired PhotoMapper photoMapper;
+    @Autowired PhotoRegistry registry;
+    @MockitoSpyBean PhotoStore store;
 
     @DynamicPropertySource
     static void photos(DynamicPropertyRegistry properties) {
@@ -146,5 +153,49 @@ class PhotoGcTests extends ListingInfrastructureTest {
         gc.collect();
         assertThat(jdbc.queryForObject("SELECT count(*) FROM listing_photos WHERE id=?", Integer.class, drifted)).isEqualTo(1);
         assertThat(gone(other)).isTrue();
+    }
+
+    @Test
+    void aListingAttachedAfterTheCandidatesWereChosenKeepsItsPhoto() throws Exception {
+        UUID seller = Ids.newId();
+        UUID photo = photo(seller, 100);
+        assertThat(photoMapper.expiredUnreferenced()).contains(photo);       // the GC has picked it ...
+        listing(seller, photo);                                              // ... then a seller attaches it
+        assertThat(registry.deleteIfUnreferenced(photo)).isFalse();          // the delete re-checks and refuses
+        assertThat(exists(photo)).isTrue();
+        jdbc.update("UPDATE listings SET archived=true, updated_at=clock_timestamp() - interval '31 days' WHERE image_refs @> ARRAY[?::text]", "p/" + photo + ".jpg");
+        assertThat(registry.deleteIfUnreferenced(photo)).isTrue();           // once it is really unreferenced it goes
+    }
+
+    @Test
+    void onePhotoThatCannotBeRemovedDoesNotStopTheRun() throws Exception {
+        UUID seller = Ids.newId();
+        UUID stuck = photo(seller, 100), other = photo(seller, 100);
+        doThrow(new java.io.IOException("disk says no")).when(store).delete(eq(stuck));
+        try {
+            gc.collect();
+        } finally {
+            reset(store);
+        }
+        assertThat(gone(other)).isTrue();                                    // the rest of the batch was handled
+        // The stuck photo's row is gone (row first) and its files, now without a row, were swept in the same run.
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM listing_photos WHERE id=?", Integer.class, stuck)).isZero();
+        assertThat(file(stuck)).doesNotExist();
+    }
+
+    @Test
+    void aDirectoryWithAPhotoNameDoesNotBreakTheSweep() throws Exception {
+        UUID name = Ids.newId();
+        Files.createDirectories(file(name).resolve("inner"));                 // a non-empty directory called <uuid>.jpg
+        Files.writeString(file(name).resolve("inner/keep.txt"), "x");
+        age(file(name), 30);
+        UUID seller = Ids.newId();
+        UUID stale = photo(seller, 25);
+        gc.collect();
+        assertThat(file(name)).isDirectory();
+        assertThat(gone(stale)).isTrue();                                    // later steps still ran
+        Files.delete(file(name).resolve("inner/keep.txt"));
+        Files.delete(file(name).resolve("inner"));
+        Files.delete(file(name));
     }
 }

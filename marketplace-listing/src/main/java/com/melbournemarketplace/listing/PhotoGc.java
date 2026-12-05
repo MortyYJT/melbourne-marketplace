@@ -2,6 +2,7 @@ package com.melbournemarketplace.listing;
 
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -28,39 +29,57 @@ class PhotoGc {
     private static final Pattern PHOTO_FILE = Pattern.compile("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(-t)?\\.jpg");
 
     private final PhotoMapper photos;
+    private final PhotoRegistry registry;
     private final PhotoStore store;
     private final PhotoMetrics metrics;
 
-    PhotoGc(PhotoMapper photos, PhotoStore store, PhotoMetrics metrics) {
-        this.photos = photos; this.store = store; this.metrics = metrics;
+    PhotoGc(PhotoMapper photos, PhotoRegistry registry, PhotoStore store, PhotoMetrics metrics) {
+        this.photos = photos; this.registry = registry; this.store = store; this.metrics = metrics;
     }
 
     @Scheduled(initialDelayString = "${marketplace.photos.gc.initial-delay:PT30S}", fixedDelayString = "${marketplace.photos.gc.interval:PT1H}")
     void collect() throws IOException {
-        var expired = photos.expiredUnreferenced();
-        for (UUID id : expired) {
-            // Files first: if the row delete fails, the next run finishes the job.
-            store.delete(id);
-            photos.delete(id);
+        int removed = 0, failed = 0;
+        for (UUID id : photos.expiredUnreferenced()) {
+            // One bad photo must not stop the run (it would sort first again next time and block every later one).
+            try {
+                // Row first, atomically with the "still unreferenced" check; leftover files of a failed delete
+                // have no row and are swept below.
+                if (registry.deleteIfUnreferenced(id)) {
+                    removed++;
+                    store.delete(id);
+                }
+            } catch (IOException | RuntimeException e) {
+                failed++;
+                log.warn("Photo GC could not remove {}: {}", id, e.toString());
+            }
         }
-        metrics.gcDeleted(expired.size());
+        metrics.gcDeleted(removed);
         var known = new HashSet<>(photos.allIds());
         sweep("p", name -> !PHOTO_FILE.matcher(name).matches() || known.contains(UUID.fromString(name.substring(0, 36))));
         sweep("tmp", name -> false);
         int missing = (int) known.stream().filter(id -> !Files.exists(store.file(id, false))).count();
         if (missing > 0) log.warn("{} registered photos have no file (volume restored from an older backup?)", missing);
         metrics.storedBytes(photos.totalBytes());
-        log.info("Photo GC removed {} photos", expired.size());
+        log.info("Photo GC removed {} photos, {} failed", removed, failed);
     }
 
+    /** Deletes regular files without a row after the grace period; directories and unreadable entries are left alone. */
     private void sweep(String directory, Predicate<String> keep) throws IOException {
         Path dir = store.root().resolve(directory);
         if (!Files.isDirectory(dir)) return;
         Instant cutoff = Instant.now().minus(GRACE_HOURS, ChronoUnit.HOURS);
         try (Stream<Path> files = Files.list(dir)) {
             for (Path file : files.toList()) {
-                String name = file.getFileName().toString();
-                if (!keep.test(name) && Files.getLastModifiedTime(file).toInstant().isBefore(cutoff)) Files.deleteIfExists(file);
+                try {
+                    String name = file.getFileName().toString();
+                    if (Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS) && !keep.test(name)
+                            && Files.getLastModifiedTime(file).toInstant().isBefore(cutoff)) {
+                        Files.deleteIfExists(file);
+                    }
+                } catch (IOException | RuntimeException e) {
+                    log.warn("Photo GC could not sweep {}: {}", file.getFileName(), e.toString());
+                }
             }
         }
     }

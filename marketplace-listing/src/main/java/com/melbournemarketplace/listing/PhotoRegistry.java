@@ -15,15 +15,16 @@ class PhotoRegistry {
     private final PhotoMapper photos;
     private final PhotoStore store;
     private final PhotoMetrics metrics;
-    private final long maxBytes, minFreeBytes;
+    private final long maxBytes, minFreeBytes, maxBytesPerSeller;
     private final int maxPerSeller;
 
     PhotoRegistry(PhotoMapper photos, PhotoStore store, PhotoMetrics metrics,
                   @Value("${marketplace.photos.max-bytes}") long maxBytes,
                   @Value("${marketplace.photos.min-free-bytes}") long minFreeBytes,
+                  @Value("${marketplace.photos.max-bytes-per-seller}") long maxBytesPerSeller,
                   @Value("${marketplace.photos.max-per-seller}") int maxPerSeller) {
         this.photos = photos; this.store = store; this.metrics = metrics;
-        this.maxBytes = maxBytes; this.minFreeBytes = minFreeBytes; this.maxPerSeller = maxPerSeller;
+        this.maxBytes = maxBytes; this.minFreeBytes = minFreeBytes; this.maxBytesPerSeller = maxBytesPerSeller; this.maxPerSeller = maxPerSeller;
     }
 
     /**
@@ -41,7 +42,8 @@ class PhotoRegistry {
             return PhotoStored.of(existing.id(), existing.bytes(), existing.width(), existing.height());
         }
         int bytes = parts.imageBytes() + parts.thumbBytes();
-        if (photos.countBySeller(seller) >= maxPerSeller) {
+        // Bytes per seller as well as count: a few accounts pinning photos to listings must not fill the global cap.
+        if (photos.countBySeller(seller) >= maxPerSeller || photos.bytesBySeller(seller) + bytes > maxBytesPerSeller) {
             throw new BusinessException(ErrorCode.PHOTO_QUOTA_EXCEEDED, "Photo limit for this account has been reached.");
         }
         long total = photos.totalBytes() + bytes;
@@ -52,6 +54,17 @@ class PhotoRegistry {
         photos.insert(id, seller, key, hash, bytes, parts.width(), parts.height());
         metrics.storedBytes(total);
         return PhotoStored.of(id, bytes, parts.width(), parts.height());
+    }
+
+    /**
+     * Deletes one expired photo row unless a listing references it. Runs under the same lock as uploads and returns
+     * whether it deleted; the caller then removes the files. The check and the delete are one statement, so a listing
+     * attached since the garbage collector chose its candidates keeps its photo.
+     */
+    @Transactional
+    boolean deleteIfUnreferenced(UUID id) {
+        photos.lockQuota();
+        return photos.deleteUnreferenced(id) != null;
     }
 
     /** Sanitised temp files of one upload; sizes are those of the sanitised output. */

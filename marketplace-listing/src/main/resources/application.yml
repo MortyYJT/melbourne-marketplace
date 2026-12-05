@@ -42,6 +42,7 @@ marketplace:
     max-bytes: ${MARKETPLACE_PHOTOS_MAX_BYTES:314572800}
     min-free-bytes: ${MARKETPLACE_PHOTOS_MIN_FREE_BYTES:1610612736}
     max-per-seller: ${MARKETPLACE_PHOTOS_MAX_PER_SELLER:100}
+    max-bytes-per-seller: ${MARKETPLACE_PHOTOS_MAX_BYTES_PER_SELLER:31457280}
 logging:
   structured:
     format:

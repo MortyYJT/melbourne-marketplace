@@ -65,6 +65,9 @@ class PhotoUploadTests extends ListingInfrastructureTest {
         assertThat(row.get("seller_id")).isEqualTo(seller);
         assertThat(((Number) row.get("bytes")).longValue()).isEqualTo(body.path("bytes").asLong());
         assertThat(tmpFiles()).isEqualTo(tmpBefore);
+        // Permissions are set by the service, not the umask: nginx reads, nobody else writes.
+        assertThat(java.nio.file.attribute.PosixFilePermissions.toString(Files.getPosixFilePermissions(file))).isEqualTo("rw-r--r--");
+        assertThat(java.nio.file.attribute.PosixFilePermissions.toString(Files.getPosixFilePermissions(file.getParent()))).isEqualTo("rwxr-xr-x");
     }
 
     @Test

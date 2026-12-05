@@ -67,4 +67,31 @@ class PhotoCapsTests extends ListingInfrastructureTest {
         mvc.perform(PhotoTestSupport.upload(firstSeller, firstKey, JpegFixtures.jpeg(64, 48), JpegFixtures.jpeg(16, 12)))
                 .andExpect(status().isCreated()).andExpect(content().json(first, true));
     }
+
+    @Test
+    void concurrentUploadsWithDistinctKeysCannotOvershootTheCaps() throws Exception {
+        UUID seller = Ids.newId();
+        byte[] image = JpegFixtures.jpeg(40, 30), thumb = JpegFixtures.jpeg(16, 12);
+        for (UUID owner : new UUID[] {seller, null}) {    // first: one seller (count cap 3); then many sellers (global byte cap)
+            jdbc.update("DELETE FROM listing_photos");
+            var barrier = new java.util.concurrent.CyclicBarrier(10);
+            var pool = java.util.concurrent.Executors.newFixedThreadPool(10);
+            try {
+                var futures = java.util.stream.IntStream.range(0, 10).mapToObj(i -> pool.submit(() -> {
+                    barrier.await();
+                    UUID who = owner != null ? owner : Ids.newId();
+                    return mvc.perform(PhotoTestSupport.upload(who, UUID.randomUUID(), image, thumb)).andReturn().getResponse().getStatus();
+                })).toList();
+                var statuses = new java.util.ArrayList<Integer>();
+                for (var future : futures) statuses.add(future.get());
+                assertThat(statuses).allMatch(code -> code == 201 || code == 409 || code == 507);
+                if (owner != null) assertThat(statuses.stream().filter(code -> code == 201).count()).isEqualTo(3);
+                else assertThat(statuses).as("ten photos do not fit the global cap").contains(507);
+            } finally {
+                pool.shutdownNow();
+            }
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM listing_photos", Integer.class)).isLessThanOrEqualTo(owner != null ? 3 : 10);
+            assertThat(jdbc.queryForObject("SELECT COALESCE(sum(bytes), 0) FROM listing_photos", Long.class)).isLessThanOrEqualTo(MAX_BYTES);
+        }
+    }
 }

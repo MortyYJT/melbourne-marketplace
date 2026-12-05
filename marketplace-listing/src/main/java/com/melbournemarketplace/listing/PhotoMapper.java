@@ -19,6 +19,9 @@ interface PhotoMapper {
     @Select("SELECT count(*) FROM listing_photos WHERE seller_id=#{seller}")
     int countBySeller(@Param("seller") UUID seller);
 
+    @Select("SELECT COALESCE(sum(bytes), 0) FROM listing_photos WHERE seller_id=#{seller}")
+    long bytesBySeller(@Param("seller") UUID seller);
+
     @Select("SELECT COALESCE(sum(bytes), 0) FROM listing_photos")
     long totalBytes();
 
@@ -33,7 +36,8 @@ interface PhotoMapper {
     /**
      * Photos older than the grace period that no listing still needs. A listing needs its photos
      * unless it was archived more than 30 days ago (archive is final in v1, but the owner can
-     * still read an archived listing for a while).
+     * still read an archived listing for a while). Only a candidate list: {@link #deleteUnreferenced}
+     * re-checks each one when it deletes it.
      */
     @Select("""
             WITH needed AS (
@@ -46,8 +50,16 @@ interface PhotoMapper {
             """)
     List<UUID> expiredUnreferenced();
 
-    @Delete("DELETE FROM listing_photos WHERE id=#{id}")
-    void delete(@Param("id") UUID id);
+    /** Deletes the row only if it is still expired and unreferenced; returns the id when it did, else null. */
+    @Select("""
+            DELETE FROM listing_photos p
+            WHERE p.id = #{id} AND p.created_at < clock_timestamp() - interval '24 hours'
+                AND NOT EXISTS (SELECT 1 FROM listings l
+                    WHERE l.image_refs @> ARRAY['p/' || p.id || '.jpg']
+                        AND (NOT l.archived OR l.updated_at > clock_timestamp() - interval '30 days'))
+            RETURNING p.id
+            """)
+    UUID deleteUnreferenced(@Param("id") UUID id);
 
     @Select("SELECT id FROM listing_photos")
     List<UUID> allIds();
