@@ -6,6 +6,8 @@ of the Maven artifact version. See the [release steps](deploy/README.md#release-
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-05
+
 ### Changed
 - The site reads as a normally used marketplace: sample badges, banner and notes, the `[Sample] ` marker
   handling, and every "simulated"/portfolio wording are gone. The footer is a plain product footer.
@@ -148,7 +150,8 @@ of the Maven artifact version. See the [release steps](deploy/README.md#release-
 - First server deployment and correlated firewall errors.
 - Deployed commit: `f238bfa`.
 
-[Unreleased]: https://github.com/MortyYJT/melbourne-marketplace/compare/v0.11.0...HEAD
+[Unreleased]: https://github.com/MortyYJT/melbourne-marketplace/compare/v0.12.0...HEAD
+[0.12.0]: https://github.com/MortyYJT/melbourne-marketplace/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/MortyYJT/melbourne-marketplace/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/MortyYJT/melbourne-marketplace/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/MortyYJT/melbourne-marketplace/compare/v0.8.0...v0.9.0
