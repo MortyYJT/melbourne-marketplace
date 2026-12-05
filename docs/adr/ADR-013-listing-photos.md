@@ -241,10 +241,11 @@ deleting the same things is harmless):
    listing). One SQL statement finds up to 500 candidate photos older than **24 h** that nobody needs.
 2. For each candidate, under the upload advisory lock: `DELETE … WHERE id=? AND still expired AND NOT
    EXISTS (referencing listing) RETURNING id`, then delete the files of a returned id. The re-check
-   and the delete are one statement, so a listing attached after the candidates were chosen keeps its
-   photo. (A listing transaction that has inserted the ref but not yet committed is invisible to it;
-   that window is milliseconds on a photo that is already over 24 h old, and the UI shows the
-   placeholder for a missing file.) An error on one photo is logged and the run goes on; if the files
+   and the delete are one statement, so a listing committed after the candidates were chosen keeps its
+   photo. This **narrows** the race, it does not close it: listing writes do not take the advisory lock,
+   so a listing transaction that has inserted the ref but not yet committed is invisible to the delete.
+   That window is microseconds to milliseconds on a photo that is already over 24 h old, and the UI
+   shows the placeholder for a missing file. An error on one photo is logged and the run goes on; if the files
    of a deleted row cannot be removed, the next sweep (step 3) does it. Directories are never deleted.
 3. Sweep `p/` for files with no row older than 24 h, and `tmp/` for anything older than 24 h
    (crash leftovers). Names that are not `<uuid>[-t].jpg` are left alone.

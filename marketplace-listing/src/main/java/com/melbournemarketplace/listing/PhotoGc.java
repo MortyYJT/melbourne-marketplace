@@ -43,7 +43,8 @@ class PhotoGc {
         for (UUID id : photos.expiredUnreferenced()) {
             // One bad photo must not stop the run (it would sort first again next time and block every later one).
             try {
-                // Row first, atomically with the "still unreferenced" check; leftover files of a failed delete
+                // Row first, in one statement with the "still unreferenced" check (this narrows the race with a listing that
+                // attaches the photo, it does not close it: listing writes do not take the advisory lock); leftover files of a failed delete
                 // have no row and are swept below.
                 if (registry.deleteIfUnreferenced(id)) {
                     removed++;
