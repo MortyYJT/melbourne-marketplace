@@ -109,6 +109,50 @@ class GatewayGovernanceTests {
     }
 
     @Test
+    void photoUploadsHaveTheirOwnPerUserBucketThatOtherWritesDoNotShare() {
+        try (var redis = new GenericContainer<>("redis:7.4").withExposedPorts(6379)) {
+            redis.start();
+            var configuration = new GatewayGovernance();
+            var factory = configuration.limiterConnectionFactory(
+                    "redis://" + redis.getHost() + ":" + redis.getMappedPort(6379), "");
+            factory.afterPropertiesSet();
+            factory.start();
+            var meters = new SimpleMeterRegistry();
+            try {
+                var bucket = new GatewayTokenBucket(new ReactiveStringRedisTemplate(factory));
+                var admission = configuration.admission(bucket, problems, meters, false);
+                var user = UUID.randomUUID().toString();
+                java.util.function.Function<String, org.springframework.web.server.ServerWebExchange> post = path ->
+                        MockServerWebExchange.from(MockServerHttpRequest.post(path)
+                                        .remoteAddress(new InetSocketAddress("192.0.2.9", 12345)))
+                                .mutate().principal(Mono.just(() -> user)).build();
+                var forwarded = new AtomicInteger();
+                for (int i = 0; i < 12; i++) {
+                    admission.filter(post.apply("/api/v1/photos"), exchange -> {
+                        forwarded.incrementAndGet();
+                        return Mono.empty();
+                    }).block();
+                }
+                assertThat(forwarded).hasValue(12);
+                var rejected = post.apply("/api/v1/photos");
+                admission.filter(rejected, exchange -> Mono.error(new AssertionError("must not proxy"))).block();
+                assertThat(rejected.getResponse().getStatusCode().value()).isEqualTo(429);
+                assertThat(Long.parseLong(rejected.getResponse().getHeaders().getFirst("Retry-After"))).isBetween(1L, 2L);
+                assertThat(meters.get("marketplace.limiter.rejected").tag("tier", "upload").counter().count()).isEqualTo(1);
+                // Listing edits by the same user still pass: the upload bucket is only for uploads.
+                admission.filter(post.apply("/api/v1/listings"), exchange -> {
+                    forwarded.incrementAndGet();
+                    return Mono.empty();
+                }).block();
+                assertThat(forwarded).hasValue(13);
+            } finally {
+                meters.close();
+                factory.destroy();
+            }
+        }
+    }
+
+    @Test
     void redisUnavailableFailsOpenForAuthAndCountsUnavailableSeparately() {
         var configuration = new GatewayGovernance();
         // Port 1 refuses connections; use the production connection/command/deadline settings.

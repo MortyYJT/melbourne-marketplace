@@ -76,7 +76,7 @@ class GatewayGovernance {
             MeterRegistry meters,
             @Value("${marketplace.governance.trust-proxy:false}") boolean trustProxy) {
         FlowRuleManager.loadRules(
-                List.of(rule("auth", 20), rule("reads", 200), rule("writes", 50)));
+                List.of(rule("auth", 20), rule("reads", 200), rule("writes", 50), rule("upload", 20)));
         return new Admission(bucket, problems, meters, trustProxy);
     }
 
@@ -123,9 +123,11 @@ class GatewayGovernance {
             String tier =
                     path.startsWith("/api/v1/auth/")
                             ? "auth"
-                            : exchange.getRequest().getMethod() == HttpMethod.GET
-                                    ? "reads"
-                                    : "writes";
+                            : path.equals("/api/v1/photos")
+                                    ? "upload"
+                                    : exchange.getRequest().getMethod() == HttpMethod.GET
+                                            ? "reads"
+                                            : "writes";
             return Mono.defer(
                     () -> {
                         try (var entry = SphU.entry("gateway." + tier)) {
@@ -169,6 +171,12 @@ class GatewayGovernance {
                         };
                 keys.add("gov:v1:auth:" + operation + ":" + identity);
                 limits.add(limit);
+            }
+            if (tier.equals("upload")) {
+                // A listing takes up to 6 photos, one request each: allow about two listings'
+                // worth in a burst, then 30 uploads a minute.
+                keys.add("gov:v1:upload:" + identity);
+                limits.add(new GatewayTokenBucket.Limit(.5, 12));
             }
             if (degraded) {
                 long until = skipUntil.get(), now = nanos.getAsLong();
