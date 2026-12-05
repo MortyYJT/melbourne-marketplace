@@ -76,7 +76,7 @@ class GatewayGovernance {
             MeterRegistry meters,
             @Value("${marketplace.governance.trust-proxy:false}") boolean trustProxy) {
         FlowRuleManager.loadRules(
-                List.of(rule("auth", 20), rule("reads", 200), rule("writes", 50), rule("upload", 20)));
+                List.of(rule("auth", 20), rule("reads", 200), rule("writes", 50), rule("upload", 30)));
         return new Admission(bucket, problems, meters, trustProxy);
     }
 
@@ -118,7 +118,7 @@ class GatewayGovernance {
         public Mono<Void> filter(
                 ServerWebExchange exchange,
                 org.springframework.cloud.gateway.filter.GatewayFilterChain chain) {
-            String path = exchange.getRequest().getPath().value();
+            String path = normalise(exchange.getRequest().getPath().value());
             if (!path.startsWith("/api/v1/")) return chain.filter(exchange);
             String tier =
                     path.startsWith("/api/v1/auth/")
@@ -130,9 +130,13 @@ class GatewayGovernance {
                                             : "writes";
             return Mono.defer(
                     () -> {
-                        try (var entry = SphU.entry("gateway." + tier)) {
-                        } catch (BlockException exception) {
-                            return reject(exchange, tier, 1);
+                        // Uploads draw on the global cap only after their per-user bucket admitted them (see proceed):
+                        // one user hammering the endpoint must not use up the cap for everyone else.
+                        if (!tier.equals("upload")) {
+                            try (var entry = SphU.entry("gateway." + tier)) {
+                            } catch (BlockException exception) {
+                                return reject(exchange, tier, 1);
+                            }
                         }
                         String ip = clientIp(exchange, trustProxy);
                         return exchange.getPrincipal()
@@ -182,7 +186,7 @@ class GatewayGovernance {
                 long until = skipUntil.get(), now = nanos.getAsLong();
                 if (now - until < 0 || !skipUntil.compareAndSet(until, now + DEADLINE.toNanos())) {
                     meters.counter("marketplace.limiter.unavailable", "tier", tier).increment();
-                    return chain.filter(exchange);
+                    return proceed(exchange, chain, tier);
                 }
             }
             return bucket.take(keys, limits)
@@ -200,7 +204,20 @@ class GatewayGovernance {
                             wait ->
                                     wait > 0
                                             ? reject(exchange, tier, wait)
-                                            : chain.filter(exchange));
+                                            : proceed(exchange, chain, tier));
+        }
+
+        private Mono<Void> proceed(
+                ServerWebExchange exchange,
+                org.springframework.cloud.gateway.filter.GatewayFilterChain chain,
+                String tier) {
+            if (tier.equals("upload")) {
+                try (var entry = SphU.entry("gateway.upload")) {
+                } catch (BlockException exception) {
+                    return reject(exchange, tier, 1);
+                }
+            }
+            return chain.filter(exchange);
         }
 
         Mono<Void> reject(ServerWebExchange exchange, String tier, long wait) {
@@ -211,6 +228,15 @@ class GatewayGovernance {
                     ErrorCode.RATE_LIMITED,
                     "Request rate exceeded; retry after the indicated delay.");
         }
+    }
+
+    /**
+     * The path as route matching sees it: without a trailing slash and without ;path parameters, so that
+     * "/api/v1/photos/" and "/api/v1/photos;x=1" reach the same route and the same tier as "/api/v1/photos".
+     */
+    static String normalise(String path) {
+        String clean = path.replaceAll(";[^/]*", "");
+        return clean.length() > 1 && clean.endsWith("/") ? clean.substring(0, clean.length() - 1) : clean;
     }
 
     static String clientIp(ServerWebExchange exchange, boolean trustProxy) {

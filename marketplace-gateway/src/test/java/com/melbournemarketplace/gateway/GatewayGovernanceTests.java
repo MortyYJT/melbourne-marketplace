@@ -153,6 +153,57 @@ class GatewayGovernanceTests {
     }
 
     @Test
+    void uploadPathVariantsShareTheUploadBucketAndAFloodingUserDoesNotUseUpTheGlobalCap() {
+        try (var redis = new GenericContainer<>("redis:7.4").withExposedPorts(6379)) {
+            redis.start();
+            var configuration = new GatewayGovernance();
+            var factory = configuration.limiterConnectionFactory(
+                    "redis://" + redis.getHost() + ":" + redis.getMappedPort(6379), "");
+            factory.afterPropertiesSet();
+            factory.start();
+            var meters = new SimpleMeterRegistry();
+            try {
+                var bucket = new GatewayTokenBucket(new ReactiveStringRedisTemplate(factory));
+                var admission = configuration.admission(bucket, problems, meters, false);
+                java.util.function.BiFunction<String, String, org.springframework.web.server.ServerWebExchange> post = (path, user) ->
+                        MockServerWebExchange.from(MockServerHttpRequest.post(path)
+                                        .remoteAddress(new InetSocketAddress("192.0.2.10", 12345)))
+                                .mutate().principal(Mono.just(() -> user)).build();
+                var flooder = UUID.randomUUID().toString();
+                var forwarded = new AtomicInteger();
+                // The bucket holds 12; every spelling of the path draws from it, so the 13th is rejected whichever it is.
+                String[] spellings = {"/api/v1/photos", "/api/v1/photos/", "/api/v1/photos;x=1", "/api/v1/photos/;y"};
+                for (int i = 0; i < 12; i++) {
+                    admission.filter(post.apply(spellings[i % spellings.length], flooder), exchange -> {
+                        forwarded.incrementAndGet();
+                        return Mono.empty();
+                    }).block();
+                }
+                assertThat(forwarded).hasValue(12);
+                for (String spelling : spellings) {
+                    var rejected = post.apply(spelling, flooder);
+                    admission.filter(rejected, exchange -> Mono.error(new AssertionError("must not proxy " + spelling))).block();
+                    assertThat(rejected.getResponse().getStatusCode().value()).as(spelling).isEqualTo(429);
+                }
+                // Dozens of rejected requests later, another user's upload still gets through: the flood never reached the
+                // global upload cap (30 per second, shared with the test above), which only counts requests their own bucket let in.
+                for (int i = 0; i < 40; i++) {
+                    admission.filter(post.apply("/api/v1/photos", flooder), exchange -> Mono.empty()).block();
+                }
+                var other = post.apply("/api/v1/photos", UUID.randomUUID().toString());
+                admission.filter(other, exchange -> {
+                    forwarded.incrementAndGet();
+                    return Mono.empty();
+                }).block();
+                assertThat(forwarded).hasValue(13);
+            } finally {
+                meters.close();
+                factory.destroy();
+            }
+        }
+    }
+
+    @Test
     void redisUnavailableFailsOpenForAuthAndCountsUnavailableSeparately() {
         var configuration = new GatewayGovernance();
         // Port 1 refuses connections; use the production connection/command/deadline settings.
