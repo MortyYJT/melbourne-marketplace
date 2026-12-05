@@ -1,5 +1,5 @@
 // Chinese (Simplified) UI strings: the default language. Keys mirror en.js (scripts/tests/i18n-keys.mjs checks it).
-// {name} is replaced by a parameter. Plain words only: no internal terms (payment is always "模拟付款").
+// {name} is replaced by a parameter. Plain words only: no internal terms.
 export default {
   'lang.name': '中文', 'lang.label': '语言',
   'brand': '墨尔本集市', 'brand.short': '墨尔本集市',
@@ -14,7 +14,7 @@ export default {
   'toast.welcome': '欢迎回来。', 'toast.accountReady': '账号已创建。', 'toast.signedOut': '你已退出登录。', 'toast.sessionEnded': '登录已过期，请重新登录。',
   'toast.offerSent': '出价已发送，卖家会尽快回复。', 'toast.offerWithdrawn': '出价已撤回。',
   'toast.saved': '已保存。', 'toast.published': '已发布。', 'toast.unpublished': '已下架。',
-  'toast.accepted': '已接受出价，交易已创建。', 'toast.rejected': '已婉拒出价。', 'toast.paid': '模拟付款完成。', 'toast.confirmed': '已确认交接。', 'toast.cancelled': '交易已取消。',
+  'toast.accepted': '已接受出价，交易已创建。', 'toast.rejected': '已婉拒出价。', 'toast.paid': '已确认付款。', 'toast.confirmed': '已确认交接。', 'toast.cancelled': '交易已取消。',
 
   'auth.welcome': '欢迎', 'auth.reasonOffer': '登录后即可出价', 'auth.reasonSell': '登录后即可发布商品',
   'auth.signin': '登录', 'auth.register': '注册', 'auth.email': '邮箱', 'auth.password': '密码', 'auth.displayName': '昵称',
@@ -46,18 +46,18 @@ export default {
   'panel.signedOut': '标价 {price}。登录后即可向卖家出价。', 'panel.signInToOffer': '登录后出价', 'panel.offerNow': '我要出价',
   'panel.sold': '这件商品已售出。', 'panel.findSimilar': '看看类似商品',
   'panel.busy': '有人正在购买这件商品。如果交易没有成功，它可能会重新上架，请稍后再来看看。',
-  'panel.yourOffer': '你的出价', 'panel.asking': '标价 {price}', 'panel.send': '发送出价', 'panel.note': '出价不会锁定商品，也不会扣款：付款是模拟的。', 'panel.withdraw': '撤回出价',
-  'panel.goPay': '去付款', 'panel.goConfirm': '去确认交接', 'panel.viewTrade': '查看交易',
+  'panel.yourOffer': '你的出价', 'panel.asking': '标价 {price}', 'panel.send': '发送出价', 'panel.note': '出价不会锁定商品。卖家接受后，你直接向卖家付款（当面或转账），再在这里确认。', 'panel.withdraw': '撤回出价',
+  'panel.goPay': '去确认付款', 'panel.goConfirm': '去确认交接', 'panel.viewTrade': '查看交易',
   'panel.askingPrice': '标价',
   'offer.OPEN.title': '已出价', 'offer.OPEN.text': '等待卖家回复。出价不会锁定商品。',
   'offer.REJECTED.title': '卖家婉拒了出价', 'offer.REJECTED.text': '卖家没有接受这次出价，你可以重新出价。',
   'offer.WITHDRAWN.title': '出价已撤回', 'offer.WITHDRAWN.text': '你已撤回这次出价。',
   'offer.EXPIRED.title': '出价已过期', 'offer.EXPIRED.text': '这次出价已不再有效。',
   'offer.ACCEPTED.title': '出价已被接受', 'offer.ACCEPTED.text': '正在为你创建交易…', 'offer.closed': '出价已结束',
-  'trade.RESERVED.title': '卖家已接受，商品已为你预订', 'trade.RESERVED.text': '下一步：模拟付款（不会产生真实扣款）。',
-  'trade.PAID_SIMULATED.title': '已模拟付款', 'trade.PAID_SIMULATED.text': '下一步：与卖家见面，双方各自确认交接。',
+  'trade.RESERVED.title': '卖家已接受，商品已为你预订', 'trade.RESERVED.text': '下一步：当面或转账向卖家付款，然后在这里点「确认已付款」。',
+  'trade.PAID_SIMULATED.title': '买家已确认付款', 'trade.PAID_SIMULATED.text': '下一步：与卖家交接商品，双方各自确认交接。',
   'trade.COMPLETED.title': '交易完成', 'trade.COMPLETED.text': '商品归你了，好好享用。',
-  'trade.CANCELLED.title': '交易已取消', 'trade.CANCELLED.text': '这笔交易已取消，模拟付款已退回。', 'trade.progress': '交易进行中',
+  'trade.CANCELLED.title': '交易已取消', 'trade.CANCELLED.text': '这笔交易已取消。已付的款项由买卖双方自行结算。', 'trade.progress': '交易进行中',
 
   'err.OFFER_ALREADY_OPEN': '你已经对这件商品有一个进行中的出价。', 'err.LISTING_LOCKED': '这件商品刚刚被别人预订了。', 'err.LISTING_SOLD': '这件商品已售出。',
   'err.UNAUTHENTICATED': '请先登录。', 'err.RATE_LIMITED': '操作太快了，请稍等片刻再试。', 'err.notFound': '找不到内容，它可能已被删除。',
@@ -77,16 +77,16 @@ export default {
 
   'deals.title': '我的交易', 'deals.buyer': '我买的', 'deals.seller': '我卖的', 'deals.role': '身份',
   'deals.offers': '出价', 'deals.trades': '交易', 'deals.noOffers': '还没有出价。', 'deals.noTrades': '还没有交易。', 'deals.signIn': '登录后查看你的出价和交易。', 'deals.errorTitle': '加载失败',
-  'deals.offerAmount': '出价 {amount}', 'deals.tradeAmount': '成交价 {amount}', 'deals.listing': '商品', 'deals.itemGone': '商品已不可见', 'deals.note': '付款和退款都是模拟的，不会产生真实扣款。',
+  'deals.offerAmount': '出价 {amount}', 'deals.tradeAmount': '成交价 {amount}', 'deals.listing': '商品', 'deals.itemGone': '商品已不可见', 'deals.note': '本站不经手资金：付款由买卖双方直接完成，付款后请在这里确认。',
   'offerStatus.OPEN': '等待回复', 'offerStatus.ACCEPTED': '已接受', 'offerStatus.REJECTED': '已婉拒', 'offerStatus.WITHDRAWN': '已撤回', 'offerStatus.EXPIRED': '已过期',
-  'tradeStatus.RESERVED': '已预订，待付款', 'tradeStatus.PAID_SIMULATED': '已模拟付款，待交接', 'tradeStatus.COMPLETED': '已完成', 'tradeStatus.CANCELLED': '已取消',
+  'tradeStatus.RESERVED': '已预订，待付款', 'tradeStatus.PAID_SIMULATED': '已付款，待交接', 'tradeStatus.COMPLETED': '已完成', 'tradeStatus.CANCELLED': '已取消',
   'deals.buyerConfirmed': '买家已确认交接', 'deals.buyerPending': '买家尚未确认交接', 'deals.sellerConfirmed': '卖家已确认交接', 'deals.sellerPending': '卖家尚未确认交接',
-  'deals.payBy': '请在 {time} 前完成模拟付款', 'deals.accept': '接受', 'deals.reject': '婉拒', 'deals.withdraw': '撤回', 'deals.pay': '模拟付款', 'deals.confirm': '确认交接', 'deals.cancel': '取消交易',
-  'confirm.cancelTitle': '取消这笔交易？', 'confirm.cancelText': '交易取消后商品会重新上架，已模拟的付款会退回。', 'confirm.cancelYes': '取消交易', 'confirm.cancelNo': '再想想',
+  'deals.payBy': '请在 {time} 前付款并确认，逾期交易会自动取消', 'deals.accept': '接受', 'deals.reject': '婉拒', 'deals.withdraw': '撤回', 'deals.pay': '确认已付款', 'deals.confirm': '确认交接', 'deals.cancel': '取消交易',
+  'confirm.cancelTitle': '取消这笔交易？', 'confirm.cancelText': '交易取消后商品会重新上架。已付的款项由你和对方自行结算，本站不会退款。', 'confirm.cancelYes': '取消交易', 'confirm.cancelNo': '再想想',
 
   'time.now': '刚刚',
-  'footer.note': '这是一个作品集项目：付款是模拟的，不会有真实交易发生。', 'footer.about': '关于项目',
-  'noscript': '这个集市需要启用 JavaScript。你仍然可以阅读关于项目的介绍。',
+  'footer.note': '© 墨尔本集市',
+  'noscript': '这个集市需要启用 JavaScript。',
 
   'about.skip': '跳到正文', 'about.nav.market': '集市', 'about.nav.arch': '架构', 'about.nav.eng': '工程', 'about.nav.github': 'GitHub',
   'about.h1': '一件商品，一笔交易。',
