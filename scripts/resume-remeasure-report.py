@@ -183,9 +183,9 @@ def search():
                 continue
             bt, nt = get(base, 'throughputPerSecond'), get(new, 'throughputPerSecond')
             b99, n99 = get(base, 'p99Millis'), get(new, 'p99Millis')
-            out.append(f'- {rows:,} rows, {base} → {new}: P95 {b95:,.2f} → {n95:,.2f} ms ({b95 / n95:,.1f}× lower), '
-                       f'P99 {b99:,.2f} → {n99:,.2f} ms ({b99 / n99:,.1f}× lower), '
-                       f'reads/s {bt:,.1f} → {nt:,.1f} ({nt / bt:,.1f}×)')
+            out.append(f'- {rows:,} rows, {base} → {new}: P95 {b95:,.2f} → {n95:,.2f} ms ({pct(n95, b95)}), '
+                       f'P99 {b99:,.2f} → {n99:,.2f} ms ({pct(n99, b99)}), '
+                       f'reads/s {bt:,.1f} → {nt:,.1f} ({nt / bt:,.2f}×)')
     # PG block reads during each PG query phase, from cumulative docker BlockIO.
     res = root / 'resources.jsonl'
     if res.exists():
