@@ -64,7 +64,7 @@ h1, h2, h3 { text-wrap: balance; }
 .hero h1 { font-size: var(--text-display-s); max-width: none; line-height: 1.15; }
 /* Three plain rules under the heading, separated by a middle dot; they wrap on phones and stay visible. */
 .hero__rules { display: flex; flex-wrap: wrap; gap: var(--space-3xs) var(--space-sm); margin: 0; padding: 0; list-style: none; color: var(--ink-2); font-size: var(--text-md); line-height: 1.45; }
-.hero__rules li + li::before { content: "·"; margin-right: var(--space-sm); color: var(--ink-3); }
+.hero__rules li + li::before { content: "·" / ""; margin-right: var(--space-sm); color: var(--ink-3); }
 .toolbar { display: grid; gap: var(--space-sm); padding-bottom: var(--space-md); }
 .chips { display: flex; flex-wrap: wrap; gap: var(--space-xs); padding-block: 5px; }
 .chip { display: inline-flex; align-items: center; gap: 6px; min-height: var(--control-height); padding: 0 var(--space-sm); border: 1px solid var(--line-2); border-radius: var(--r-control); background: transparent; color: var(--ink-2); font-size: var(--text-sm); cursor: pointer; transition: translate var(--motion-instant) var(--motion-ease); }
