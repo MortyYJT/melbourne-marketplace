@@ -17,10 +17,7 @@ Source: the owner's LeapAshore project, `web/app/globals.css` (colour, type, spa
 - **System font stack, no web font** (the page asks no other host for type): Latin system fonts first, then the CJK system fonts `PingFang SC`, `Hiragino Sans GB`, `Microsoft YaHei UI`, `Microsoft YaHei`, `Noto Sans CJK SC`, `Noto Sans SC`. Chinese text gets zero heading tracking and 1.6 body line-height. Sizes 12 to 24 px for the product
   (`--text-xs` to `--text-xl`), fluid headings; weights 400, 500, 600.
 - **Space** on a 4 px base; radius 4 (tags), 6 (controls), 8 (containers); control height 36 px (44 px on phones).
-- **Motion.** 100 to 300 ms, `cubic-bezier(.2,.8,.2,1)` for state changes and `(.16,1,.3,1)` for arrivals, 4 px of
-  travel, `.985` dialog scale, 1 px press translate. Used for: card and detail arrival, hover tone, dialog open,
-  toast, skeleton shimmer, the "live" dot, the mobile offer bar. `prefers-reduced-motion: reduce` collapses every
-  animation and transition to ~0 ms in `base.css`; the sticky bar scroll falls back to an instant jump.
+- **Motion.** See the Motion section below (M6-04).
 - **No contradictory states.** The listing badge and the mobile offer bar are derived from the listing *and* the viewer's trade (`effectiveStatus` in `views/listing.js`): a reserved or paid trade shows the listing as reserved even while the public projection still says available.
 - **Contrast.** `python3 scripts/design-contrast.py` reads both palettes and checks 20 pairs (body text 7:1, other text
   4.5:1, input borders and focus ring 3:1) in light and dark; it exits 1 on a miss.
@@ -106,8 +103,11 @@ already paid is settled between buyer and seller. An unpaid reservation is cance
 
 ## Dev data
 `scripts/seed-dev-data.py` fills a local stack with twelve ordinary listings from a dev seller account. It refuses any
-base URL other than localhost, only creates (skips titles that already exist) and never deletes. `design-screens.mjs`
-uses that seller. Nothing on the live site is seeded by the repository.
+base URL other than localhost and never deletes. Each listing gets its photos from `scripts/sample-photos/`
+(Unsplash, see `docs/design/m6-04/photo-sources.md`); a dev listing seeded before M6-04 without photos gets them
+through the normal take-down, edit and publish steps. `design-screens.mjs` uses that seller. Nothing on the live
+site is seeded by the repository; the live sample listings got the same photos once through the one-off
+`scripts/m6-04-sample-photos.py` (dry run by default, writes a JSON backup before changing anything).
 
 ## Phase 2 (built)
 - **Sell / edit** (`views/sell.js`): title, description, category, condition, price, suburb. "Save draft" and "Publish" on a
@@ -133,7 +133,7 @@ by hand with the keyboard; no screen reader was run on a device.
 
 ## Known limits
 No text search (the search service is local only), so browsing uses category, suburb, condition and price.
-Photos are generated placeholders until M6-02. Sessions live in `sessionStorage` (per tab, ended on close).
+Sessions live in `sessionStorage` (per tab, ended on close).
 
 ## Photos (M6-02, ADR-013)
 - `web/app/photos.js` (no app imports, tested under Node by `scripts/tests/photos.test.mjs`) shrinks a picked file with
@@ -149,3 +149,39 @@ Photos are generated placeholders until M6-02. Sessions live in `sessionStorage`
   A ref that is not `p/<uuid>.jpg` or `static/<name>.jpg`, or a file that fails to load, shows the placeholder.
 - Texts are `photo.*`, `sell.photos*` and `detail.photoOf` in both language tables; errors are plain sentences per cause
   (cannot open, too large, quota, storage full, too many uploads, signed out, network).
+
+## Motion (M6-04)
+Purpose: feedback and continuity, never decoration (eBay Playbook's "baseline volume"; research in
+`docs/design/research/`). Rules, checked by `node scripts/tests/motion-css.mjs`:
+- **Only `transform`-family properties (`translate`, `scale`) and `opacity` animate.** Tone changes on hover
+  (background, border, text colour) and focus rings switch instantly. `display`/`overlay` may flip discretely at
+  the end of an exit. Nothing that moves changes layout, so there is no shift around it.
+- **Durations and easing are tokens** (`web/tokens.css`, from LeapAshore): `--motion-instant` 100 ms (press),
+  `--motion-fast` 140 ms (exits, menu), `--motion-normal` 180 ms (arrivals, page), `--motion-smooth` 220 ms (dialog,
+  photo zoom), `--motion-emphasis` 300 ms; `--motion-ease` for state changes, `--motion-out` for arrivals;
+  `--motion-distance` 4 px, `--motion-scale` .985, `--motion-press` 1 px, `--motion-zoom` 1.03, `--motion-stagger`
+  25 ms; the two loops are `--motion-loop` (skeleton sweep) and `--motion-breathe` (live dot).
+- **Reduced motion** (`prefers-reduced-motion: reduce`): `base.css` collapses every animation and transition to
+  ~0 ms, including the view-transition pseudo-elements, and `main.js` does not start a view transition at all.
+
+| What | Motion |
+|---|---|
+| Buttons, chips, cards, gallery thumbs | press sinks 1 px (`translate`, 100 ms); hover tone is instant |
+| Card hover (pointer devices) | photo zooms to 1.03 inside its clipped frame (220 ms) |
+| Page change (`main.js`) | `document.startViewTransition`: old page fades out (140 ms), new one fades in with a 4 px rise (180 ms); the header has its own `view-transition-name` and stays still. Without the API `main` gets `.page-in` (same fade-in). Focus moves to `main` and the title changes inside the swap, after the new page is in. |
+| Dialogs | scale .985 → 1, 4 px rise and fade (220 ms in, 140 ms out, `@starting-style` + `allow-discrete`) |
+| Account menu | fade, 4 px drop and .985 scale from the top right, in and out; it is `inert` as soon as it closes, so keyboard and screen readers never reach a fading menu |
+| Toast | rises in (220 ms); fades and sinks 4 px out (140 ms), removed on `transitionend` (timer as fallback) |
+| Skeleton | a highlight sweeps across with `translate` (not `background-position`) |
+| Gallery | the newly picked large photo fades in (180 ms) |
+| List items | cards, rows and deals fade in with a 4 px rise, cards staggered by 25 ms (max 12) |
+
+## Mark and hero (M6-04, owner choices 2026-12-06)
+- The mark is a price tag (`web/icons/favicon.svg` is the source; the header draws the same path in
+  `currentColor`). Favicon: SVG whose fill switches with `prefers-color-scheme` (an SVG used as an image keeps its
+  own style despite the page CSP), plus `favicon-32.png`, `apple-touch-icon.png` (opaque white, iOS would fill
+  transparency with black) and `icon-192/512.png` for `icons/manifest.json` (`.json` so nginx sends a JSON type).
+  `node scripts/make-icons.mjs` renders the PNGs from the SVG.
+- The hero is a heading and three plain deal rules that are all true of the system: 同城二手，当面交易 ｜ 本地自取 ·
+  钱款直接付给卖家 · 本站不收任何费用. The rules stay visible on phones. Never add a promise the site cannot keep
+  (guarantee, refund, reporting). Candidates and the rejected first round: `docs/design/m6-04/candidates.md`.

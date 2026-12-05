@@ -20,7 +20,7 @@ export default {
   'auth.displayNameHint': 'Shown to people you trade with.', 'auth.passwordHint': '8 to 72 characters.', 'auth.close': 'Close', 'auth.createAccount': 'Create account',
   'auth.badCredentials': 'That email and password don’t match.', 'auth.exists': 'An account with that email already exists. Try signing in.',
 
-  'home.h1': 'Good things, second time around.', 'home.lead': 'Furniture, books, bikes and more from people around Melbourne. Make an offer and meet to hand it over.',
+  'home.h1': 'Local second-hand, in person', 'home.rules': 'How deals work', 'home.rule1': 'Pick up locally', 'home.rule2': 'Pay the seller directly', 'home.rule3': 'No fees, ever',
   'home.category': 'Category', 'home.all': 'Everything', 'home.filters': 'Filters', 'home.filtersLabel': 'Filters',
   'home.suburb': 'Suburb', 'home.suburbAll': 'All suburbs', 'home.conditionAny': 'Any condition', 'home.condition': 'Condition',
   'home.maxPrice': 'Highest price', 'home.maxPriceLabel': 'Highest price in dollars', 'home.sort': 'Sort by',

@@ -54,7 +54,8 @@ export function homeView(params) {
   const count = h('span', {class: 'muted', role: 'status'});
 
   root.append(
-    h('section', {class: 'container hero'}, h('h1', null, t('home.h1')), h('p', {class: 'lead'}, t('home.lead'))),
+    h('section', {class: 'container hero'}, h('h1', null, t('home.h1')),
+      h('ul', {class: 'hero__rules', 'aria-label': t('home.rules')}, [t('home.rule1'), t('home.rule2'), t('home.rule3')].map(text => h('li', null, text)))),
     h('div', {class: 'container'}, h('div', {class: 'toolbar'}, chips, filters),
       h('div', {class: 'results-head'}, count, toggle), results));
 

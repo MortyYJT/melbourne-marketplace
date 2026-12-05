@@ -14,6 +14,7 @@ export function gallery(item, {alt}) {
       if (index === current) return;
       current = index;
       const next = photo(item, {size: 'hero', alt, index});
+      next.classList.add('photo--swap');
       main.replaceWith(next); main = next;
       buttons.forEach((button, i) => button.setAttribute('aria-pressed', String(shown[i] === current)));
     }}, photo(item, {index})));

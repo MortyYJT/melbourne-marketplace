@@ -5,7 +5,7 @@ import {createRequire} from 'node:module';
 import {mkdirSync, readdirSync} from 'node:fs';
 import {homedir} from 'node:os';
 import {join} from 'node:path';
-import {uploadScene, pickerFiles} from './photo-fixtures.mjs';
+import {uploadSample, sampleFiles} from './photo-fixtures.mjs';
 
 const require = createRequire(import.meta.url);
 const {chromium} = require(process.env.PW_MODULE || 'playwright-core');
@@ -45,23 +45,22 @@ async function account(name) {
   const me = await api('/api/v1/users/me', 'GET', undefined, tokens.accessToken);
   return {token: tokens.accessToken, stored: {accessToken: tokens.accessToken, refreshToken: tokens.refreshToken, expiresAt: Date.now() + 14 * 60_000, id: me.id, name: me.displayName, email: me.email}};
 }
-async function listing(owner, title, category, priceCents, description, publish = true, hues = []) {
+async function listing(owner, title, category, priceCents, description, publish = true, stems = []) {
   const imageRefs = [];
-  for (const hue of hues) imageRefs.push(await uploadScene(helper, base, owner.token, hue));
+  for (const stem of stems) imageRefs.push(await uploadSample(base, owner.token, stem));
   const item = await api('/api/v1/listings', 'POST', {title, description, category, condition: 'GOOD', priceCents, suburb: 'Fitzroy', imageRefs: imageRefs.length ? imageRefs : ['static/no-photo.jpg']}, owner.token);
   if (publish) await api(`/api/v1/listings/${item.id}/publish`, 'POST', {expectedContentVersion: item.contentVersion}, owner.token);
   return item;
 }
 
 const browser = await chromium.launch({executablePath: chromiumPath()});
-const helper = await (await browser.newContext()).newPage();   // draws the sample photos
 // Uploads are rate limited per user (burst 12), so the sell screens with photos use two files each.
 // Data: one seller, one buyer. Seller has a draft, an available listing, a reserved listing (trade waiting for payment)
 // and an item with an open offer.
 const seller = await account('小林'), buyer = await account('小周');
 await listing(seller, '单人实木书桌', 'furniture', 9000, '草稿：还没拍好照片。', false);
-await listing(seller, '折叠自行车', 'sports', 18000, '通勤用，折叠后可以放进后备箱。', true, [140, 170]);
-const reserved = await listing(seller, '复古台灯', 'home', 3500, '黄铜底座，灯罩完好。', true, [40]);
+await listing(seller, '公路自行车', 'sports', 18000, '通勤用，最近保养过。', true, ['bike-1']);
+const reserved = await listing(seller, '陶土花盆三只', 'home', 3500, '大小各一，没有裂纹。', true, ['pots-2']);
 const asked = await listing(seller, '儿童绘本一套', 'kids', 2200, '共十本，几乎全新。');
 const first = await api(`/api/v1/listings/${reserved.id}/offers`, 'POST', {amountCents: 3200}, buyer.token);
 await api(`/api/v1/offers/${first.id}/accept`, 'POST', {}, seller.token);
@@ -86,15 +85,15 @@ for (const [label, viewport, scale] of sizes) {
       await context.close();
     };
     await shoot('sell', seller, '#/sell', 'form input[name=title]', async page => {
-      await page.fill('input[name=title]', '实木床头柜');
+      await page.fill('input[name=title]', '橡木餐桌');
       await page.fill('textarea[name=description]', '两个抽屉，滑轨顺滑。可以自提，周末都在家。');
       await page.fill('input[name=price]', '60');
     });
     await shoot('sell-photos', seller, '#/sell', 'form input[name=title]', async page => {
-      await page.fill('input[name=title]', '实木床头柜');
+      await page.fill('input[name=title]', '橡木餐桌');
       await page.fill('textarea[name=description]', '两个抽屉，滑轨顺滑。可以自提，周末都在家。');
       await page.fill('input[name=price]', '60');
-      await page.locator('input[type=file]').setInputFiles(await pickerFiles(helper, [25, 200]));
+      await page.locator('input[type=file]').setInputFiles(sampleFiles(['table-1', 'table-2']));
       await page.waitForFunction(() => document.querySelectorAll('.photo-tile').length === 2 && !document.querySelector('.photo-tile__state'));
       await page.locator('.photos').scrollIntoViewIfNeeded();   // the picker is below the fold on a phone
     });

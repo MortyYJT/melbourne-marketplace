@@ -1,0 +1,99 @@
+<!doctype html>
+<!-- M6-04 research prototype. Static and self-contained (inline styles and script are fine here: this file
+     is never deployed). Open it from the repository so the relative photo paths resolve. -->
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>M6-04 prototype · 墨尔本集市</title>
+<style>
+  :root { color-scheme: light dark; --bg: #fff; --ink: #1a1c1f; --ink-2: #606164; --ink-3: #6a6b6d;
+    --line: rgb(26 28 31 / .08); --line-2: rgb(26 28 31 / .118); --hover: rgb(26 28 31 / .055); --selected: rgb(26 28 31 / .12);
+    --t-fast: 140ms; --t-normal: 180ms; --t-smooth: 220ms; --ease: cubic-bezier(.2,.8,.2,1); --out: cubic-bezier(.16,1,.3,1);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, "PingFang SC", "Microsoft YaHei", sans-serif; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #181818; --ink: #dfdfdf; --ink-2: #bcbcbc; --ink-3: #999;
+    --line: rgb(255 255 255 / .082); --line-2: rgb(255 255 255 / .157); --hover: rgb(255 255 255 / .08); --selected: rgb(223 223 223 / .16); } }
+  body { margin: 0; background: var(--bg); color: var(--ink); line-height: 1.6; }
+  .wrap { max-width: 1200px; margin: 0 auto; padding: 0 32px; }
+  header { position: sticky; top: 0; z-index: 2; background: var(--bg); border-bottom: 1px solid var(--line); view-transition-name: header; }
+  header .wrap { display: flex; align-items: center; gap: 8px; height: 56px; }
+  .brand { display: flex; align-items: center; gap: 8px; font-weight: 600; margin-right: auto; text-decoration: none; color: inherit; }
+  .brand svg { width: 22px; height: 22px; display: block; }
+  .btn { min-height: 36px; padding: 0 16px; border: 1px solid var(--line-2); border-radius: 6px; background: transparent; color: var(--ink); font: inherit; font-size: 14px; font-weight: 500; cursor: pointer;
+    transition: background-color var(--t-fast) var(--ease), transform var(--t-fast) var(--ease); }
+  .btn:hover { background: var(--hover); } .btn:active { transform: translateY(1px); }
+  .btn--ink { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+  .hero { padding: 24px 0 12px; } .hero h1 { margin: 0; font-size: clamp(1.75rem, 1.2vw + 1.4rem, 2.25rem); line-height: 1.15; font-weight: 600; }
+  .hero p { margin: 4px 0 0; color: var(--ink-2); max-width: 60ch; }
+  .chips { display: flex; gap: 8px; padding: 8px 0 16px; overflow-x: auto; }
+  .chip { flex: none; min-height: 36px; padding: 0 12px; border: 1px solid var(--line-2); border-radius: 6px; background: transparent; color: var(--ink-2); font: inherit; font-size: 14px; cursor: pointer; transition: background-color var(--t-fast) var(--ease), transform var(--t-fast) var(--ease); }
+  .chip:hover { background: var(--hover); color: var(--ink); } .chip:active { transform: translateY(1px); }
+  .chip[aria-pressed="true"] { background: var(--selected); border-color: transparent; color: var(--ink); }
+  .grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; padding-bottom: 48px; }
+  @media (max-width: 52rem) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; } .wrap { padding: 0 16px; } .hero p { display: none; } .detail { grid-template-columns: 1fr; } }
+  .card { display: block; border-radius: 8px; overflow: clip; text-decoration: none; color: inherit; cursor: pointer; animation: rise var(--t-normal) var(--out) both; animation-delay: calc(var(--i) * 25ms); }
+  .card figure { margin: 0; aspect-ratio: 4 / 3; overflow: hidden; border-radius: 8px; background: var(--hover); }
+  .card img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform var(--t-smooth) var(--ease); }
+  .card:hover img { transform: scale(1.03); } .card:active { transform: translateY(1px); }
+  .card .t { padding: 8px 2px 4px; display: grid; }
+  .price { font-weight: 600; font-variant-numeric: tabular-nums; } .title { font-size: 14px; } .meta { font-size: 12px; color: var(--ink-3); }
+  @keyframes rise { from { opacity: 0; transform: translateY(4px); } }
+  .detail { display: grid; grid-template-columns: 3fr 2fr; gap: 32px; padding: 24px 0 64px; }
+  .detail img { width: 100%; aspect-ratio: 3 / 2; object-fit: cover; border-radius: 8px; view-transition-name: photo; }
+  .detail h2 { margin: 0 0 4px; font-size: 1.375rem; } .detail .price { font-size: 1.5rem; }
+  .note { margin: 16px 0 0; padding: 8px 12px; border: 1px dashed var(--line-2); border-radius: 8px; font-size: 13px; color: var(--ink-2); display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  ::view-transition-old(root), ::view-transition-new(root) { animation-duration: 180ms; }
+  @media (prefers-reduced-motion: reduce) { *, ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <a class="brand" href="#" id="home"><span id="mark"></span>墨尔本集市</a>
+  <button class="btn" type="button">中文 / EN</button><button class="btn btn--ink" type="button">登录</button>
+</div></header>
+<main class="wrap" id="view"></main>
+<script>
+// Research points shown: real photos lead the card (1), the grid is the home page with a plain one-line hero (2),
+// a flat mark that works small (3), quiet motion incl. one connected grid → detail transition (4), price first (5).
+const MARKS = {
+  A: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round"><path d="M5 20V8.75a3.5 3.5 0 0 1 7 0V20M12 8.75a3.5 3.5 0 0 1 7 0V20"/></svg>',
+  B: '<svg viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" d="M13.2 3H20a1 1 0 0 1 1 1v6.8a1.5 1.5 0 0 1-.44 1.06l-8.2 8.2a1.5 1.5 0 0 1-2.12 0l-6.3-6.3a1.5 1.5 0 0 1 0-2.12l8.2-8.2A1.5 1.5 0 0 1 13.2 3ZM16.5 9.4a1.9 1.9 0 1 0 0-3.8 1.9 1.9 0 0 0 0 3.8Z"/></svg>',
+  C: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M10.5 6.5a7 7 0 0 0 0 14ZM13.5 3.5a7 7 0 0 1 0 14Z"/></svg>'};
+const COPY = {
+  1: ['墨尔本本地的二手买卖。', '看看附近的人在卖什么。出个价，卖家同意后约个地方见面，当面看货，钱直接付给卖家。'],
+  2: ['家具、自行车、书，都是附近的人在卖。', '按区域、成色和价格筛选。出价后等卖家回复，再约时间地点当面交接。网站不经手钱款。'],
+  3: ['在墨尔本，买卖用过的东西。', '不寄快递，不付运费。出个价，卖家同意后约在附近见面交接。']};
+const P = '../../../scripts/sample-photos/';
+const ITEMS = [['table-1', 220, '实木餐桌，六人位', 'Fitzroy'], ['sofa-1', 340, '双人亚麻沙发', 'Brunswick'], ['monitor-1', 120, '27 英寸显示器', 'Docklands'],
+  ['headphones-1', 85, '无线降噪耳机', 'Carlton'], ['coat-1', 65, '羊毛大衣，M 码', 'Collingwood'], ['boots-1', 40, '真皮短靴，9 码', 'Northcote'],
+  ['books-1', 55, '企鹅经典文库一整排', 'Hawthorn'], ['cookbooks-1', 30, '食谱五本套装', 'Prahran'], ['bike-1', 380, '公路自行车，54 厘米车架', 'Richmond'],
+  ['tent-1', 70, '双人露营帐篷', 'St Kilda'], ['pots-1', 25, '陶土花盆八件套', 'Yarraville'], ['highchair-1', 45, '实木儿童餐椅', 'Thornbury']];
+let mark = 'C', copy = 1;
+const view = document.getElementById('view');
+const go = draw => document.startViewTransition ? document.startViewTransition(draw) : draw();
+function home() {
+  document.getElementById('mark').innerHTML = MARKS[mark];
+  view.innerHTML = `<p class="note">Prototype controls — mark: ${Object.keys(MARKS).map(k => `<button class="chip" aria-pressed="${k === mark}" data-mark="${k}">${k}</button>`).join('')}
+    copy: ${Object.keys(COPY).map(k => `<button class="chip" aria-pressed="${+k === copy}" data-copy="${k}">${k}</button>`).join('')}</p>
+    <section class="hero"><h1>${COPY[copy][0]}</h1><p>${COPY[copy][1]}</p></section>
+    <div class="chips">${['全部', '家具', '电子产品', '服饰', '书籍', '运动户外', '家居', '儿童'].map((c, i) => `<button class="chip" aria-pressed="${i === 0}">${c}</button>`).join('')}</div>
+    <div class="grid">${ITEMS.map(([f, p, t, s], i) => `<a class="card" style="--i:${i}" data-i="${i}"><figure><img src="${P}${f}-t.jpg" alt=""></figure>
+      <span class="t"><span class="price">A$${p}</span><span class="title">${t}</span><span class="meta">${s} · 2 天前</span></span></a>`).join('')}</div>`;
+}
+function detail(i) {
+  const [f, p, t, s] = ITEMS[i];
+  view.innerHTML = `<div class="detail"><img src="${P}${f}.jpg" alt=""><div><h2>${t}</h2><div class="price">A$${p}</div><p class="meta">${s} · 良好</p>
+    <p><button class="btn btn--ink">出个价</button> <button class="btn" id="back">返回</button></p></div></div>`;
+}
+view.addEventListener('click', e => {
+  const b = e.target.closest('[data-mark],[data-copy]');
+  if (b) { if (b.dataset.mark) mark = b.dataset.mark; else copy = +b.dataset.copy; return home(); }
+  const card = e.target.closest('.card');
+  if (card) { card.querySelector('img').style.viewTransitionName = 'photo'; return go(() => detail(+card.dataset.i)); }
+  if (e.target.id === 'back') go(home);
+});
+document.getElementById('home').addEventListener('click', e => { e.preventDefault(); go(home); });
+home();
+</script>
+</body>
+</html>

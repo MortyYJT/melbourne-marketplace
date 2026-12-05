@@ -71,7 +71,7 @@ try {
   assert.equal((await seller.locator('h1').textContent()).trim(), zh['home.h1']);
   await seller.getByRole('button', {name: 'EN', exact: true}).click();
   assert.equal(await seller.locator('html').getAttribute('lang'), 'en');
-  assert.match(await seller.locator('h1').textContent(), /Good things/);
+  assert.match(await seller.locator('h1').textContent(), /second-hand, in person/);
   await seller.reload();
   assert.equal(await seller.locator('html').getAttribute('lang'), 'en');
   await seller.getByRole('button', {name: '中文', exact: true}).click();
@@ -84,7 +84,10 @@ try {
   await seller.getByRole('button', {name: new RegExp(zh['nav.account'])}).click();
   assert.ok(await seller.getByRole('link', {name: zh['nav.deals']}).isVisible());
   await seller.keyboard.press('Escape');
-  assert.ok(!(await seller.locator('#account-menu').isVisible()), 'Escape closes the account menu');
+  // The menu fades out, so it is out of reach at once (inert) and gone from the page when the fade ends.
+  assert.ok(await seller.locator('#account-menu').evaluate(menu => menu.hidden && menu.inert), 'Escape closes the account menu');
+  assert.equal(await seller.evaluate(() => document.activeElement.dataset.fid), 'account', 'focus returns to the menu button');
+  await seller.locator('#account-menu').waitFor({state: 'hidden'});
   step('register, account menu opens and closes with the keyboard');
 
   const titleA = `冒烟椅子 ${suffix}`;

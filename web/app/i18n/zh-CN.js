@@ -21,7 +21,7 @@ export default {
   'auth.displayNameHint': '交易对象会看到这个名字。', 'auth.passwordHint': '8 到 72 个字符。', 'auth.close': '关闭', 'auth.createAccount': '创建账号',
   'auth.badCredentials': '邮箱或密码不正确。', 'auth.exists': '这个邮箱已经注册过了，请直接登录。',
 
-  'home.h1': '好物再出发。', 'home.lead': '家具、书籍、自行车……来自墨尔本邻居的二手好物。出个价，约个地方当面交接。',
+  'home.h1': '同城二手，当面交易', 'home.rules': '交易规则', 'home.rule1': '本地自取', 'home.rule2': '钱款直接付给卖家', 'home.rule3': '本站不收任何费用',
   'home.category': '分类', 'home.all': '全部', 'home.filters': '筛选', 'home.filtersLabel': '筛选条件',
   'home.suburb': '区域', 'home.suburbAll': '全部区域', 'home.conditionAny': '不限成色', 'home.condition': '成色',
   'home.maxPrice': '最高价格', 'home.maxPriceLabel': '最高价格（澳元）', 'home.sort': '排序',

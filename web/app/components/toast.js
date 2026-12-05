@@ -6,5 +6,10 @@ const region = document.body.appendChild(h('div', {class: 'toasts', role: 'statu
 export function toast(message, {tone = 'info', ms = 4500} = {}) {
   const item = h('p', {class: `toast toast--${tone}`}, message);
   region.append(item);
-  setTimeout(() => { item.classList.add('toast--leaving'); setTimeout(() => item.remove(), 260); }, ms);
+  // Removal waits for the fade-out; the timer is the fallback when no transition runs (reduced motion, hidden tab).
+  setTimeout(() => {
+    item.addEventListener('transitionend', () => item.remove(), {once: true});
+    item.classList.add('toast--leaving');
+    setTimeout(() => item.remove(), 400);
+  }, ms);
 }

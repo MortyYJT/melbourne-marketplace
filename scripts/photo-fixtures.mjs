@@ -1,5 +1,9 @@
-// Synthetic listing photos for screenshots and tests: drawn on a canvas inside a Playwright page (so no image library is
-// needed), then uploaded through the real API like a browser would (a full-size JPEG plus a thumbnail).
+// Listing photos for screenshots and tests, uploaded through the real API like a browser would (a full-size JPEG plus a
+// thumbnail): synthetic ones drawn on a canvas inside a Playwright page (no image library needed), and the real sample
+// photos in scripts/sample-photos/ (already within the M6-02 limits) for screenshots that should look like the site.
+import {readFileSync} from 'node:fs';
+
+const SAMPLES = new URL('./sample-photos/', import.meta.url);
 async function scene(page, {width, height, hue, quality}) {
   return Buffer.from(await page.evaluate(async ([w, h, hue, quality]) => {
     const canvas = Object.assign(document.createElement('canvas'), {width: w, height: h});
@@ -16,11 +20,10 @@ async function scene(page, {width, height, hue, quality}) {
   }, [width, height, hue, quality]));
 }
 
-/** Uploads one synthetic photo as `token`'s user and returns its ref. */
-export async function uploadScene(page, base, token, hue) {
+async function upload(base, token, image, thumb) {
   const form = new FormData();
-  form.append('image', new Blob([await scene(page, {width: 1200, height: 900, hue, quality: 0.8})], {type: 'image/jpeg'}), 'image.jpg');
-  form.append('thumb', new Blob([await scene(page, {width: 400, height: 300, hue, quality: 0.7})], {type: 'image/jpeg'}), 'thumb.jpg');
+  form.append('image', new Blob([image], {type: 'image/jpeg'}), 'image.jpg');
+  form.append('thumb', new Blob([thumb], {type: 'image/jpeg'}), 'thumb.jpg');
   const key = crypto.randomUUID();   // the same key on every attempt, so a retry is the same upload
   let response;
   for (let attempt = 0; attempt < 30; attempt++) {
@@ -30,6 +33,21 @@ export async function uploadScene(page, base, token, hue) {
   }
   if (response.status !== 201) throw new Error(`photo upload failed: ${response.status} ${await response.text()}`);
   return (await response.json()).ref;
+}
+
+/** Uploads one synthetic photo as `token`'s user and returns its ref. */
+export async function uploadScene(page, base, token, hue) {
+  return upload(base, token, await scene(page, {width: 1200, height: 900, hue, quality: 0.8}), await scene(page, {width: 400, height: 300, hue, quality: 0.7}));
+}
+
+/** Uploads the sample photo `stem` (for example `table-1`) as `token`'s user and returns its ref. */
+export async function uploadSample(base, token, stem) {
+  return upload(base, token, readFileSync(new URL(`${stem}.jpg`, SAMPLES)), readFileSync(new URL(`${stem}-t.jpg`, SAMPLES)));
+}
+
+/** Sample photos as files for an <input type=file> (the browser still compresses them before upload). */
+export function sampleFiles(stems) {
+  return stems.map(stem => ({name: `${stem}.jpg`, mimeType: 'image/jpeg', buffer: readFileSync(new URL(`${stem}.jpg`, SAMPLES))}));
 }
 
 /** Files for an <input type=file>, as Playwright's setInputFiles takes them (large, so the browser must compress). */
