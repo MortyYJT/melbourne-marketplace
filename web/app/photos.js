@@ -160,6 +160,11 @@ export function createPhotoSet({compress: shrink, upload, initial = [], max = MA
       item.controller?.abort();
       emit();
     },
+    /** Drops every photo and cancels queued and running uploads (the signed-in user changed: nothing may upload as the new one). */
+    clear() {
+      for (const item of items.splice(0)) { item.removed = true; item.controller?.abort(); }
+      emit();
+    },
     move(id, delta) {
       const from = items.findIndex(item => item.id === id), to = from + delta;
       if (from < 0 || to < 0 || to >= items.length) return;

@@ -113,4 +113,18 @@ function harness({failOnce = new Set()} = {}) {
   set.remove(set.items[0].id);
   assert.equal(gate.aborted, true); assert.deepEqual(set.refs(), []); assert.equal(set.items.length, 0);
 }
+{
+  // clear() cancels what is queued and what is uploading, so nothing uploads as the next user.
+  const uploads = [];
+  const gate = {};
+  const upload = (blobs, {signal}) => new Promise((resolve, reject) => { uploads.push(blobs.image.name); signal.addEventListener('abort', () => { gate.aborted = true; reject(new PhotoError('aborted')); }); });
+  const set = createPhotoSet({compress: async file => ({image: {name: file.name}, thumb: {}, preview: {}}), upload, initial: ['p/old.jpg']});
+  set.add([{name: 'a'}, {name: 'b'}, {name: 'c'}]);
+  while (set.items[1].status !== 'uploading') await tick();
+  set.clear();
+  assert.equal(gate.aborted, true); assert.deepEqual(set.items, []); assert.deepEqual(set.refs(), []);
+  for (let i = 0; i < 20; i++) await tick();
+  assert.deepEqual(uploads, ['a'], 'the queued photos never started');
+  assert.equal(set.busy(), false);
+}
 console.log('PASS photos: sizes, paths, compression limits, upload failure mapping, photo set (order, limit, retry, remove)');

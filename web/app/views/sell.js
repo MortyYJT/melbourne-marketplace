@@ -117,7 +117,7 @@ export function sellView(id, {restore = null} = {}) {
     if (formNode && banner) {
       const me = session.get();
       // Someone else signed in: the kept listing and version belong to the previous user, so start over.
-      if (me && owner && me.id !== owner) { formNode = null; banner = null; loaded = null; restore = null; photoSet = null; start(); return; }
+      if (me && owner && me.id !== owner) { formNode = null; banner = null; loaded = null; restore = null; photoSet?.clear(); photoSet = null; start(); return; }
       banner.hidden = Boolean(me);                   // same user (or signed out): keep the input and say what happened
       return;
     }
