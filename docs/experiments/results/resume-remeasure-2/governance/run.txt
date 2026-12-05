@@ -1,0 +1,13 @@
+command=scripts/t5-governance.sh --out=../resume-remeasure-2/governance --faults=storm:20:1200,storm:60:1200,storm:120:1200,storm:60:2000 --repeats=3
+started_utc=2026-12-05T21:26:39Z
+host_loadavg_at_start={ 1.80 2.44 2.70 }
+host=Apple M5 logical_cpus=10 memory_bytes=25769803776
+docker=server=29.6.1 vm_cpus=10 vm_memory_bytes=8321515520
+kern_waketime_at_start={ sec = 1796452644, usec = 587103 } Sat Dec  5 14:37:24 2026
+containers_at_start=redis:7-alpine pgvector/pgvector:pg16 
+finished_utc=2026-12-05T21:51:06Z
+host_loadavg_at_end={ 1.73 2.18 2.42 }
+elapsed_wall_seconds=1467
+kern_sleeptime_at_end={ sec = 1796451744, usec = 891895 } Sat Dec  5 14:22:24 2026
+kern_waketime_at_end={ sec = 1796452644, usec = 587103 } Sat Dec  5 14:37:24 2026
+exit_code=0
