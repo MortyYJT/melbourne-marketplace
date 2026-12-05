@@ -18,6 +18,16 @@ class DelayingEsProxy implements AutoCloseable {
     volatile String delayedSuffix = "/_refresh";
     volatile Duration delay = Duration.ZERO;
     /**
+     * When set, a matching request is held until the latch is released (by the test or by close()) and then dropped
+     * unanswered. Unlike {@code delay} it does not race the client's timeout: the client can only get out by timing out.
+     */
+    volatile java.util.concurrent.CountDownLatch stall;
+    /** With {@code stall}: only requests that arrive while this is true are held; the rest are forwarded at once. */
+    volatile java.util.function.BooleanSupplier stallWhen;
+    /** With {@code stall}: after the release, forward the held request instead of dropping it (it reaches ES late). */
+    volatile boolean forwardAfterRelease;
+    final java.util.concurrent.atomic.AtomicInteger stalled = new java.util.concurrent.atomic.AtomicInteger();
+    /**
      * GETs whose path starts with this prefix get an Elasticsearch 403 error body, which the
      * client raises as ElasticsearchException (a RuntimeException); HEADs are forwarded.
      */
@@ -42,7 +52,15 @@ class DelayingEsProxy implements AutoCloseable {
                     exchange.getResponseBody().write(error);
                     return;
                 }
-                if (uri.getPath().endsWith(delayedSuffix)) Thread.sleep(delay.toMillis());
+                if (uri.getPath().endsWith(delayedSuffix)) {
+                    var gate = stall;
+                    if (gate == null) Thread.sleep(delay.toMillis());
+                    else if (stallWhen == null || stallWhen.getAsBoolean()) {
+                        stalled.incrementAndGet();
+                        gate.await();
+                        if (!forwardAfterRelease) return;
+                    }
+                }
                 var request = HttpRequest.newBuilder(URI.create(target + uri.getRawPath()
                                 + (uri.getRawQuery() == null ? "" : "?" + uri.getRawQuery())))
                         .method(exchange.getRequestMethod(), body.length == 0
@@ -72,6 +90,7 @@ class DelayingEsProxy implements AutoCloseable {
 
     @Override
     public void close() {
+        if (stall != null) stall.countDown();
         server.stop(0);
         client.shutdownNow(); // do not wait for exchanges still held by a delay
     }
