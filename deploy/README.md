@@ -66,8 +66,8 @@ git push origin refs/tags/vX.Y.Z
 
 Use the deployed SHA even if the checkout has advanced. Tags identify healthy
 deployments; `0.1.0-SNAPSHOT` JAR names and shipping/rollback behavior are unchanged.
-For the initial backfill, tags `v0.1.0`, `v0.2.0` and `v0.3.0` identify `ff4316e`,
-`5e73e1e` and `5e73e1e` respectively. These tags are created locally; the lead
+For the initial backfill, tags `v0.1.0`, `v0.2.0` and `v0.3.0` identify `f238bfa`,
+`a32fbc5` and `c6d9465` respectively. These tags are created locally; the lead
 pushes them after review and merge.
 
 ## One transfer, then activation
