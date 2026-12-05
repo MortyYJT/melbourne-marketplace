@@ -66,4 +66,20 @@ class PhotoHttpTests extends ListingInfrastructureTest {
         assertThat(response.body()).contains("PAYLOAD_TOO_LARGE");
         assertThat(response.headers().firstValue("Content-Type").orElse("")).contains("application/problem+json");
     }
+
+    @Test
+    void aMalformedMultipartBodyIsABadRequestNotAServerError() throws Exception {
+        when(decoder.decode(anyString())).thenReturn(Jwt.withTokenValue("t").header("alg", "none")
+                .subject(Ids.newId().toString()).issuedAt(Instant.now()).expiresAt(Instant.now().plusSeconds(60)).build());
+        for (String body : new String[] {"this is not multipart at all", "--other\r\nContent-Disposition: form-data; name=\"image\"\r\n\r\ndata", ""}) {
+            var request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/v1/photos"))
+                    .header("Authorization", "Bearer t").header("Idempotency-Key", UUID.randomUUID().toString())
+                    .header("Content-Type", "multipart/form-data; boundary=declared-but-absent")
+                    .POST(HttpRequest.BodyPublishers.ofString(body)).build();
+            var response = HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString());
+            assertThat(response.statusCode()).as(body).isEqualTo(400);
+            assertThat(response.body()).contains("VALIDATION_FAILED");
+            assertThat(response.headers().firstValue("Content-Type").orElse("")).contains("application/problem+json");
+        }
+    }
 }

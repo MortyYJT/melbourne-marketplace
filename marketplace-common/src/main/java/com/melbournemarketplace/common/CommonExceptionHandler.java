@@ -14,6 +14,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.multipart.MultipartException;
 import org.springframework.web.context.request.ServletWebRequest;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
@@ -29,6 +30,12 @@ public class CommonExceptionHandler extends ResponseEntityExceptionHandler {
                                         HttpServletResponse response) {
         if (exception.errorCode() == ErrorCode.RATE_LIMITED) response.setHeader("Retry-After", "1");
         return Problems.create(exception.errorCode(), exception.getMessage(), request.getRequestURI());
+    }
+
+    /** A body that claims to be multipart but cannot be parsed is the client's fault: no stack trace, no 500. */
+    @ExceptionHandler(MultipartException.class)
+    public ProblemDetail handleMalformedMultipart(MultipartException exception, HttpServletRequest request) {
+        return Problems.create(ErrorCode.VALIDATION_FAILED, "Request validation failed.", request.getRequestURI());
     }
 
     @Override
