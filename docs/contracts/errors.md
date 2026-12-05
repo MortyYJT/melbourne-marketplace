@@ -53,6 +53,8 @@ Example:
 | LISTING_SOLD | 409 | Terminal SOLD prevents new offers/trades, publication or metadata editing; soft archive does not reopen tradability |
 | OFFER_ALREADY_OPEN | 409 | Another OPEN offer already exists for this buyer/listing; a new idempotency key cannot bypass the business uniqueness rule |
 | PAYMENT_DEADLINE_PASSED | 409 | A still-RESERVED trade is overdue by the database clock; no payment was simulated, and this error does not claim the expiry worker already cancelled it |
+| PHOTO_QUOTA_EXCEEDED | 409 | The caller already has the maximum number of stored photos (ADR-013); unreferenced photos are reclaimed after 24 hours |
+| PHOTO_STORAGE_FULL | 507 | Global photo byte cap or free-disk floor reached (ADR-013); nothing is evicted, listings can still use the placeholder ref |
 | RATE_LIMITED | 429 | Gateway IP/user/auth-route admission or a per-instance hot-listing threshold exceeded; `Retry-After` is an advisory integer number of seconds (minimum 1) |
 | INTERNAL_ERROR | 500 | Unexpected server failure |
 | UPSTREAM_UNAVAILABLE | 503 | Required upstream unavailable, including an uncertain publish/unpublish outcome; not proof that the command was rejected. Also: database temporarily unavailable (connection-pool or statement timeout) → 503 with an advisory `Retry-After: 1`; a keyed command may be retried with the same Idempotency-Key |

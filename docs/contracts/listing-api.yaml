@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Melbourne Marketplace Listing API
-  version: 1.0.0
+  version: 1.1.0
   description: 'M2-01 contract draft; lead decisions approved 2026-12-01, independent review pending. Owner mutations
     verify JWT sub in Listing, not only at the gateway. Trade owns tradability (ADR-002); public status is a versioned,
     eventually consistent projection. All money is integer AUD cents and times are UTC. No exact address/coordinates/contact
@@ -21,7 +21,10 @@ info:
     For a nonowner mutation, return 404 when the listing is not publicly visible to that caller; return 403 only
     for a publicly visible listing. Public GET/browse permits anonymous requests, but a supplied bearer token must
     be authenticated, including the gateway denylist check; never downgrade an invalid/revoked bearer to anonymous.
-    /api/v1/listings/mine is always private and must not match the public /{id} matcher.'
+    /api/v1/listings/mine is always private and must not match the public /{id} matcher.
+
+    1.1.0 (additive, ADR-013): POST /api/v1/photos uploads one listing photo and returns an opaque ref for
+    imageRefs. Listing request and response shapes are unchanged.'
 servers:
 - url: /
   description: Public gateway origin
@@ -30,7 +33,92 @@ security:
 tags:
 - name: Listings
   description: Owned metadata and public projections
+- name: Photos
+  description: Listing photo upload (ADR-013)
 paths:
+  /api/v1/photos:
+    post:
+      tags: [Photos]
+      operationId: uploadPhoto
+      summary: Upload one listing photo
+      description: 'Any authenticated user. Two JPEG parts per request: image (at most 512 KiB, at most 2048 px per
+        side and 4 megapixels) and thumb (at most 64 KiB, at most 512 px per side). The browser is expected to resize,
+        but the server never trusts it: only baseline, extended or progressive Huffman 8-bit JPEG with 1 or 3 components
+        is accepted, the bytes are validated at marker level and rewritten without any metadata (EXIF/GPS, XMP,
+        ICC, comments) or trailing bytes, and pixels are never decoded. The stored files are public by ref:
+        GET /photos/{ref} serves the image and GET /photos/{ref with .jpg replaced by -t.jpg} the thumbnail, both
+        immutable and cacheable for a year. Refs are never reused. The response ref goes into imageRefs of a
+        listing. Keyed-idempotent per ADR-006 scope (userId, key): the same key with the same parts replays the stored
+        201 even after a cap is reached; the same key with different parts returns IDEMPOTENCY_KEY_REUSED. There
+        is no delete: unreferenced photos are garbage-collected 24 hours after upload, and photos of listings archived
+        more than 30 days ago are removed. Storage is capped (default 300 MiB total, 100 stored photos per seller,
+        and a free-disk floor); when a cap is hit the seller can still list with the shipped placeholder
+        ref static/no-photo.jpg.'
+      parameters:
+      - {$ref: user-api.yaml#/components/parameters/CorrelationId}
+      - {$ref: '#/components/parameters/IdempotencyKeyHeader'}
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: {$ref: '#/components/schemas/PhotoUpload'}
+            encoding:
+              image: {contentType: image/jpeg}
+              thumb: {contentType: image/jpeg}
+      responses:
+        '201':
+          description: Stored. bytes is the stored image plus thumbnail; width and height are the image's.
+          headers:
+            X-Correlation-Id: {$ref: user-api.yaml#/components/headers/CorrelationId}
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+              description: Do not store command responses.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PhotoStored'}
+        '400': {$ref: '#/components/responses/ValidationFailed'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '409':
+          description: 'PHOTO_QUOTA_EXCEEDED (409): the caller already has the maximum number of stored photos.'
+          headers:
+            X-Correlation-Id: {$ref: user-api.yaml#/components/headers/CorrelationId}
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '413':
+          description: 'PAYLOAD_TOO_LARGE (413): a part or the request exceeds its size limit.'
+          headers:
+            X-Correlation-Id: {$ref: user-api.yaml#/components/headers/CorrelationId}
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '415':
+          description: 'UNSUPPORTED_MEDIA_TYPE (415): a part is not declared image/jpeg.'
+          headers:
+            X-Correlation-Id: {$ref: user-api.yaml#/components/headers/CorrelationId}
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '422':
+          description: 'UNPROCESSABLE_CONTENT (422): the bytes are not an acceptable JPEG (truncated, unsupported
+            encoding, dimensions out of range), or IDEMPOTENCY_KEY_REUSED.'
+          headers:
+            X-Correlation-Id: {$ref: user-api.yaml#/components/headers/CorrelationId}
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '429': {$ref: 'user-api.yaml#/components/responses/RateLimited'}
+        '507':
+          description: 'PHOTO_STORAGE_FULL (507): the global byte cap or the free-disk floor is reached. Nothing
+            already stored is evicted.'
+          headers:
+            X-Correlation-Id: {$ref: user-api.yaml#/components/headers/CorrelationId}
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        default: {$ref: '#/components/responses/UnexpectedError'}
   /api/v1/listings:
     post:
       tags: [Listings]
@@ -560,6 +648,24 @@ components:
       maximum: 9007199254740991
       description: Nonnegative AUD cents; integer only. Maximum is the interoperable JSON exact-integer bound, not
         a valuation recommendation.
+    PhotoUpload:
+      type: object
+      required: [image, thumb]
+      properties:
+        image: {type: string, contentMediaType: image/jpeg, contentEncoding: binary}
+        thumb: {type: string, contentMediaType: image/jpeg, contentEncoding: binary}
+    PhotoStored:
+      type: object
+      additionalProperties: false
+      required: [ref, bytes, width, height]
+      properties:
+        ref:
+          type: string
+          pattern: ^p/[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[0-9a-f]{4}-[0-9a-f]{12}\.jpg$
+          description: Opaque ref `p/<uuidv7>.jpg`; valid in imageRefs.
+        bytes: {type: integer, minimum: 1}
+        width: {type: integer, minimum: 1, maximum: 2048}
+        height: {type: integer, minimum: 1, maximum: 2048}
     ListingImageRefs:
       type: array
       minItems: 1
@@ -571,7 +677,9 @@ components:
         maxLength: 256
         pattern: ^[A-Za-z0-9][A-Za-z0-9/_-]*(\.[A-Za-z0-9_-]+)?$
       description: Opaque public image object references, not upload bytes, signed credentials, local paths or external
-        URLs.
+        URLs. Refs from POST /api/v1/photos look like `p/<uuidv7>.jpg`; `static/no-photo.jpg` is the shipped
+        placeholder. The URL of a ref is `/photos/` + ref, and its thumbnail replaces `.jpg` with `-t.jpg`. The
+        server does not check that a ref exists; clients show the placeholder for refs they cannot load.
     ListingSuburb:
       type: string
       minLength: 1

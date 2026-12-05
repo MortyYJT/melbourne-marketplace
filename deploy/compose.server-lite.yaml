@@ -22,6 +22,8 @@ services:
     mem_limit: 32m
     volumes:
       - ../web:/usr/share/nginx/html:ro
+      # Read-only view of the uploaded photos that listing writes (ADR-013).
+      - photo-data:/var/photos:ro
       - ./nginx.conf:/etc/nginx/templates/nginx.conf.template:ro
     environment:
       EDGE_CIDR: ${EDGE_CIDR:?Set EDGE_CIDR}
@@ -110,6 +112,12 @@ services:
       GOVERNANCE_ENABLED: ${GOVERNANCE_ENABLED:-true}
       SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: '5'
       SERVER_TOMCAT_THREADS_MAX: '50'
+      MARKETPLACE_PHOTOS_DIR: /var/photos
+    # listing must create the volume first (web starts after it via gateway): a new volume takes
+    # the owner of the directory baked into the first image that mounts it, and only listing's
+    # image has /var/photos owned by the app user.
+    volumes:
+      - photo-data:/var/photos
     depends_on:
       postgres: {condition: service_healthy}
       rocketmq-broker: {condition: service_healthy}
@@ -228,6 +236,7 @@ volumes:
   postgres-data:
   redis-data:
   rocketmq-store:
+  photo-data:
 
 networks:
   backend:
