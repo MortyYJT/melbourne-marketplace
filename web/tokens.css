@@ -48,7 +48,8 @@
   /* Motion (LeapAshore motion.css): 100 to 300 ms, 4 px of travel, .985 scale, 1 px press */
   --motion-instant: 100ms; --motion-fast: 140ms; --motion-normal: 180ms; --motion-smooth: 220ms; --motion-emphasis: 300ms;
   --motion-ease: cubic-bezier(.2, .8, .2, 1); --motion-out: cubic-bezier(.16, 1, .3, 1);
-  --motion-distance: 4px; --motion-scale: .985;
+  --motion-distance: 4px; --motion-scale: .985; --motion-press: 1px; --motion-stagger: 25ms; --motion-zoom: 1.03;
+  --motion-loop: 1400ms; --motion-breathe: 2000ms;   /* the only repeating motions: skeleton sweep, the "live" dot */
   --ease-out: var(--motion-out); --ease-in: cubic-bezier(.4, 0, 1, 1); --ease-in-out: cubic-bezier(.4, 0, .2, 1);
   --dur-micro: var(--motion-instant); --dur-short: var(--motion-normal); --dur-long: var(--motion-emphasis);
 

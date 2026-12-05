@@ -1,5 +1,14 @@
 # M6-04 candidates: hero copy and mark
 
+**Decided (owner, 2026-12-06):** mark **B (price tag)**; hero copy: the first three were rejected as
+sounding generated, the owner chose the "deal rules" direction and then **C1**:
+同城二手，当面交易 ｜ 本地自取 · 钱款直接付给卖家 · 本站不收任何费用
+(Local second-hand, in person ｜ Pick up locally · Pay the seller directly · No fees, ever).
+The other directions offered were name + one line, a plain "for sale" heading with a count, and
+buy/sell entry buttons. C variants: `copy-c1|c2|c3-*.png`.
+
+## First round (rejected)
+
 The owner picks one hero text and one mark; the two choices are independent (the screenshots pair
 copy n with mark n only to show three texts in one set).
 

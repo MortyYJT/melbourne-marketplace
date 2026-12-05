@@ -27,7 +27,7 @@ function langToggle() {
 
 /** Account menu: a disclosure button (aria-expanded) that reveals a short list of links. Closes on Escape, outside click, or choosing a link. */
 function accountMenu(user) {
-  const menu = h('div', {class: 'menu', id: 'account-menu', hidden: true},
+  const menu = h('div', {class: 'menu', id: 'account-menu', hidden: true, inert: true},
     h('a', {href: '#/sell'}, t('nav.sell')),
     h('a', {href: '#/mine'}, t('nav.mine')),
     h('a', {href: '#/deals'}, t('nav.deals')),
@@ -39,12 +39,13 @@ function accountMenu(user) {
   const away = event => { if (!wrap.contains(event.target)) close(); };
   const keys = event => { if (event.key === 'Escape') { close(); button.focus(); } };
   function open() {
-    menu.hidden = false; button.setAttribute('aria-expanded', 'true');
+    menu.hidden = false; menu.inert = false; button.setAttribute('aria-expanded', 'true');
     document.addEventListener('pointerdown', away); document.addEventListener('keydown', keys);
     menu.querySelector('a')?.focus();
   }
   function close() {
-    menu.hidden = true; button.setAttribute('aria-expanded', 'false');
+    menu.hidden = true; menu.inert = true;   // inert at once: the fade-out keeps it drawn for a moment
+    button.setAttribute('aria-expanded', 'false');
     document.removeEventListener('pointerdown', away); document.removeEventListener('keydown', keys);
   }
   menu.addEventListener('click', event => { if (event.target.closest('a')) close(); });
