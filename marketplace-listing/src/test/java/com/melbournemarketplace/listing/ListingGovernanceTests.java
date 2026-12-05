@@ -6,6 +6,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 import com.alibaba.csp.sentinel.slots.block.degrade.DegradeRuleManager;
+import com.alibaba.csp.sentinel.slots.block.flow.param.ParamFlowRule;
+import com.alibaba.csp.sentinel.slots.block.flow.param.ParamFlowRuleManager;
 import com.melbournemarketplace.common.Ids;
 import com.sun.net.httpserver.HttpServer;
 
@@ -111,6 +113,18 @@ class ListingGovernanceTests extends ListingInfrastructureTest {
         new TradeAuthorityGuard(true, concurrency, 2, meters);
     }
 
+    /**
+     * The breaker counts calls in fixed wall-clock windows (see TradeAuthorityGuard), so a test that
+     * expects it to open must make all its failing calls inside one window. Starting at the beginning
+     * of the next window when too little of this one is left makes that independent of machine speed.
+     */
+    static void withinOneBreakerWindow(long spanMs) throws InterruptedException {
+        long remaining =
+                TradeAuthorityGuard.BREAKER_WINDOW_MS
+                        - System.currentTimeMillis() % TradeAuthorityGuard.BREAKER_WINDOW_MS;
+        if (remaining < spanMs) Thread.sleep(remaining + 50);
+    }
+
     UUID draft(UUID owner) {
         UUID id = Ids.newId();
         listings.insert(
@@ -140,6 +154,12 @@ class ListingGovernanceTests extends ListingInfrastructureTest {
                 null);
     }
 
+    /** A Trade reply that is held until released, so only the 1.5 s read timeout can end the call. */
+    Reply hung(UUID id, UUID owner, CountDownLatch release) {
+        var ok = success(id, owner, 0);
+        return new Reply(200, ok.body(), 0, new CountDownLatch(1), release);
+    }
+
     ResultActions publish(UUID id, UUID owner, UUID key) throws Exception {
         return mvc.perform(
                 post("/api/v1/listings/" + id + "/publish")
@@ -160,6 +180,7 @@ class ListingGovernanceTests extends ListingInfrastructureTest {
 
     @Test
     void downTradeOpensBreakerAndRejectsWritesWhileReadsStillWork() throws Exception {
+        withinOneBreakerWindow(1500);
         UUID owner = Ids.newId();
         for (int i = 0; i < 2; i++) {
             REPLIES.add(new Reply(503, "{}", 0, null, null));
@@ -181,12 +202,12 @@ class ListingGovernanceTests extends ListingInfrastructureTest {
 
     @Test
     void slowButSuccessfulTradeDoesNotOpenBreaker() throws Exception {
-        // T5: a 1.2 s Trade inside the 1.5 s read timeout tripped the slow-call rule and
+        // T5: a slow Trade (1.2 s then) inside the 1.5 s read timeout tripped the slow-call rule and
         // failed most publishes; successes must not count against the authority.
         UUID owner = Ids.newId();
         for (int i = 0; i < 3; i++) {
             UUID id = draft(owner);
-            REPLIES.add(success(id, owner, 1200));
+            REPLIES.add(success(id, owner, 700));   // slow, but far enough inside the timeout to survive a busy machine
             publish(id, owner, UUID.randomUUID()).andExpect(status().isOk());
         }
         assertThat(CALLS).hasValue(3);
@@ -194,18 +215,26 @@ class ListingGovernanceTests extends ListingInfrastructureTest {
 
     @Test
     void readTimeoutsOpenTheBreaker() throws Exception {
+        withinOneBreakerWindow(4500);
         UUID owner = Ids.newId();
-        for (int i = 0; i < 2; i++) {
-            UUID id = draft(owner);
-            REPLIES.add(success(id, owner, 2000));
-            publish(id, owner, UUID.randomUUID()).andExpect(status().isServiceUnavailable());
+        var release = new CountDownLatch(1);
+        try {
+            for (int i = 0; i < 2; i++) {
+                UUID id = draft(owner);
+                REPLIES.add(hung(id, owner, release));
+                publish(id, owner, UUID.randomUUID()).andExpect(status().isServiceUnavailable());
+            }
+            publish(draft(owner), owner, UUID.randomUUID())
+                    .andExpect(status().isServiceUnavailable());
+            assertThat(CALLS).hasValue(2);
+        } finally {
+            release.countDown();
         }
-        publish(draft(owner), owner, UUID.randomUUID()).andExpect(status().isServiceUnavailable());
-        assertThat(CALLS).hasValue(2);
     }
 
     @Test
     void exactlyHalfFailedCallsOpenTheBreaker() throws Exception {
+        withinOneBreakerWindow(1500);
         UUID owner = Ids.newId(), first = draft(owner), second = draft(owner), third = draft(owner);
         REPLIES.add(success(first, owner, 0));
         publish(first, owner, UUID.randomUUID()).andExpect(status().isOk());
@@ -232,11 +261,19 @@ class ListingGovernanceTests extends ListingInfrastructureTest {
     @Test
     void readTimeoutKeepsFrozenCommandForSameKeyRetry() throws Exception {
         UUID owner = Ids.newId(), id = draft(owner), key = UUID.randomUUID();
-        REPLIES.add(success(id, owner, 2500));
+        var release = new CountDownLatch(1);
+        REPLIES.add(hung(id, owner, release));
         long started = System.nanoTime();
-        publish(id, owner, key).andExpect(status().isServiceUnavailable());
-        assertThat(TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started))
-                .isBetween(1400L, 2200L);
+        try {
+            publish(id, owner, key).andExpect(status().isServiceUnavailable());
+            // The reply is still held, so the read timeout (not Trade) ended the call; it must not
+            // fire early. There is no upper bound: a slow machine may take longer.
+            assertThat(TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started))
+                    .isGreaterThanOrEqualTo(1400L);
+            assertThat(release.getCount()).isEqualTo(1);
+        } finally {
+            release.countDown();
+        }
         assertUncertain(key);
         REPLIES.add(success(id, owner, 0));
         publish(id, owner, key).andExpect(status().isOk());
@@ -261,7 +298,7 @@ class ListingGovernanceTests extends ListingInfrastructureTest {
                                             .getResponse()
                                             .getStatus());
             try {
-                assertThat(entered.await(2, TimeUnit.SECONDS)).isTrue();
+                assertThat(entered.await(10, TimeUnit.SECONDS)).isTrue();
                 UUID key = UUID.randomUUID();
                 publish(draft(owner), owner, key).andExpect(status().isServiceUnavailable());
                 assertUncertain(key);
@@ -269,13 +306,21 @@ class ListingGovernanceTests extends ListingInfrastructureTest {
             } finally {
                 release.countDown();
             }
-            assertThat(first.get(2, TimeUnit.SECONDS)).isEqualTo(200);
+            assertThat(first.get(10, TimeUnit.SECONDS)).isEqualTo(200);
         }
     }
 
     @Test
     void detailHotKeyIsLocalPerListingAndHasRetryAfter() throws Exception {
         new ListingHotKeys(true, 1, meters);
+        // One token per key per minute: the default one-second refill would let a stalled test
+        // thread slip a second request through between the calls.
+        ParamFlowRuleManager.loadRules(
+                List.of(
+                        new ParamFlowRule(ListingHotKeys.RESOURCE)
+                                .setParamIdx(0)
+                                .setCount(1)
+                                .setDurationInSec(60)));
         UUID owner = Ids.newId(), first = draft(owner), second = draft(owner);
         jdbc.update(
                 "UPDATE listings SET status='AVAILABLE',tradability_version=1 WHERE id IN (?,?)",

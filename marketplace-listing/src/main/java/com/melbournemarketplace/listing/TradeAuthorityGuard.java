@@ -18,6 +18,9 @@ import java.util.function.Supplier;
 @Component
 class TradeAuthorityGuard {
     static final String RESOURCE = "listing.trade.authority";
+    // Sentinel counts in fixed windows aligned to the wall clock, not sliding ones: calls that
+    // straddle a window edge are counted separately, so the breaker needs its minimum inside one window.
+    static final int BREAKER_WINDOW_MS = 10_000;
     private final boolean enabled;
     private final MeterRegistry meters;
 
@@ -43,7 +46,7 @@ class TradeAuthorityGuard {
                                     .setGrade(RuleConstant.DEGRADE_GRADE_EXCEPTION_RATIO)
                                     .setCount(Math.nextDown(.5))
                                     .setMinRequestAmount(minimum)
-                                    .setStatIntervalMs(10000)
+                                    .setStatIntervalMs(BREAKER_WINDOW_MS)
                                     .setTimeWindow(5)));
         }
     }

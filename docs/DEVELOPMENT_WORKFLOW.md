@@ -178,7 +178,11 @@ Cross-service API/event contracts are merged to `main` before dependent tasks st
 
 ## Quality gate before merge
 
-GitHub Actions runs JDK 21 `./mvnw -B verify` and `python3 -m unittest discover -s deploy/tests -p 'test_*.py'` on every push and pull request; no secrets or opt-in `compat-mq` profile are required.
+GitHub Actions runs JDK 21 `./mvnw -B verify` and `python3 -m unittest discover -s deploy/tests -p 'test_*.py'` on every push to `main`, every pull request and on manual dispatch (`workflow_dispatch`); no secrets or opt-in `compat-mq` profile are required. Pushes to feature branches do not run CI, so run `./mvnw -B verify` locally before handing a branch over. Failed runs email the owner: do not use CI as a test bench, and trigger a manual run only after the local run is green.
+
+Reliability rules for CI and tests:
+- The Maven download is retried and cached (`~/.m2/wrapper`); `.mvn/maven.config` adds resolver retries. Jobs have a `timeout-minutes` so a hang cannot run for hours.
+- Tests must not assert on wall-clock time. Hold a fake backend with a latch instead of a sleep, use a manual clock for time windows we own, and remember that Sentinel counts in fixed wall-clock windows (see `ListingGovernanceTests.withinOneBreakerWindow`). Waiting for an asynchronous condition with a generous bound is fine; an upper bound on elapsed time is not.
 
 1. `./mvnw -q verify` (or the task-specific command) green in the task worktree
 2. Contract check (OpenAPI / event schema files unchanged or intentionally versioned)

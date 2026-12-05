@@ -145,7 +145,7 @@ class ExpiryTests extends TradeInfrastructureTest {
                         } catch(Exception failure){throw new IllegalStateException(failure);}
                     }));
                     try {
-                        assertThat(applied.await(5,TimeUnit.SECONDS)).isTrue();
+                        assertThat(applied.await(15,TimeUnit.SECONDS)).isTrue();
                         var cancel=pool.submit(()->command(trade,TradeExecution.Operation.CANCEL));
                         OrderedRace.queued(jdbc,1);commit.countDown();
                         assertThat(expiration.get(15,TimeUnit.SECONDS)).isEqualTo(ExpiryService.Outcome.EXPIRED);

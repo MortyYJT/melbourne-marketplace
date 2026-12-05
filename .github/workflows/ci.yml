@@ -1,19 +1,37 @@
 name: CI
 
+# Feature-branch pushes do not run CI; developers run ./mvnw verify locally before handing over.
 on:
   push:
+    branches: [main]
   pull_request:
+  workflow_dispatch:
 
 jobs:
   verify:
     runs-on: ubuntu-latest
+    timeout-minutes: 30   # a normal run takes about 11 minutes; a hang must not run for hours
     steps:
       - uses: actions/checkout@v4
+      # The wrapper (distributionType=only-script) downloads Maven itself; keep it between runs.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.m2/wrapper
+          key: maven-wrapper-${{ hashFiles('.mvn/wrapper/maven-wrapper.properties') }}
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '21'
           cache: maven
+      - name: Fetch Maven (retried)
+        # A flaky download must not fail the build before any test runs.
+        run: |
+          for attempt in 1 2 3 4 5; do
+            ./mvnw -B -q --version && exit 0
+            echo "Maven download failed (attempt $attempt); retrying"
+            sleep $((attempt * 10))
+          done
+          exit 1
       - name: Build and test all modules
         run: ./mvnw -B verify
       - name: Test deployment scripts
@@ -23,6 +41,7 @@ jobs:
   web-tests:
     # Light job: the front-end checks that need no running stack.
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

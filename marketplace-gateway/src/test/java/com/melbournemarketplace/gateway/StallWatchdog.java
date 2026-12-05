@@ -32,6 +32,16 @@ final class StallWatchdog {
     static void dump(String label, Duration threshold) {
         var out = new StringBuilder("GATEWAY-STALL-DUMP request still pending after ")
                 .append(threshold.toMillis()).append(" ms: ").append(label).append('\n');
+        // Tells a starved machine (high load, long GC) from a code-level wait (idle CPU, threads parked
+        // on a timeout such as DNS, connect or a pooled connection).
+        long gcMillis = 0;
+        for (var gc : ManagementFactory.getGarbageCollectorMXBeans()) gcMillis += Math.max(0, gc.getCollectionTime());
+        var runtime = Runtime.getRuntime();
+        out.append("host: cpus=").append(runtime.availableProcessors())
+                .append(" loadAverage=").append(ManagementFactory.getOperatingSystemMXBean().getSystemLoadAverage())
+                .append(" gcTotalMillis=").append(gcMillis)
+                .append(" heapUsedMB=").append((runtime.totalMemory() - runtime.freeMemory()) >> 20)
+                .append(" jvmUptimeMillis=").append(ManagementFactory.getRuntimeMXBean().getUptime()).append('\n');
         for (var info : ManagementFactory.getThreadMXBean().dumpAllThreads(true, true)) {
             out.append('"').append(info.getThreadName()).append("\" ").append(info.getThreadState());
             if (info.getLockName() != null) out.append(" on ").append(info.getLockName());

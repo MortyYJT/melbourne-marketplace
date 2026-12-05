@@ -6,6 +6,13 @@ of the Maven artifact version. See the [release steps](deploy/README.md#release-
 
 ## [Unreleased]
 
+### Changed
+- CI reliability: the Maven wrapper download is retried and cached, Maven resolver retries are set in
+  `.mvn/maven.config`, jobs have timeouts, and CI runs only on pushes to `main`, pull requests and manual
+  dispatch (feature branches are verified locally with `./mvnw -B verify`).
+- Tests no longer assert on wall-clock time: the listing breaker tests start inside one Sentinel window,
+  held fake backends replace sleeps, and the gateway limiter skip window runs on a manual clock.
+
 ## [0.12.0] - 2026-12-05
 
 ### Changed

@@ -43,8 +43,8 @@ class TradeRecoveryTests extends TradeInfrastructureTest {
                     client.getLock(key).lock(150,TimeUnit.MILLISECONDS);held.countDown();resume.await(10,TimeUnit.SECONDS);
                     return accept(old);
                 });
-                assertThat(held.await(5,TimeUnit.SECONDS)).isTrue();
-                await().atMost(Duration.ofSeconds(5)).until(()->!client.getLock(key).isLocked());
+                assertThat(held.await(15,TimeUnit.SECONDS)).isTrue();
+                await().atMost(Duration.ofSeconds(15)).until(()->!client.getLock(key).isLocked());
                 var winner=workers.submit(()-> {
                     var lock=client.getLock(key);lock.lock(5,TimeUnit.SECONDS);
                     try{return accept(fresh);}finally{lock.unlock();}

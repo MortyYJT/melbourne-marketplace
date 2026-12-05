@@ -97,6 +97,7 @@ class GatewayGovernance {
         final MeterRegistry meters;
         final boolean trustProxy;
         final AtomicLong skipUntil = new AtomicLong();
+        java.util.function.LongSupplier nanos = System::nanoTime;   // tests replace it with a manual clock
         volatile boolean degraded;
 
         Admission(
@@ -170,7 +171,7 @@ class GatewayGovernance {
                 limits.add(limit);
             }
             if (degraded) {
-                long until = skipUntil.get(), now = System.nanoTime();
+                long until = skipUntil.get(), now = nanos.getAsLong();
                 if (now - until < 0 || !skipUntil.compareAndSet(until, now + DEADLINE.toNanos())) {
                     meters.counter("marketplace.limiter.unavailable", "tier", tier).increment();
                     return chain.filter(exchange);
@@ -181,7 +182,7 @@ class GatewayGovernance {
                     .doOnSuccess(wait -> degraded = false)
                     .onErrorResume(
                             error -> {
-                                skipUntil.set(System.nanoTime() + SKIP_NANOS);
+                                skipUntil.set(nanos.getAsLong() + SKIP_NANOS);
                                 degraded = true;
                                 meters.counter("marketplace.limiter.unavailable", "tier", tier)
                                         .increment();

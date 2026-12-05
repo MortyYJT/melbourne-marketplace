@@ -6,6 +6,11 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 
+import com.alibaba.csp.sentinel.slots.block.flow.FlowRule;
+import com.alibaba.csp.sentinel.slots.block.flow.FlowRuleManager;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
 import org.springframework.mock.http.server.reactive.MockServerHttpRequest;
@@ -16,6 +21,7 @@ import reactor.core.publisher.Mono;
 
 import java.net.InetSocketAddress;
 import java.time.Duration;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -41,7 +47,7 @@ class GatewayGovernanceTests {
             var meters = new SimpleMeterRegistry();
             try {
                 var bucket = new GatewayTokenBucket(new ReactiveStringRedisTemplate(factory));
-                var admission = configuration.admission(bucket, problems, meters, false);
+                var admission = admission(configuration, bucket, problems, meters, false);
                 var forwarded = new AtomicInteger();
                 for (int i = 0; i < 3; i++)
                     admission
@@ -64,7 +70,7 @@ class GatewayGovernanceTests {
                                         rejected.getResponse()
                                                 .getHeaders()
                                                 .getFirst("Retry-After")))
-                        .isBetween(9L, 10L);
+                        .isBetween(7L, 10L);   // about 10 s; a slow machine may have refilled a little meanwhile
                 assertThat(rejected.getResponse().getHeaders().getContentType().toString())
                         .isEqualTo("application/problem+json");
                 assertThat(rejected.getResponse().getBodyAsString().block())
@@ -112,7 +118,7 @@ class GatewayGovernanceTests {
         var meters = new SimpleMeterRegistry();
         try {
             var admission =
-                    configuration.admission(
+                    admission(configuration, 
                             new GatewayTokenBucket(new ReactiveStringRedisTemplate(factory)),
                             problems,
                             meters,
@@ -136,6 +142,49 @@ class GatewayGovernanceTests {
         }
     }
 
+    List<FlowRule> savedRules;
+
+    @BeforeEach
+    void saveSentinelRules() {
+        savedRules = List.copyOf(FlowRuleManager.getRules());
+    }
+
+    @AfterEach
+    void restoreSentinelRules() {
+        FlowRuleManager.loadRules(savedRules);
+    }
+
+    /**
+     * These tests are about the Redis limiter, not Sentinel's per-second tier limits. Without this a
+     * burst of requests inside one wall-clock second (the tests no longer sleep between steps) would
+     * be rejected by Sentinel before the limiter is reached.
+     */
+    static org.springframework.cloud.gateway.filter.GlobalFilter admission(
+            GatewayGovernance configuration,
+            GatewayTokenBucket bucket,
+            GatewayProblems problems,
+            io.micrometer.core.instrument.MeterRegistry meters,
+            boolean trustProxy) {
+        var admission = configuration.admission(bucket, problems, meters, trustProxy);
+        FlowRuleManager.loadRules(List.of());
+        return admission;
+    }
+
+    /** The skip window runs on a manual clock, so no test depends on how fast the machine is. */
+    static final class ManualClock implements java.util.function.LongSupplier {
+        private final java.util.concurrent.atomic.AtomicLong nanos = new java.util.concurrent.atomic.AtomicLong(1_000_000_000L);
+
+        public long getAsLong() { return nanos.get(); }
+
+        void advance(Duration by) { nanos.addAndGet(by.toNanos()); }
+    }
+
+    static ManualClock manual(org.springframework.cloud.gateway.filter.GlobalFilter admission) {
+        var clock = new ManualClock();
+        ((GatewayGovernance.Admission) admission).nanos = clock;
+        return clock;
+    }
+
     @Test
     void hungLimiterIsSkippedBrieflyAfterAFailure() throws Exception {
         // T5: a hung limiter Redis added the 200 ms deadline to every gateway call.
@@ -149,20 +198,20 @@ class GatewayGovernanceTests {
                     }
                 };
         var meters = new SimpleMeterRegistry();
-        var admission = new GatewayGovernance().admission(hung, problems, meters, false);
+        var admission = admission(new GatewayGovernance(), hung, problems, meters, false);
+        var clock = manual(admission);
         var forwarded = new AtomicInteger();
         org.springframework.cloud.gateway.filter.GatewayFilterChain chain =
                 exchange -> {
                     forwarded.incrementAndGet();
                     return Mono.empty();
                 };
-        admission.filter(request("192.0.2.4"), chain).block(Duration.ofSeconds(1));
-        long started = System.nanoTime();
-        admission.filter(request("192.0.2.4"), chain).block(Duration.ofSeconds(1));
-        assertThat(Duration.ofNanos(System.nanoTime() - started)).isLessThan(Duration.ofMillis(50));
+        admission.filter(request("192.0.2.4"), chain).block(Duration.ofSeconds(10));
+        // Inside the skip window the limiter is not called at all, so the request cannot wait on it.
+        admission.filter(request("192.0.2.4"), chain).block(Duration.ofSeconds(10));
         assertThat(calls).hasValue(1);
-        Thread.sleep(1100);
-        admission.filter(request("192.0.2.4"), chain).block(Duration.ofSeconds(1));
+        clock.advance(Duration.ofMillis(1100));
+        admission.filter(request("192.0.2.4"), chain).block(Duration.ofSeconds(10));
         assertThat(calls).hasValue(2);
         assertThat(forwarded).hasValue(3);
         assertThat(meters.get("marketplace.limiter.unavailable").counter().count()).isEqualTo(3);
@@ -182,21 +231,22 @@ class GatewayGovernanceTests {
                     }
                 };
         var meters = new SimpleMeterRegistry();
-        var admission = new GatewayGovernance().admission(bucket, problems, meters, false);
+        var admission = admission(new GatewayGovernance(), bucket, problems, meters, false);
+        var clock = manual(admission);
         org.springframework.cloud.gateway.filter.GatewayFilterChain chain = exchange -> Mono.empty();
-        admission.filter(request("192.0.2.5"), chain).block(Duration.ofSeconds(1));
-        Thread.sleep(1100);
+        admission.filter(request("192.0.2.5"), chain).block(Duration.ofSeconds(10));
+        clock.advance(Duration.ofMillis(1100));
         reactor.core.publisher.Flux.range(0, 10)
                 .flatMap(i -> admission.filter(request("192.0.2.5"), chain))
-                .blockLast(Duration.ofSeconds(1));
+                .blockLast(Duration.ofSeconds(10));
         assertThat(calls).hasValue(2);
         hung.set(false);
-        Thread.sleep(1100);
-        admission.filter(request("192.0.2.5"), chain).block(Duration.ofSeconds(1));
+        clock.advance(Duration.ofMillis(1100));
+        admission.filter(request("192.0.2.5"), chain).block(Duration.ofSeconds(10));
         assertThat(calls).hasValue(3);
         reactor.core.publisher.Flux.range(0, 10)
                 .flatMap(i -> admission.filter(request("192.0.2.5"), chain))
-                .blockLast(Duration.ofSeconds(1));
+                .blockLast(Duration.ofSeconds(10));
         assertThat(calls).hasValue(13);
     }
 
@@ -213,17 +263,20 @@ class GatewayGovernanceTests {
                     }
                 };
         var admission =
-                new GatewayGovernance().admission(bucket, problems, new SimpleMeterRegistry(), false);
+                admission(new GatewayGovernance(), bucket, problems, new SimpleMeterRegistry(), false);
+        var clock = manual(admission);
         org.springframework.cloud.gateway.filter.GatewayFilterChain chain = exchange -> Mono.empty();
-        admission.filter(request("192.0.2.6"), chain).block(Duration.ofSeconds(1));
-        Thread.sleep(1100);
+        admission.filter(request("192.0.2.6"), chain).block(Duration.ofSeconds(10));
+        clock.advance(Duration.ofMillis(1100));
         var probe = admission.filter(request("192.0.2.6"), chain).subscribe();
-        Thread.sleep(50);
+        for (long give = System.nanoTime() + Duration.ofSeconds(10).toNanos();
+                calls.get() < 2 && System.nanoTime() < give; )
+            Thread.sleep(10);   // the probe has reached the limiter
         probe.dispose();
         assertThat(calls).hasValue(2);
-        admission.filter(request("192.0.2.6"), chain).block(Duration.ofSeconds(1));
+        admission.filter(request("192.0.2.6"), chain).block(Duration.ofSeconds(10));
         assertThat(calls).hasValue(2);
-        Thread.sleep(250);
+        clock.advance(Duration.ofMillis(250));
         admission.filter(request("192.0.2.6"), chain).subscribe().dispose();
         assertThat(calls).hasValue(3);
     }

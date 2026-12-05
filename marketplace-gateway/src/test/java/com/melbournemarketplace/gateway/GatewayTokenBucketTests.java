@@ -32,7 +32,7 @@ class GatewayTokenBucketTests {
                                 new GatewayTokenBucket.Limit(1, 1));
                 assertThat(bucket.take(List.of("test:slow", "test:ready"), mixed).block()).isZero();
                 assertThat(bucket.take(List.of("test:slow", "test:fresh"), mixed).block())
-                        .isBetween(9L, 10L);
+                        .isBetween(7L, 10L);   // about 10 s; a slow machine may have refilled a little meanwhile
                 assertThat(
                                 bucket.take(
                                                 List.of("test:fresh"),

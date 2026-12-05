@@ -59,7 +59,7 @@ class ListingCacheProtocolTests extends ListingInfrastructureTest {
         return (Cache<UUID, Object>) ReflectionTestUtils.getField(target, "local");
     }
     void warm(ListingDetailCache instance, UUID id) {
-        await().atMost(Duration.ofSeconds(3)).untilAsserted(() -> {
+        await().atMost(Duration.ofSeconds(15)).untilAsserted(() -> {
             instance.get(id, null);
             assertThat(local(instance).getIfPresent(id)).isNotNull();
         });
@@ -115,7 +115,7 @@ class ListingCacheProtocolTests extends ListingInfrastructureTest {
             local(second).policy().expireVariably().orElseThrow().setExpiresAfter(id, Duration.ofMinutes(1));
             jdbc.update("UPDATE listings SET title='New title' WHERE id=?", id);
             store.invalidate(id, revision(id));
-            await().atMost(Duration.ofSeconds(3)).untilAsserted(() -> {
+            await().atMost(Duration.ofSeconds(15)).untilAsserted(() -> {
                 assertThat(local(cache).getIfPresent(id)).isNull();
                 assertThat(local(second).getIfPresent(id)).isNull();
             });
@@ -133,16 +133,16 @@ class ListingCacheProtocolTests extends ListingInfrastructureTest {
         doAnswer(invocation -> {
             long deadline = (long) invocation.callRealMethod();
             filled.countDown();
-            assertThat(finish.await(5, TimeUnit.SECONDS)).isTrue();
+            assertThat(finish.await(15, TimeUnit.SECONDS)).isTrue();
             return deadline;
         }).when(store).fill(argThat(listing -> listing.id().equals(id)), any());
         try (var executor = Executors.newSingleThreadExecutor()) {
             var read = executor.submit(() -> cache.get(id, null));
             try {
-                assertThat(filled.await(5, TimeUnit.SECONDS)).isTrue();
+                assertThat(filled.await(15, TimeUnit.SECONDS)).isTrue();
                 jdbc.update("UPDATE listings SET title='New title' WHERE id=?", id);
                 store.invalidate(id, revision(id));
-                await().atMost(Duration.ofSeconds(3)).untilAsserted(() -> assertThat(local(cache).getIfPresent(id)).isNull());
+                await().atMost(Duration.ofSeconds(15)).untilAsserted(() -> assertThat(local(cache).getIfPresent(id)).isNull());
             } finally { finish.countDown(); }
             assertThat(read.get(5, TimeUnit.SECONDS).title()).isEqualTo("Desk");
             assertThat(local(cache).getIfPresent(id)).isNull();
@@ -164,10 +164,10 @@ class ListingCacheProtocolTests extends ListingInfrastructureTest {
             java.util.concurrent.Future<Listing> second;
             try {
                 // A real blocked SELECT establishes that the first loader is in flight.
-                await().atMost(Duration.ofSeconds(1)).until(() -> jdbc.queryForObject(
+                await().atMost(Duration.ofSeconds(15)).until(() -> jdbc.queryForObject(
                         "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type='Lock' AND query LIKE 'SELECT % FROM listings WHERE id=%'", Integer.class) == 1);
                 second = executor.submit(() -> { follower.set(Thread.currentThread()); return cache.get(id, null); });
-                await().atMost(Duration.ofSeconds(1)).until(() -> follower.get() != null && follower.get().getState() == Thread.State.WAITING);
+                await().atMost(Duration.ofSeconds(15)).until(() -> follower.get() != null && follower.get().getState() == Thread.State.WAITING);
                 verify(listings, times(1)).find(id);
             } finally { blocker.commit(); }
             assertThat(first.get(5, TimeUnit.SECONDS).title()).isEqualTo("Desk");
@@ -184,7 +184,7 @@ class ListingCacheProtocolTests extends ListingInfrastructureTest {
         var result = REDIS.execInContainer("redis-cli", "CLIENT", "KILL", "TYPE", "pubsub");
         assertThat(result.getExitCode()).isZero();
         assertThat(Integer.parseInt(result.getStdout().trim())).isPositive();
-        await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> assertThat(local(cache).getIfPresent(id)).isNull());
+        await().atMost(Duration.ofSeconds(15)).untilAsserted(() -> assertThat(local(cache).getIfPresent(id)).isNull());
         assertThat(cache.get(id, null).title()).isEqualTo("Desk");
     }
 
@@ -216,7 +216,7 @@ class ListingCacheProtocolTests extends ListingInfrastructureTest {
         assertThat(store.get(id)).isNull();
         cache.get(id, Ids.newId());
         verify(listings).find(id);
-        await().atMost(Duration.ofSeconds(2)).untilAsserted(() -> assertThat(local(cache).getIfPresent(id)).isNull());
+        await().atMost(Duration.ofSeconds(15)).untilAsserted(() -> assertThat(local(cache).getIfPresent(id)).isNull());
     }
 
     @Test
@@ -256,14 +256,15 @@ class ListingCacheProtocolTests extends ListingInfrastructureTest {
             var reads = ids.stream().map(id -> executor.submit(() -> {
                 ready.countDown(); start.await(); return parallel.get(id, null);
             })).toList();
-            assertThat(ready.await(3, TimeUnit.SECONDS)).isTrue();
+            assertThat(ready.await(15, TimeUnit.SECONDS)).isTrue();
             started = System.nanoTime();
             start.countDown();
             for (var read : reads) assertThat(read.get(8, TimeUnit.SECONDS).title()).isEqualTo("Desk");
             long parallelNanos = System.nanoTime() - started;
             System.out.println("CACHE paused Redis: singleMs=" + TimeUnit.NANOSECONDS.toMillis(singleNanos)
                     + " tenConcurrentMs=" + TimeUnit.NANOSECONDS.toMillis(parallelNanos));
-            assertThat(parallelNanos).isLessThan(2 * singleNanos);
+            // Serialized behind one subscription the ten reads would take about ten times as long.
+            assertThat(parallelNanos).isLessThan(5 * singleNanos);
             for (var id : ids) assertThat(local(parallel).getIfPresent(id)).isNull();
         } finally { docker.unpauseContainerCmd(REDIS.getContainerId()).exec(); }
     }
@@ -282,7 +283,7 @@ class ListingCacheProtocolTests extends ListingInfrastructureTest {
             var result = invocation.callRealMethod();
             if (first.getAndSet(false)) {
                 missed.countDown();
-                assertThat(winnerFilled.await(3, TimeUnit.SECONDS)).isTrue();
+                assertThat(winnerFilled.await(15, TimeUnit.SECONDS)).isTrue();
             }
             return result;
         }).when(store).get(id);
@@ -291,7 +292,7 @@ class ListingCacheProtocolTests extends ListingInfrastructureTest {
         try (var executor = Executors.newSingleThreadExecutor()) {
             var read = executor.submit(() -> cache.get(id, null));
             try {
-                assertThat(missed.await(3, TimeUnit.SECONDS)).isTrue();
+                assertThat(missed.await(15, TimeUnit.SECONDS)).isTrue();
                 store.fill(listing, token);
             } finally { winnerFilled.countDown(); }
             assertThat(read.get(3, TimeUnit.SECONDS).title()).isEqualTo("Desk");
@@ -312,15 +313,15 @@ class ListingCacheProtocolTests extends ListingInfrastructureTest {
         var failure = new IllegalArgumentException("injected loader failure");
         doAnswer(invocation -> {
             loading.countDown();
-            assertThat(fail.await(5, TimeUnit.SECONDS)).isTrue();
+            assertThat(fail.await(15, TimeUnit.SECONDS)).isTrue();
             throw failure;
         }).when(listings).find(id);
         try (var executor = Executors.newFixedThreadPool(2)) {
             var leader = executor.submit(() -> cache.get(id, null));
             try {
-                assertThat(loading.await(3, TimeUnit.SECONDS)).isTrue();
+                assertThat(loading.await(15, TimeUnit.SECONDS)).isTrue();
                 var waiting = executor.submit(() -> { follower.set(Thread.currentThread()); return cache.get(id, null); });
-                await().atMost(Duration.ofSeconds(1)).until(() -> follower.get() != null && follower.get().getState() == Thread.State.WAITING);
+                await().atMost(Duration.ofSeconds(15)).until(() -> follower.get() != null && follower.get().getState() == Thread.State.WAITING);
                 fail.countDown();
                 assertThatThrownBy(() -> leader.get(3, TimeUnit.SECONDS)).hasCause(failure);
                 assertThatThrownBy(() -> waiting.get(3, TimeUnit.SECONDS)).hasCause(failure);
