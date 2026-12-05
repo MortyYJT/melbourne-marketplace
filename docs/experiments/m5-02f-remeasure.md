@@ -6,12 +6,12 @@ measured (fault 4–12 s), 3 repetitions per cell with governance order alternat
 and a DB invariant audit after every run. Cells re-run: baseline, slow Trade (1.2 s),
 Trade timeout (2 s), pool (8 s table lock), limiter Redis hung.
 
-- **Code under test:** 8d548ef. It has exactly the tree of commits 86b6b46..24c7829
-  (`git diff` empty), plus the test-only T5 harness cherry-picked from main (6c417e2,
-  48c64bf, e4432cd) in a scratch worktree, uncommitted. `environment.txt` records the
+- **Code under test:** 8d548ef. It has exactly the tree of commits 86532d4..30a0985
+  (`git diff` empty), plus the test-only T5 harness cherry-picked from main (a5c67df,
+  66d21c1, 55e770e) in a scratch worktree, uncommitted. `environment.txt` records the
   staged-diff hash.
-- **Not load-measured:** two later review commits. 94ca487 (single-request limiter
-  re-probe, §3) and 91cd10c (one-line database-unavailable log, §4) are verified by
+- **Not load-measured:** two later review commits. 38399c0 (single-request limiter
+  re-probe, §3) and 798c0c1 (one-line database-unavailable log, §4) are verified by
   tests only.
 - **Run:** 2026-12-03 15:53–16:14 UTC+8, with the machine to myself (dev1 idle,
   reviewer code-only). The harness keeps the 96 MiB Metaspace cap it was measured
@@ -19,7 +19,7 @@ Trade timeout (2 s), pool (8 s table lock), limiter Redis hung.
 - **Raw data and summaries:** [results/m5-02f-remeasure/](results/m5-02f-remeasure/).
   **All 30 audits: 0 violations.**
 
-"Before" numbers are the T5 matrix (code 2226807, [t5-governance.md §2](t5-governance.md)).
+"Before" numbers are the T5 matrix (code 1751fca, [t5-governance.md §2](t5-governance.md)).
 Mean ± sample sd over 3 runs. Per-class fault-phase columns with n ≤ 128 per run show
 P99/max (largest or second-largest latency).
 
@@ -83,7 +83,7 @@ during the 200 ms re-probe went to Redis and waited for the deadline. That is ab
 
 Requests in the skip window fail open and count in `marketplace.limiter.unavailable`.
 
-After review, 94ca487 makes the re-probe a single request: the request that wins a
+After review, 38399c0 makes the re-probe a single request: the request that wins a
 compare-and-set on the window deadline probes with the 200 ms deadline, and the others
 keep skipping. `onlyOneRequestReprobesAHungLimiterWhenTheSkipWindowEnds` verifies this
 (10 concurrent requests at expiry → exactly one Redis call; all calls resume after a
@@ -104,7 +104,7 @@ Success rates are unchanged, as expected: the lock still makes requests wait for
 same budgets. What changes is the contract. The statement-timeout misses that used to
 fail as 500 `INTERNAL_ERROR` with a stack trace now answer 503 `UPSTREAM_UNAVAILABLE`
 with `Retry-After: 1` and one WARN event each. In the measured version that event's
-message still carried MyBatis's multi-line `### SQL` text. 91cd10c logs the matched type
+message still carried MyBatis's multi-line `### SQL` text. 798c0c1 logs the matched type
 and the root cause's message on one line; it is covered by `DatabaseUnavailableTests`. The other failures were already
 gateway-budget 503s and are unaffected. The pool-acquire path (`CannotGetJdbcConnectionException`,
 `CannotCreateTransactionException`) does not occur under the default 30 s pool wait at

@@ -7,7 +7,7 @@ java=21.0.13.1
 repeats=3
 started_utc=2026-12-03T01:11:25Z
 finished_utc=2026-12-03T01:16:15Z
-git_head=2226807
+git_head=1751fca
 docker_server=29.6.1 vm_cpus=10 vm_memory_bytes=8321515520
 host_cpu=Apple M5 host_cpus=10 host_memory_bytes=25769803776
 host_os=26.7.3

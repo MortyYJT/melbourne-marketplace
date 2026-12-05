@@ -3,7 +3,7 @@ CPU: Apple M5, 10 logical CPUs; JVM ActiveProcessorCount=2 (no OS CPU quota)
 Host memory: 24 GiB
 Docker Desktop engine: 29.6.1, arm64, Docker VM memory 7.75 GiB
 JDK: Eclipse Temurin 21.0.13.1+2-LTS, aarch64
-Baseline: a38c54a packaged JARs copied before traffic-governance implementation
+Baseline: 775c6d6 packaged JARs copied before traffic-governance implementation
 Governed: M5-02 implementation including denylist-only Gateway health
 Sentinel: BOM-managed 1.8.9 core; parameter-flow-control on Listing/Trade
 Repeats: 3 per app per phase, sequential, no Maven/experiment in parallel

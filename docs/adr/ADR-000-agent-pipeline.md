@@ -14,7 +14,7 @@ the implementer. Codex quota rules below apply only if Codex is used again.
 The owner reports Claude is available again. Restore the original Cindy Orca roles:
 Claude Code lead, Codex (GPT) developer workers in their own worktrees, and a Claude
 Code reviewer in a separate session from the implementer. This supersedes the GPT-only
-routing merged in `59f400c` (`66fa44a`, `c4f7384`, `2f527e7`).
+routing merged in `5a4639c` (`fd8e4bb`, `403ec52`, `4decb48`).
 
 Keep the quota safeguards: any role's 5-hour limit waits for reset. Codex may itself
 apply an existing, authorized official reset card only near weekly exhaustion through

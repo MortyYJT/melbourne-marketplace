@@ -1,6 +1,6 @@
 # M5-02 startup memory
 
-These samples are the pre-review snapshot committed in `5f785b0`; later queue/log
+These samples are the pre-review snapshot committed in `cd79580`; later queue/log
 controls are verified in the [review checks](m5-02-review.md). These startup samples
 are not measurements of retained heap under a paused Redis.
 
@@ -15,7 +15,7 @@ Local Apple M5 (10 logical CPUs, 24 GiB), Temurin 21.0.13.1+2 arm64, Docker
 Desktop engine 29.6.1 (7.75 GiB VM). PostgreSQL 17.12 and Redis 7.4.12 run in
 local containers, with random loopback ports. No shared-server access.
 
-The baseline is a38c54a's packaged Gateway/Listing/Trade JARs, copied before
+The baseline is 775c6d6's packaged Gateway/Listing/Trade JARs, copied before
 implementation; governed JARs enable the rules. Gateway adds sentinel-core;
 Listing/Trade add sentinel-core and sentinel-parameter-flow-control, all BOM-managed
 1.8.9. No starter, dashboard, transport module or Resilience4j.
@@ -62,7 +62,7 @@ shared server), then build the task branch:
 ```sh
 export JAVA_HOME="$HOME/.local/jdks/temurin-21/Contents/Home"
 mkdir -p target/m5-memory/baseline
-git worktree add --detach target/m5-baseline a38c54a
+git worktree add --detach target/m5-baseline 775c6d6
 (cd target/m5-baseline && ./mvnw -B -pl marketplace-gateway,marketplace-listing,marketplace-trade -am -DskipTests package)
 cp target/m5-baseline/marketplace-gateway/target/marketplace-gateway-*.jar target/m5-memory/baseline/
 cp target/m5-baseline/marketplace-listing/target/marketplace-listing-*.jar target/m5-memory/baseline/

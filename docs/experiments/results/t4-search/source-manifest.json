@@ -1,5 +1,5 @@
 {
-  "harnessCommit": "b3dc0d736694587281c07035b6fe235a017cf9bf",
+  "harnessCommit": "4e2b78da8e19c40dfd706b8d4d41df62ba4efd20",
   "sha256": {
     "marketplace-search/src/main/java/com/melbournemarketplace/search/PgBaseline.java": "721f888354ae028048c651550e3f9bfafa58eb90774d7079c00bf2d986c2e42a",
     "marketplace-search/src/test/java/com/melbournemarketplace/search/T4Experiment.java": "818c4275e421c4fcb32a45d28f8d835bc3818341fb307dbff41299f2e9b6da50",
@@ -13,6 +13,6 @@
     "scripts/t4-summary.py": "0039703018d230b2e892e4bbe30aaf412ff276163e665b3b4c6b095887f606b9",
     "scripts/t4-experiments.sh": "8c8637bbe124aacaa4e98d1381e67521a2c94ef463bd525e2787443e53df6c42"
   },
-  "attemptShm64HarnessCommit": "90b078a",
-  "replacedContendedRunCommit": "d26e7c4"
+  "attemptShm64HarnessCommit": "6a972af",
+  "replacedContendedRunCommit": "4a0831d"
 }

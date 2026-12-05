@@ -117,14 +117,14 @@ of the Maven artifact version. See the [release steps](deploy/README.md#release-
 
 ### Added
 - Listing publish/unpublish through the Trade internal API, plus the Trade stub.
-- Deployed commit: `bdda126`.
+- Deployed commit: `5e73e1e`.
 
 ## [0.2.0] - 2026-12-02
 
 ### Added
 - Listing contracts (listing and tradability APIs, tradability event schema).
 - M2-02 listing CRUD, public listing reads and listing database provisioning.
-- Deployed commit: `3e42efc`.
+- Deployed commit: `5e73e1e`.
 
 ## [0.1.0] - 2026-12-01
 
@@ -132,7 +132,7 @@ of the Maven artifact version. See the [release steps](deploy/README.md#release-
 - M0 engineering foundation and M1 authentication stack: user accounts, JWTs,
   refresh rotation, logout revocation and gateway/resource-server authentication.
 - First server deployment and correlated firewall errors.
-- Deployed commit: `71c7b16`.
+- Deployed commit: `ff4316e`.
 
 [Unreleased]: https://github.com/MortyYJT/melbourne-marketplace/compare/v0.11.0...HEAD
 [0.11.0]: https://github.com/MortyYJT/melbourne-marketplace/compare/v0.10.0...v0.11.0

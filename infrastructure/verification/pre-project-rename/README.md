@@ -4,7 +4,7 @@
 
 # M0-02 runtime verification — 2026-12-01
 
-Rebased onto main `2b0f727`. No image versions changed. This run supersedes the earlier
+Rebased onto main `50f1ac5`. No image versions changed. This run supersedes the earlier
 registry-blocked results. Docker Desktop 29.6.1 runs Linux arm64 with 8,321,515,520 bytes of VM RAM.
 
 ## Runtime fixes discovered before passing
@@ -29,7 +29,7 @@ trailing whitespace removed.
 
 | Command | Result | Evidence |
 | --- | --- | --- |
-| `git rebase main` | Success onto `2b0f727`, no conflicts | Git history |
+| `git rebase main` | Success onto `50f1ac5`, no conflicts | Git history |
 | `infrastructure/scripts/up.sh core` then `infrastructure/scripts/wait-healthy.sh` | Exit 0; all five core services healthy in 15.5 seconds with images cached, from stopped containers | `core-start.txt` |
 | `infrastructure/scripts/check-db-isolation.sh` | Exit 0; 3 own-DB connections accepted and all 6 cross-DB connections rejected | `db-isolation.txt` |
 | `infrastructure/scripts/check-rocketmq.sh` | Exit 0; `SEND_OK`, `Consume ok`, exact smoke body received | `rocketmq-smoke.txt` |

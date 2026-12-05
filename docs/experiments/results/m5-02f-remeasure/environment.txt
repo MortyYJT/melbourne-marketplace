@@ -1,5 +1,5 @@
 started=2026-12-03T08:10:36.960721Z
-source=2226807 + test-only T5 harness
+source=1751fca + test-only T5 harness
 java=21.0.13.1 (OpenJDK 64-Bit Server VM)
 os=Mac OS X 26.7.3 aarch64
 processes=2 Listing JVMs + 1 Trade + 1 Gateway on the macOS host (no container, no CPU quota, so no CFS throttling); loopback ports 23080-23089
@@ -22,4 +22,4 @@ git_head=8d548ef
 docker_server=29.6.1 vm_cpus=10 vm_memory_bytes=8321515520
 host_cpu=Apple M5 host_cpus=10 host_memory_bytes=25769803776
 host_os=26.7.3
-correction: source is 8d548ef (M5-02F WIP) plus the uncommitted T5 harness cherry-picked from 6c417e2+48c64bf+e4432cd (staged diff sha256 prefix 340fe2aa2b3a2b89); the "source=2226807" template line is superseded
+correction: source is 8d548ef (M5-02F WIP) plus the uncommitted T5 harness cherry-picked from a5c67df+66d21c1+55e770e (staged diff sha256 prefix 340fe2aa2b3a2b89); the "source=1751fca" template line is superseded

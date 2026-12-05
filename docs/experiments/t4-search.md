@@ -79,7 +79,7 @@ one warm execution each (after one discarded execution). They show plan shape
 and buffer traffic, not a latency distribution. Which plan the cache keeps is a
 cost comparison that can differ between runs. In an earlier run, the
 single-client geo median was 315 ms, consistent with custom plans (commit
-d26e7c4; that run was contended, see below).
+4a0831d; that run was contended, see below).
 
 **Disabling parallel workers did not help at 1M.** A third run per scale
 (`pg-serial`) set max_parallel_workers_per_gather=0 for the baseline role. At 1M
@@ -94,7 +94,7 @@ per case), so its per-case P99 is close to the maximum.
 
 ### CPU accounting and the earlier tail cluster
 
-The first formal run (commit 0db7f6a) used a two-CPU CFS quota per container.
+The first formal run (commit d041865) used a two-CPU CFS quota per container.
 In that run, 4.6–10.8% of ES samples and 6.9% of PG 10k samples took 40 ms or
 more, and those slow samples set P95 (for example ES 10k P50 2.63 ms, P90 4.17 ms,
 P95 55.76 ms). This pattern fits quota throttling in 100 ms periods. That run did
@@ -190,15 +190,15 @@ retired deliberately.
 
 ### Earlier attempts kept or replaced
 
-- The first cpuset run (harness 90b078a) lost 34 of 278 PG 1M requests to
+- The first cpuset run (harness 6a972af) lost 34 of 278 PG 1M requests to
   `could not resize shared memory segment … No space left on device`. Parallel
   bitmap heap scans allocate dynamic shared memory in /dev/shm, and Docker's
   default is 64 MiB. Its raw files are kept in
   [attempt-shm64/](results/t4-search/attempt-shm64/). Later runs give PG a
-  256 MiB /dev/shm (b3dc0d7).
+  256 MiB /dev/shm (4e2b78d).
 - The second cpuset run overlapped another worker's T5 experiment for its whole
   duration. Its raw files were replaced by this run and remain in commit
-  d26e7c4. Its conclusions matched this run, except the single-client geo
+  4a0831d. Its conclusions matched this run, except the single-client geo
   median (315 ms there, custom plans), discussed above.
 
 ## Method and reproducibility

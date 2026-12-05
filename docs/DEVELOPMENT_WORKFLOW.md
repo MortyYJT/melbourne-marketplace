@@ -4,7 +4,7 @@ Status: active. Routing updated 2026-12-03: the owner moved developer workers fr
 to Claude Code (Opus 5.5); worker sessions, worktrees and the ledger are unchanged.
 Earlier routing (2026-12-01): Decision record:
 `docs/adr/ADR-000-agent-pipeline.md` (see the mixed-engine restoration amendment).
-The GPT-only period on 2026-12-01 (merge `59f400c`) is historical; the owner has restored
+The GPT-only period on 2026-12-01 (merge `5a4639c`) is historical; the owner has restored
 the original routing now that Claude is available again.
 
 ## Roles

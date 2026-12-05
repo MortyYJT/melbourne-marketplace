@@ -1,6 +1,6 @@
 # Melbourne Marketplace — technical report (T1–T5)
 
-Status: **M5-05 final report**, written from merged evidence on main 1259762.
+Status: **M5-05 final report**, written from merged evidence on main b6f7746.
 
 - All five topics now have merged evidence. T1 and T2 round 2 come from
   [t1-t2-round2.md](experiments/t1-t2-round2.md); T5 includes the merged M5-02F fixes (its
@@ -398,11 +398,11 @@ had 0 violations.
     waited (Hikari default 30 s) far beyond the gateway's 3.5 s budget, exhausting Tomcat.
   - Bounding pool acquisition to 1 s kept Tomcat under half busy but cut non-hot success
     from 87.0 ± 0.6% to 78.5 ± 0.1%. A 3 s variant scored 85.0 ± 0.4%.
-  - The change was reverted (0194feb): **neither shorter bound tested (1 s, 3 s) improved user outcomes; the 30 s default was
+  - The change was reverted (a8554d0): **neither shorter bound tested (1 s, 3 s) improved user outcomes; the 30 s default was
     best of the three.**
 - **Metaspace (operations).** Locally, Listing reached 91.4–93.6 MiB of the 96 MiB cap, and
   JFR caused Metaspace OOM in 2 of 3 governed environments. In production Listing used
-  90.1 MiB after 4 h. Main commit 262c500 raised the cap to 128m.
+  90.1 MiB after 4 h. Main commit b55d87c raised the cap to 128m.
 
 **M5-02F fixes (merged; [m5-02f-remeasure.md](experiments/m5-02f-remeasure.md)).**
 Changes:

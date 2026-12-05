@@ -1,6 +1,6 @@
 # Resume draft — for the owner's review (not final)
 
-Status: **draft**, written from merged evidence on main 1259762. Nothing here is submitted
+Status: **draft**, written from merged evidence on main b6f7746. Nothing here is submitted
 text. The owner decides what to keep, rewords it, and must be able to explain every line.
 PRD §10: keep 4–5 evidence-backed highlights, never describe unimplemented techniques as done,
 label local benchmarks and synthetic data honestly, and drop a topic that showed no real benefit.
@@ -302,4 +302,4 @@ hit rate; HTTP-level or multi-process behaviour (the run uses two contexts in on
   a multi-threaded consumer rerun for T2's end-to-end latency; a load measurement of the single-request
   limiter re-probe.
 - Nothing in this file is a statement of production performance; the public server runs code from main,
-  release v0.10.0 (1259762), but none of these experiments ran against it.
+  release v0.10.0 (b6f7746), but none of these experiments ran against it.

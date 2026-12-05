@@ -195,7 +195,7 @@ public final class T5Experiment {
         }
     }
     static void environment(T5Environment env, boolean smoke, List<String> faults, int repeats) throws Exception {
-        String text = "started=" + Instant.now() + "\nsource=2226807 + test-only T5 harness\njava=" + System.getProperty("java.version")
+        String text = "started=" + Instant.now() + "\nsource=1751fca + test-only T5 harness\njava=" + System.getProperty("java.version")
                 + " (" + System.getProperty("java.vm.name") + ")\nos=" + System.getProperty("os.name") + " " + System.getProperty("os.version") + " " + System.getProperty("os.arch")
                 + "\nprocesses=2 Listing JVMs + 1 Trade + 1 Gateway on the macOS host (no container, no CPU quota, so no CFS throttling); loopback ports " + env.base + "-" + (env.base + 9)
                 + "\napp_jvm_flags=-Xmx160m -XX:+UseSerialGC -XX:MaxMetaspaceSize=96m -XX:MaxDirectMemorySize=32m(gateway 64m) -XX:ReservedCodeCacheSize=48m -Xss512k -XX:ActiveProcessorCount=2"

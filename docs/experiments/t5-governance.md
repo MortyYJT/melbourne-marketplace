@@ -3,7 +3,7 @@
 ## Scope and environment
 
 Local functional experiments at laptop scale, not a production capacity claim. Nothing
-ran against the shared server. Production code is the merged M5-02 governance (2226807)
+ran against the shared server. Production code is the merged M5-02 governance (1751fca)
 except the one case-study change in [§5](#5-diagnosis-case-listing-db-pool-waits-during-a-table-lock),
 which was committed on its own, re-measured, and **reverted** because it did not
 improve user-visible outcomes.
@@ -42,19 +42,19 @@ Timing and data provenance (times UTC+8; each suite's `environment.txt` holds UT
 | threads | 09:49–10:06 | kept; no other load reported in this window |
 | matrix, second attempt | 10:31–11:13 | **discarded**: JFR (`settings=profile`, started on listing-a for the pool fault) caused `OutOfMemoryError: Metaspace` under the 96 MiB cap in 2 of 3 governed environments (17 × HTTP 500 in two pool runs, one audit replay failed). See §6 |
 | matrix (reported) | 11:15–11:47 | kept; JFR off, Metaspace sampled; no OOM; no other load (dev1 idle, reviewer code-only) |
-| case-after (Listing pool wait 1 s, commit 667963e) | 11:58–12:07 | kept; after the lead's 262c500 server ship; see §5 |
+| case-after (Listing pool wait 1 s, commit 236a3a6) | 11:58–12:07 | kept; after the lead's b55d87c server ship; see §5 |
 | case-after-3s (pool wait 3 s, uncommitted) | 12:07–12:16 | kept; see §5 |
 
 The JFR recordings and thread dumps of the uncontaminated second-attempt runs (rep 1
 on/off, reps 2–3 off) are used only as diagnosis evidence in §5, not as metrics.
 
 Harness provenance: all reported suites ran from the uncommitted harness. For the
-reported matrix its Java sources are those committed in 6c417e2. Later commits changed
+reported matrix its Java sources are those committed in a5c67df. Later commits changed
 only the Python analysis scripts and the `repeats_requested` label. The earlier
 algorithms and threads suites ran the same workload code (`T5Comparisons`, `T5Workload`,
 `T5Environment`) but an older sampler: no Metaspace column, JFR not yet opt-in, and
 different report details. The
-case-after suites ran on committed code (667963e, plus a local 3 s value for
+case-after suites ran on committed code (236a3a6, plus a local 3 s value for
 case-after-3s), but their `environment.txt` template lines say otherwise; correction
 lines were appended. Future runs should record a hash of any harness diff.
 
@@ -409,7 +409,7 @@ monitoring, and left Listing working on requests the gateway had already failed.
 ### 5.2 Fix attempt and re-measurement
 
 Hypothesis: bounding pool acquisition below the caller's budget frees threads, keeps
-hits and health reachable, and stops abandoned work. Commit 667963e set
+hits and health reachable, and stops abandoned work. Commit 236a3a6 set
 `spring.datasource.hikari.connection-timeout: 1000` for Listing. The same scenario was
 re-run (`--faults=baseline,pool`, 3 reps per arm, [case-after/](results/t5-governance/case-after/)),
 plus an uncommitted 3 s variant ([case-after-3s/](results/t5-governance/case-after-3s/)).
@@ -447,8 +447,8 @@ failed with the pool timeout succeeded on an owner retry with the same key.
   trace for each of ~79 pool-timeout 500s per instance.
 - A 3 s bound (just under the caller budget) was close to the default (85% vs 87%)
   and still saturated Tomcat, so it is not a clear win either.
-- **Decision:** the change was reverted (0194feb); the branch's production code equals
-  2226807. The bottleneck is real and located, but at this lock length the default is
+- **Decision:** the change was reverted (a8554d0); the branch's production code equals
+  1751fca. The bottleneck is real and located, but at this lock length the default is
   the best of the three measured values for users. Tuning pool acquisition alone is
   the wrong lever.
 
@@ -470,7 +470,7 @@ and similar).
   (`settings=profile`) on a governed Listing caused `OutOfMemoryError: Metaspace` in
   2 of 3 environments (second matrix attempt, discarded). The lead read the production
   values: after 4 h, Listing used 90.1 MiB of 96 MiB (classes constant at 18,932, still
-  growing ~1 MiB/h), Trade 80, User 72, Gateway 67 MiB. Main commit 262c500 raised
+  growing ~1 MiB/h), Trade 80, User 72, Gateway 67 MiB. Main commit b55d87c raised
   `MaxMetaspaceSize` to 128m (compose, Dockerfile.runtime, README, JFR.md); it is live
   on the server. The harness was not changed to 128m, so the reported numbers match
   the cap they were measured under.
@@ -536,7 +536,7 @@ and similar).
 export JAVA_HOME=$HOME/.local/jdks/temurin-21/Contents/Home
 scripts/t5-governance.sh --smoke                    # ~1 min, baseline only
 scripts/t5-governance.sh --suite=matrix             # ~45 min, 8 faults x on/off x 3
-# case-after was run with Listing hikari.connection-timeout=1000 (commit 667963e, since reverted);
+# case-after was run with Listing hikari.connection-timeout=1000 (commit 236a3a6, since reverted);
 # case-after-3s with 3000 set locally. Re-apply the value before rerunning either.
 scripts/t5-governance.sh --suite=matrix --faults=baseline,pool --out=case-after
 scripts/t5-governance.sh --suite=algorithms         # ~6 min

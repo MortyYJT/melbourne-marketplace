@@ -1,6 +1,6 @@
 # Architecture — Melbourne Marketplace
 
-Status: current state as of main e47c06b (2026-12-03). Decisions live in [`docs/adr/`](adr/);
+Status: current state as of main ba9238c (2026-12-03). Decisions live in [`docs/adr/`](adr/);
 requirements in [`docs/PRD.md`](PRD.md); measured evidence in [`docs/REPORT.md`](REPORT.md).
 
 ## 1. What runs where

@@ -17,3 +17,6 @@ benchmarks/results/tmp/
 deploy/jars/
 deploy/tests/__pycache__/
 deploy/prepared/
+
+# Internal working notes (handoff, decisions) stay local; they are not published.
+note/
