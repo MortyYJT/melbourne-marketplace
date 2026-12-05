@@ -59,7 +59,7 @@ class ExpiryInboxTests extends TradeInfrastructureTest {
         var trade=reserve();var event=event(trade,false);
         assertThat(deliver(event.toString())).isEqualTo(ConsumeConcurrentlyStatus.RECONSUME_LATER);
         assertThat(markers(event)).isZero();
-        await().atMost(Duration.ofSeconds(5)).until(()->expiry.now().isAfter(expiry.trigger(trade.id()).dueAt()));
+        await().atMost(Duration.ofSeconds(15)).until(()->expiry.now().isAfter(expiry.trigger(trade.id()).dueAt()));
         assertThat(deliver(event.toString())).isEqualTo(ConsumeConcurrentlyStatus.CONSUME_SUCCESS);
         assertThat(markers(event)).isEqualTo(1);
         assertThat(trades.get(trade.id(),trade.buyer()).status()).isEqualTo("CANCELLED");

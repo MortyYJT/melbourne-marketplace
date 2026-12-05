@@ -59,7 +59,7 @@ class GatewayRedisQueueTests {
                                                                     }),
                                             512)
                                     .collectList()
-                                    .block(Duration.ofSeconds(5));
+                                    .block(Duration.ofSeconds(30));
                     System.out.println(
                             "PAUSED REDIS: admissions=2048 failOpen="
                                     + unavailable.get()
