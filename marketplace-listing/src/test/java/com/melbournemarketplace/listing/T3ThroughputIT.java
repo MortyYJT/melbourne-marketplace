@@ -30,6 +30,8 @@ class T3ThroughputIT {
     static final List<String> DISTRIBUTIONS = strings("t3.distributions", "uniform,zipf");
     static final List<Integer> CLIENTS = ints("t3.clients", "8,32");
     static final List<Integer> RATES = ints("t3.openRates", "");
+    // Explicit repeat numbers (they also fix the client seeds), e.g. to redo one contaminated rep.
+    static final List<Integer> REPEAT_LIST = ints("t3.repeatList", "");
     static final int REPEATS = Integer.getInteger("t3.repeats", 3),
             WARMUP_SECONDS = Integer.getInteger("t3.warmupSeconds", 5),
             SECONDS = Integer.getInteger("t3.seconds", 15),
@@ -168,7 +170,11 @@ class T3ThroughputIT {
                             + "selects,pg_listing_selects,redis_commands,l1_hits,l2_hits,"
                             + "errors,writes,write_errors,expected,completed\n");
             // Repetition is the outer loop so each group's repeats are spread over the session.
-            for (int repeat = 1; repeat <= REPEATS; repeat++) {
+            var repeats =
+                    REPEAT_LIST.isEmpty()
+                            ? java.util.stream.IntStream.rangeClosed(1, REPEATS).boxed().toList()
+                            : REPEAT_LIST;
+            for (int repeat : repeats) {
                 for (String group : GROUPS) {
                     try (var a = new T3CacheExperimentIT.Node(group, pg, redis.getMappedPort(6379), 0);
                             var b =
@@ -207,6 +213,7 @@ class T3ThroughputIT {
         double[] cdf = seeder.cdf(ids.size());
         String run = mode + "-" + group + "-" + distribution + "-" + load + "-" + repeat;
         String loadavg = loadAverage();
+        var startedAt = java.time.Instant.now();
         int threads = open ? OPEN_WORKERS : load;
         int warmup = open ? OPEN_WARMUP_SECONDS : WARMUP_SECONDS,
                 seconds = open ? OPEN_SECONDS : SECONDS;
@@ -354,6 +361,11 @@ class T3ThroughputIT {
         // Errors are results here (e.g. Hikari lease timeouts when 32 clients share 2x10
         // connections), not harness failures: they are recorded and reported.
         System.out.print("T3T " + row);
+        Files.writeString(
+                OUT.resolve("cell-times.csv"),
+                run + "," + startedAt + "," + java.time.Instant.now() + "\n",
+                StandardOpenOption.CREATE,
+                StandardOpenOption.APPEND);
         if (firstError.get() != null)
             Files.writeString(
                     OUT.resolve("errors.txt"),
