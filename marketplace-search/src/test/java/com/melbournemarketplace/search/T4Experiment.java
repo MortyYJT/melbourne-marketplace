@@ -978,9 +978,10 @@ FROM source
         var cases = new StringBuilder("CASE lower(s)");
         for (var row : admin.queryForList("SELECT lower(suburb) suburb,lat,lon FROM baseline_suburb_centroids"))
             cases.append(" WHEN '").append(row.get("suburb")).append("' THEN ll_to_earth(")
-                    .append(row.get("lat")).append(',').append(row.get("lon")).append(')');
-        admin.execute("CREATE OR REPLACE FUNCTION t4_suburb_earth(s text) RETURNS earth LANGUAGE sql IMMUTABLE"
-                + " PARALLEL SAFE AS $$ SELECT " + cases + " END $$");
+                    .append(row.get("lat")).append("::float8,").append(row.get("lon")).append("::float8)");
+        // PG 17 builds indexes with a restricted search_path, so the function pins its own.
+        admin.execute("CREATE OR REPLACE FUNCTION t4_suburb_earth(s text) RETURNS public.earth LANGUAGE sql IMMUTABLE"
+                + " PARALLEL SAFE SET search_path = public, pg_catalog AS $$ SELECT " + cases + " END $$");
         long began = System.nanoTime();
         admin.execute("CREATE INDEX IF NOT EXISTS listings_t4_geo ON listings USING gist (t4_suburb_earth(suburb))"
                 + " WHERE NOT archived");
