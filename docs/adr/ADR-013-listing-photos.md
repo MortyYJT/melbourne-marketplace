@@ -1,7 +1,6 @@
 # ADR-013 Listing photos
 
-Status: Accepted by the lead (2026-12-05), PRD LST-01, D09. Backend implemented in M6-02 (this
-branch); the front end follows after M6-03 merges.
+Status: Accepted by the lead (2026-12-05), PRD LST-01, D09. Implemented in M6-02 (backend and front end).
 
 ## Context
 
@@ -47,9 +46,9 @@ Constraints that shape every choice below:
    photos of listings archived more than 30 days ago.
 8. **Hard caps** (all overridable by env): 300 MiB total, 100 stored photos per seller, 512 KiB
    (image) + 64 KiB (thumb) per photo, and a 1.5 GiB free-space floor.
-9. **Up to 6 photos per listing** is a product limit enforced by the front end. The contract and
-   the database CHECK keep 1–10 refs: narrowing them would break v1 clients and existing rows.
-   (Open question for the lead: enforce 6 on the server too? It would be a contract change.)
+9. **Up to 6 photos per listing** is a product limit enforced by the front end only (lead decision
+   2026-12-05). The contract and the database CHECK keep 1–10 refs: narrowing them would break v1
+   clients and existing rows.
 
 ## Options considered
 
@@ -206,9 +205,9 @@ repeated (checked by `scripts/tests/web-headers.mjs`: unique values, and no Cach
 and gets `client_max_body_size 640k` (nothing else in the API is larger). Immutable for a year is
 safe because a ref is never reused or overwritten.
 
-Photos are same-origin, so the page CSP `default-src 'self'` allows them. **Preview thumbnails in
-the uploader use `blob:` URLs, which that CSP blocks**: the HTML pages need `img-src 'self' blob:`
-(nginx change in the front-end task, with the web-headers test updated together). Drafts are
+Photos are same-origin, so the page CSP `default-src 'self'` allows them. The uploader's previews are
+the thumbnail **canvases** themselves, not `blob:` image URLs, so the page CSP needs no change and stays
+strict (`web-headers.mjs` still requires the exact same policy on pages). Drafts are
 protected only by ref unguessability (UUIDv7: 74 random bits) and no directory listing; photos are
 public once the ref is known. Stated, not hidden.
 
@@ -309,22 +308,20 @@ refs; photos are re-uploadable user content.
 
 ## Status of the implementation
 
-1. Done (M6-02 step 2): contract 1.1.0 and `errors.md`, Flyway V6, `PhotoController` /
-   `PhotoService` / `PhotoRegistry`, `JpegSanitizer`, `PhotoGc`, metrics, gateway route and upload
-   bucket, compose volume, runtime image directory, nginx `/photos/` locations.
-2. Pending (after M6-03 merges, step 3): front-end compression module, multi-photo picker
-   (previews, remove, reorder, max 6), gallery on the detail page, thumbnails on cards, zh/en
-   strings, `web/img/static/` placeholder, `img-src 'self' blob:`, and a measurement of real photo
-   sizes to confirm Q8.
+Done (M6-02): contract 1.1.0 and `errors.md`, Flyway V6, `PhotoController` / `PhotoService` /
+`PhotoRegistry`, `JpegSanitizer`, `PhotoGc`, metrics, gateway route and upload bucket, compose volume,
+runtime image directory, nginx `/photos/` locations, `deploy/README.md` notes; front end
+(`web/app/photos.js` compression + upload + photo list, `components/photo-picker.js`,
+`components/gallery.js`, thumbnails on cards and rows, zh/en strings, `web/img/static/` placeholder);
+checks: `scripts/tests/photos.test.mjs`, browser smoke with a real upload, `e2e.py` photo step,
+`web-headers.mjs`, screenshots in `docs/design/m6-screens/`.
+Still open: a measurement of real phone photo sizes to confirm the Q8 planning figures (the synthetic
+test photos compress to the limits, but are not representative).
 
 ## Open questions for the owner/lead
 
 1. Is a **300 MiB global cap, 100 photos per seller, 24 h / 30 d retention** acceptable on a disk
    with about 16 GB free that another production site shares?
-2. Should 6 photos per listing also be enforced by the server (contract change), or stay a UI
-   limit? (Decision 9.)
-3. Does the Caddy site block for `market.mortyyjt.site` set a `request_body` limit that would
-   affect ~600 KiB uploads (Caddy has none by default)? Checkable only on the server at deploy time.
-4. Could the other stack use the volume name `marketplace_photo-data`? Our compose project name is
-   `marketplace`; verify at deploy time with `docker volume ls`.
-5. Should the owner's manual backup checklist include the photo volume?
+2. Deploy-time checks (lead): a Caddy `request_body` limit on the market site below 1 MiB would break
+   uploads, and the volume name `marketplace_photo-data` must not already exist (see `deploy/README.md`).
+3. Should the owner's manual backup checklist include the photo volume?
