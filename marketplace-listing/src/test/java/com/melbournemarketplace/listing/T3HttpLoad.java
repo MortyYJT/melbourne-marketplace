@@ -39,6 +39,10 @@ public final class T3HttpLoad {
         double zipf = Double.parseDouble(options.get("zipf"));
         long seed = Long.parseLong(options.get("seed"));
         int maxInFlight = Integer.parseInt(options.getOrDefault("maxInFlight", "4000"));
+        // Like a reverse proxy's upstream pool: at most this many requests (so HTTP/1.1 connections)
+        // are open; later arrivals wait client-side and that wait is part of their latency. Unbounded
+        // connections caused SYN-backlog overflow and 1 s retransmits in the first attempt.
+        int connections = Integer.parseInt(options.getOrDefault("connections", "100"));
 
         // The same deterministic IDs the orchestrator seeded; popularity rank i maps to row i.
         var ids = new ArrayList<UUID>(keys);
@@ -69,6 +73,8 @@ public final class T3HttpLoad {
         var writeErrors = new AtomicLong();
         var inFlight = new AtomicInteger();
         var statuses = new ConcurrentHashMap<String, AtomicLong>();
+        var permits = new Semaphore(connections);
+        var waiting = new ConcurrentLinkedQueue<Runnable>();
         long period = Math.round(1e9 / rate);
         long origin = System.nanoTime() + 200_000_000L;
         long measureStart = origin + TimeUnit.SECONDS.toNanos(warm);
@@ -110,10 +116,13 @@ public final class T3HttpLoad {
                 continue;
             }
             inFlight.incrementAndGet();
-            client.sendAsync(write ? writes[index] : reads[index], HttpResponse.BodyHandlers.discarding())
+            var request = write ? writes[index] : reads[index];
+            Runnable send = () -> client.sendAsync(request, HttpResponse.BodyHandlers.discarding())
                     .whenComplete((response, failure) -> {
                         long latency = System.nanoTime() - intended;
                         inFlight.decrementAndGet();
+                        permits.release();
+                        drain(waiting, permits);
                         String status = response == null ? failure.getClass().getSimpleName() : Integer.toString(response.statusCode());
                         boolean ok = response != null && response.statusCode() == 200;
                         if (write) {
@@ -127,6 +136,8 @@ public final class T3HttpLoad {
                             histogram.recordValue(latency);
                         } else readErrors.incrementAndGet();
                     });
+            waiting.add(send);
+            drain(waiting, permits);
         }
         // Drain: requests still running 5 s after the window are counted as incomplete.
         long drainUntil = measureEnd + TimeUnit.SECONDS.toNanos(5);
@@ -163,6 +174,18 @@ public final class T3HttpLoad {
                 .append(v instanceof Map<?, ?> m ? mapJson(m) : v instanceof Double d && d.isNaN() ? "null" : v));
         System.out.println("RESULT " + json.append('}'));
         System.exit(0);
+    }
+
+    /** Start queued requests while connection permits are free; safe against concurrent callers. */
+    static void drain(Queue<Runnable> waiting, Semaphore permits) {
+        while (!waiting.isEmpty() && permits.tryAcquire()) {
+            var next = waiting.poll();
+            if (next == null) {
+                permits.release();
+                continue;
+            }
+            next.run();
+        }
     }
 
     static String mapJson(Map<?, ?> map) {

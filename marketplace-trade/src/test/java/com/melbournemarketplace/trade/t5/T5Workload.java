@@ -43,6 +43,11 @@ final class T5Workload {
         }
         // 20 extra publishes/s keeps total gateway writes under its 50/s local cap.
         if (fault.equals("slow-trade") || fault.equals("trade-timeout")) for (int i = 0; i < 20 * 8; i++) all.add(work("publish", true, 4000 + i * 1000.0 / 20));
+        // storm:<publishes per s>:<Trade delay ms>: a publish storm during the 8 s fault while Trade is slow.
+        if (fault.startsWith("storm:")) {
+            int storm = Integer.parseInt(fault.split(":")[1]);
+            for (int i = 0; i < storm * 8; i++) all.add(work("publish", true, 4000 + i * 1000.0 / storm));
+        }
         all.sort(Comparator.comparingDouble(Work::dueMs));
         try (var listing = env.connection("listing_db"); var trade = env.connection("trade_db")) {
             listing.setAutoCommit(false); trade.setAutoCommit(false);

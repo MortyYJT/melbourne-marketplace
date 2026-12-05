@@ -7,6 +7,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.testcontainers.containers.*;
 import org.testcontainers.containers.wait.strategy.Wait;
+import org.testcontainers.utility.MountableFile;
 
 import java.nio.file.*;
 import java.sql.DriverManager;
@@ -29,7 +30,7 @@ class T3HttpIT {
             Path.of(System.getProperty("t3h.output", "../docs/experiments/results/resume-remeasure-2/cache-http"));
     static final List<String> GROUPS = List.of(System.getProperty("t3h.groups", "A,B,E").split(","));
     static final List<Integer> RATES =
-            Arrays.stream(System.getProperty("t3h.rates", "500,1000,2000,3000,4000,5000,6000,7000,8000,10000,12000,15000,20000,25000,30000,40000").split(","))
+            Arrays.stream(System.getProperty("t3h.rates", "1000,2000,4000,6000,8000,10000,12000,14000,16000,18000,20000,25000,30000,35000,40000,50000").split(","))
                     .map(Integer::valueOf).toList();
     static final int REPEATS = Integer.getInteger("t3h.repeats", 3),
             KEYS = Integer.getInteger("t3h.keys", 50_000),
@@ -135,10 +136,12 @@ class T3HttpIT {
 
     static GenericContainer<?> classpathContainer(Network network, String cpus, long memoryMiB) {
         var target = ROOT.resolve("marketplace-listing/target");
+        // Copied in at creation, not bind-mounted: Docker Desktop file sharing intermittently hid
+        // class files from the JVM (ClassNotFoundException in two pilot starts).
         return pinned(new GenericContainer<>("eclipse-temurin:21-jre"), cpus, memoryMiB).withNetwork(network)
-                .withFileSystemBind(target.resolve("classes").toString(), "/app/classes", BindMode.READ_ONLY)
-                .withFileSystemBind(target.resolve("test-classes").toString(), "/app/test-classes", BindMode.READ_ONLY)
-                .withFileSystemBind(target.resolve("t3http-lib").toString(), "/app/lib", BindMode.READ_ONLY);
+                .withCopyFileToContainer(MountableFile.forHostPath(target.resolve("classes")), "/app/classes")
+                .withCopyFileToContainer(MountableFile.forHostPath(target.resolve("test-classes")), "/app/test-classes")
+                .withCopyFileToContainer(MountableFile.forHostPath(target.resolve("t3http-lib")), "/app/lib");
     }
 
     /** Server-lite JVM flags and pools, as deploy/compose.server-lite.yaml runs Listing. */
@@ -199,7 +202,7 @@ class T3HttpIT {
                 + "\ngroups=" + GROUPS + " keys=" + KEYS + " zipf=" + ZIPF + " write_every=" + WRITE_EVERY
                 + " (writes = " + String.format(Locale.ROOT, "%.1f", 100.0 / WRITE_EVERY) + "% of arrivals, Zipf-chosen keys)"
                 + "\nrates=" + RATES + " warm_s=" + WARM + " measure_s=" + SECONDS + " repeats=" + REPEATS
-                + " p99_bound_ms=" + BOUND_MS + " prewarm_s=" + PREWARM
+                + " p99_bound_ms=" + BOUND_MS + " prewarm_s=" + PREWARM + " generator_connections=100 (requests beyond that wait client-side; the wait counts)"
                 + "\npostgres=" + pg.execInContainer("postgres", "--version").getStdout().trim()
                 + "\nredis=" + redis.execInContainer("redis-server", "--version").getStdout().trim() + "\n");
     }
