@@ -28,15 +28,14 @@ export default {
   'sort.NEWEST': '最新发布', 'sort.PRICE_ASC': '价格从低到高', 'sort.PRICE_DESC': '价格从高到低',
   'home.count': '{n} 件商品', 'home.loading': '加载中…',
   'home.emptyTitle': '这里还没有商品', 'home.emptyText': '换个区域或分类试试，或者清除筛选。', 'home.clear': '清除筛选',
-  'home.errorTitle': '商品加载失败', 'home.sampleNote': '带「样例」标记的是演示用的示例商品，方便你体验流程，并不是真实物品。',
+  'home.errorTitle': '商品加载失败',
   'pager.label': '分页', 'pager.prev': '上一页', 'pager.next': '下一页', 'pager.page': '第 {page} 页，共 {pages} 页',
 
-  'badge.sample': '样例', 'badge.sampleListing': '样例商品',
   'status.AVAILABLE': '在售', 'status.RESERVED': '已预订', 'status.SOLD': '已售出', 'status.DRAFT': '草稿', 'status.OFFLINE': '已下架', 'status.unknown': '暂不可用',
   'cond.NEW': '全新', 'cond.LIKE_NEW': '几乎全新', 'cond.GOOD': '良好', 'cond.FAIR': '一般', 'cond.POOR': '使用痕迹明显',
   'cat.furniture': '家具', 'cat.electronics': '数码电子', 'cat.clothing': '服饰', 'cat.books': '图书', 'cat.sports': '运动户外', 'cat.home': '家居园艺', 'cat.kids': '母婴儿童', 'cat.other': '其他',
 
-  'detail.back': '← 全部商品', 'detail.crumbs': '导航路径', 'detail.sampleNote': '这是一件样例商品，方便你体验交易流程，并不是真实物品。',
+  'detail.back': '← 全部商品', 'detail.crumbs': '导航路径',
   'detail.about': '商品描述', 'detail.seller': '卖家：{name}', 'detail.photoAlt': '{category}商品（照片即将上线）',
   'facts.suburb': '区域', 'facts.condition': '成色', 'facts.category': '分类', 'facts.listed': '发布时间',
   'detail.notFoundTitle': '找不到这件商品', 'detail.notFoundText': '它可能已被删除或售出，去看看其他商品吧。', 'detail.backToList': '返回商品列表', 'detail.errorTitle': '商品加载失败',

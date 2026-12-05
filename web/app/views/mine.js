@@ -11,7 +11,6 @@ import {skeletonGrid, errorState, emptyState} from '../components/state.js';
 import {toast} from '../components/toast.js';
 import {openAuth} from '../components/auth-dialog.js';
 import {publishListing, unpublishListing, isEditable} from '../components/listing-actions.js';
-import {isSample} from '../samples.js';
 import {lockActions} from '../components/busy.js';
 
 export function mineView(params) {
@@ -26,7 +25,7 @@ export function mineView(params) {
     return h('li', {class: 'row-card'},
       h('a', {class: 'row-card__photo', href: listingHref(item.id), tabIndex: -1, 'aria-hidden': 'true'}, photo(item)),
       h('div', {class: 'row-card__body'},
-        h('div', {class: 'chips'}, statusBadge(item.status), isSample(item) && h('span', {class: 'badge badge--sample'}, t('badge.sample'))),
+        h('div', {class: 'chips'}, statusBadge(item.status)),
         h('a', {class: 'row-card__title', href: listingHref(item.id)}, item.title),
         h('span', {class: 'card__price'}, money(item.priceCents)),
         h('div', {class: 'actions'},

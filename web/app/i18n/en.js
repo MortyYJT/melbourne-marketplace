@@ -27,15 +27,14 @@ export default {
   'sort.NEWEST': 'Newest first', 'sort.PRICE_ASC': 'Price: low to high', 'sort.PRICE_DESC': 'Price: high to low',
   'home.count': '{n} listings', 'home.loading': 'Loading…',
   'home.emptyTitle': 'Nothing here yet', 'home.emptyText': 'Try a different suburb or category, or clear the filters.', 'home.clear': 'Clear filters',
-  'home.errorTitle': 'We couldn’t load listings', 'home.sampleNote': 'Items marked Sample are placeholders so you can try the marketplace. They aren’t real goods.',
+  'home.errorTitle': 'We couldn’t load listings',
   'pager.label': 'Pages', 'pager.prev': 'Previous', 'pager.next': 'Next', 'pager.page': 'Page {page} of {pages}',
 
-  'badge.sample': 'Sample', 'badge.sampleListing': 'Sample listing',
   'status.AVAILABLE': 'Available', 'status.RESERVED': 'Reserved', 'status.SOLD': 'Sold', 'status.DRAFT': 'Draft', 'status.OFFLINE': 'Taken down', 'status.unknown': 'Not available',
   'cond.NEW': 'Brand new', 'cond.LIKE_NEW': 'Like new', 'cond.GOOD': 'Good', 'cond.FAIR': 'Fair', 'cond.POOR': 'Well used',
   'cat.furniture': 'Furniture', 'cat.electronics': 'Electronics', 'cat.clothing': 'Clothing', 'cat.books': 'Books', 'cat.sports': 'Sports & outdoors', 'cat.home': 'Home & garden', 'cat.kids': 'Kids & baby', 'cat.other': 'Other',
 
-  'detail.back': '← All listings', 'detail.crumbs': 'Breadcrumb', 'detail.sampleNote': 'A sample listing so you can try the marketplace. Not a real item.',
+  'detail.back': '← All listings', 'detail.crumbs': 'Breadcrumb',
   'detail.about': 'About this item', 'detail.seller': 'Sold by {name}', 'detail.photoAlt': '{category} item (photo coming soon)',
   'facts.suburb': 'Suburb', 'facts.condition': 'Condition', 'facts.category': 'Category', 'facts.listed': 'Listed',
   'detail.notFoundTitle': 'This listing isn’t available', 'detail.notFoundText': 'It may have been removed or sold. Browse for something similar.', 'detail.backToList': 'Back to listings', 'detail.errorTitle': 'We couldn’t load this listing',

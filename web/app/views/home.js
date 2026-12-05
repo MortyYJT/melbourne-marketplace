@@ -8,7 +8,6 @@ import {glyph} from '../art.js';
 import {replaceQuery, pageNumber} from '../router.js';
 import {listingCard} from '../components/listing-card.js';
 import {skeletonGrid, emptyState, errorState} from '../components/state.js';
-import {isSample} from '../samples.js';
 
 const PAGE_SIZE = 12;
 const SORTS = ['NEWEST', 'PRICE_ASC', 'PRICE_DESC'];
@@ -75,7 +74,6 @@ export function homeView(params) {
         results.append(emptyState({title: t('home.emptyTitle'), text: t('home.emptyText'), action: h('a', {class: 'btn', href: '#/'}, t('home.clear'))}));
         return;
       }
-      if (items.some(isSample)) results.append(h('p', {class: 'sample-note'}, h('span', {class: 'badge badge--sample'}, t('badge.sample')), t('home.sampleNote')));
       results.append(h('div', {class: 'grid'}, items.map(listingCard)));
       const last = (data.page + 1) * data.size >= data.totalElements;
       if (data.page > 0 || !last) results.append(h('nav', {class: 'pager', 'aria-label': t('pager.label')},

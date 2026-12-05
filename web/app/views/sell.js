@@ -12,7 +12,6 @@ import {skeletonGrid, errorState, emptyState} from '../components/state.js';
 import {toast} from '../components/toast.js';
 import {openAuth} from '../components/auth-dialog.js';
 import {publishListing, isEditable} from '../components/listing-actions.js';
-import {cleanDescription, isSample, SAMPLE_MARK} from '../samples.js';
 
 const PLACEHOLDER_REF = 'pending/no-photo.jpg';
 const enc = encodeURIComponent;
@@ -42,7 +41,7 @@ export function sellView(id, {restore = null} = {}) {
     const cancel = h('a', {class: 'btn btn--quiet', href: item ? listingHref(item.id) : '#/mine'}, t('sell.cancel'));
     const f = h('form', {class: 'stack'}, banner,
       field(t('sell.title'), h('input', {class: 'input', name: 'title', required: true, maxLength: 120, value: val('title', item?.title || ''), autocomplete: 'off'}), t('sell.titleHint')),
-      field(t('sell.description'), h('textarea', {class: 'input textarea', name: 'description', required: true, maxLength: 5000, rows: 6}, val('description', item ? cleanDescription(item) : '')), t('sell.descHint')),
+      field(t('sell.description'), h('textarea', {class: 'input textarea', name: 'description', required: true, maxLength: 5000, rows: 6}, val('description', item ? item.description : '')), t('sell.descHint')),
       h('div', {class: 'row'},
         field(t('sell.category'), h('select', {class: 'select', name: 'category'}, CATEGORIES.map(c => h('option', {value: c.key, selected: val('category', item?.category || 'furniture') === c.key}, t(`cat.${c.key}`))))),
         field(t('sell.condition'), h('select', {class: 'select', name: 'condition'}, conditions().map(([k, l]) => h('option', {value: k, selected: val('condition', item?.condition || 'GOOD') === k}, l))))),
@@ -64,7 +63,7 @@ export function sellView(id, {restore = null} = {}) {
       for (const b of buttons) b.disabled = true;
       (intent === 'publish' ? publish : save).setAttribute('aria-busy', 'true');
       try {
-        const body = {title: data.title.trim(), description: (item && isSample(item) ? SAMPLE_MARK : '') + data.description.trim(), category: data.category, condition: data.condition,
+        const body = {title: data.title.trim(), description: data.description.trim(), category: data.category, condition: data.condition,
           priceCents, suburb: data.suburb, imageRefs: item?.imageRefs?.length ? item.imageRefs : [PLACEHOLDER_REF]};
         if (item) body.expectedContentVersion = item.contentVersion;
         item = loaded = await request(item ? `/api/v1/listings/${enc(item.id)}` : '/api/v1/listings', item ? 'PATCH' : 'POST', body);
