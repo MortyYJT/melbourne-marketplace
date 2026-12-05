@@ -238,9 +238,14 @@ deleting the same things is harmless):
 
 1. A photo is **needed** if some listing references it and that listing is not archived or was
    updated less than 30 days ago (archive is final in v1, and the owner can still read an archived
-   listing). One SQL statement finds up to 500 photos older than **24 h** that nobody needs.
-2. For each: delete the files, then the row (files first, so a failed row delete is retried by the
-   next run).
+   listing). One SQL statement finds up to 500 candidate photos older than **24 h** that nobody needs.
+2. For each candidate, under the upload advisory lock: `DELETE … WHERE id=? AND still expired AND NOT
+   EXISTS (referencing listing) RETURNING id`, then delete the files of a returned id. The re-check
+   and the delete are one statement, so a listing attached after the candidates were chosen keeps its
+   photo. (A listing transaction that has inserted the ref but not yet committed is invisible to it;
+   that window is milliseconds on a photo that is already over 24 h old, and the UI shows the
+   placeholder for a missing file.) An error on one photo is logged and the run goes on; if the files
+   of a deleted row cannot be removed, the next sweep (step 3) does it. Directories are never deleted.
 3. Sweep `p/` for files with no row older than 24 h, and `tmp/` for anything older than 24 h
    (crash leftovers). Names that are not `<uuid>[-t].jpg` are left alone.
 4. Log a warning with the count of rows whose files are missing (restore drift). Rows are kept.
@@ -262,7 +267,7 @@ JPEG at q 0.8 ≈ 150–300 KB, a 400 px thumb ≈ 15–40 KB, so about 225 KB p
 |---|---|---|
 | Global stored bytes | **300 MiB** (`MARKETPLACE_PHOTOS_MAX_BYTES`) | 1.8% of the 16 GB free. About 1,300 photos at the planning average, ≥ 533 even if every upload is at its limits. |
 | Free-space floor | **1.5 GiB** usable on the photos filesystem (`MARKETPLACE_PHOTOS_MIN_FREE_BYTES`) | Protects the other site and the host if the disk fills for other reasons. |
-| Per seller | 100 stored photos (`MARKETPLACE_PHOTOS_MAX_PER_SELLER`) | About 16 full listings of 6; one account cannot take the cap; abandoned uploads are reclaimed within 24 h. |
+| Per seller | 100 stored photos (`MARKETPLACE_PHOTOS_MAX_PER_SELLER`) and 30 MiB (`MARKETPLACE_PHOTOS_MAX_BYTES_PER_SELLER`) | About 16 full listings of 6; 10 accounts at 30 MiB fill the 300 MiB cap, so the byte cap (not only the count) is what stops a few accounts from using all of it; abandoned uploads are reclaimed within 24 h. |
 | Per listing | 6 in the UI, 10 in the contract | Decision 9. |
 | Per file | image 512 KiB / 2048 px / 4 MP; thumb 64 KiB / 512 px | Q3. |
 
