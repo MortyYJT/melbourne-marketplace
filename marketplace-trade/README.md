@@ -149,6 +149,5 @@ Docker: `./mvnw -q -pl marketplace-trade -am verify`.
 The long opt-in harness is `scripts/t2-round1.sh` (profile `t2-round1`); it uses
 isolated Testcontainers and child JVMs, not the live stack. See
 [measured results](../docs/experiments/t2-round1.md) and the
-[T1](../docs/learning/t1-trade-concurrency.md) /
-[T2](../docs/learning/t2-reliable-events.md) interview notes. Ordinary verify does
+[T1/T2 round two](../docs/experiments/t1-t2-round2.md). Ordinary verify does
 not run this multi-minute fault experiment.

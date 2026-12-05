@@ -215,7 +215,7 @@ sets `MALLOC_ARENA_MAX=2`, and caps direct memory at 32 MiB for user / 64 MiB fo
 gateway. User also limits Tomcat to 50 threads and Hikari to five connections.
 Redisson thread settings remain unchanged because this app does not expose them
 through environment configuration. Container memory includes native allocations
-as well as heap. This is a single-node demo with simulated payments, not HA.
+as well as heap. This is a single-node deployment, not HA.
 The public health endpoint uses HTTP 200 plus JSON UP/DOWN, so checking HTTP alone
 is insufficient. The gate checks the body. Health is reachability, not completed
 business functionality.

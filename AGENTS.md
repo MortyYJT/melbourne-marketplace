@@ -1,8 +1,7 @@
 # AGENTS.md — rules for coding agents
 
-This repository is a learning-oriented Java backend project. The owner (`MortyYJT`) must be able
-to read, explain and defend every line in a job interview. Write code a strong junior engineer
-can follow.
+This repository is a Java backend for a local second-hand marketplace. The owner (`MortyYJT`) must be able
+to read and explain every line. Write code a strong junior engineer can follow.
 
 ## Active agent routing
 - Lead: Claude Code session (Cindy Orca lead).
@@ -64,6 +63,4 @@ can follow.
 End every task with:
 1. What changed (files / modules)
 2. Verification commands run and their actual results
-3. Learning notes: entry points, call chain, key principle, trade-offs, 3 interview questions
-   with short answers
-4. Open risks or contract questions
+3. Open risks or contract questions

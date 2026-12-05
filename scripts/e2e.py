@@ -1,4 +1,4 @@
-"""Public-API demo flow. Requires only curl + Python; does not access service databases."""
+"""Public-API end-to-end flow. Requires only curl + Python; does not access service databases."""
 import json
 import subprocess
 import sys
@@ -30,9 +30,9 @@ def call(method, path, body=None, token=None, expected=200):
 
 
 def account(role):
-    email = f'demo-{role}-{uuid.uuid4().hex}@example.test'
+    email = f'e2e-{role}-{uuid.uuid4().hex}@example.test'
     password = uuid.uuid4().hex
-    call('POST', '/api/v1/auth/register', {'email': email, 'password': password, 'displayName': 'Demo ' + role}, expected=201)
+    call('POST', '/api/v1/auth/register', {'email': email, 'password': password, 'displayName': 'E2E ' + role}, expected=201)
     return call('POST', '/api/v1/auth/login', {'email': email, 'password': password})['accessToken']
 
 
@@ -46,7 +46,7 @@ def wait_listing(id, status, token):
 
 
 def reserve(seller, buyer, suffix, created):
-    listing = call('POST', '/api/v1/listings', {'title': 'E2E desk ' + suffix, 'description': 'Portfolio demo; no real payment.',
+    listing = call('POST', '/api/v1/listings', {'title': 'E2E desk ' + suffix, 'description': 'End-to-end test listing.',
         'category': 'furniture', 'condition': 'GOOD', 'priceCents': 12500, 'imageRefs': ['demo/desk.jpg'], 'suburb': 'Carlton'}, seller, 201)
     id = listing['id']
     created.append((id, seller))

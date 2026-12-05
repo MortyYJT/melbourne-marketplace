@@ -12,7 +12,7 @@ the original routing now that Claude is available again.
 | Role | Runs as | Responsibility |
 |---|---|---|
 | Lead | Claude Code session (Cindy Orca lead) | Architecture, contracts, task breakdown, dispatch, merge decision |
-| Developer workers `dev1..devN` | Claude Code (Opus 5.5; Orca worker, own git worktree) | Implementation, tests, fixes, docs, learning notes |
+| Developer workers `dev1..devN` | Claude Code (Opus 5.5; Orca worker, own git worktree) | Implementation, tests, fixes, docs |
 | Reviewer | Claude Code worker (separate session from the implementer) | Independent review of a task branch; verdict PASS / REWORK with findings |
 | Product Owner | MortyYJT | Product direction, irreversible decisions, MVP acceptance |
 
@@ -183,9 +183,7 @@ GitHub Actions runs JDK 21 `./mvnw -B verify` and `python3 -m unittest discover 
 1. `./mvnw -q verify` (or the task-specific command) green in the task worktree
 2. Contract check (OpenAPI / event schema files unchanged or intentionally versioned)
 3. Independent Claude Code reviewer verdict PASS, no unresolved high-severity finding
-4. Learning notes present in the worker report and committed under `docs/learning/` when the
-   task closes a topic
-5. Ledger state matches git (branch merged ⇒ MERGED)
+4. Ledger state matches git (branch merged ⇒ MERGED)
 
 ## Operator commands (for the owner)
 

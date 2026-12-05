@@ -13,7 +13,7 @@ a qualifier, it is kept. Ranges marked "across uniform and Zipf" are the union o
 report's per-distribution ranges. All experiments are local (laptop, Docker Desktop) unless stated.
 None is a capacity claim for the public server.
 
-System overview: [ARCHITECTURE.md](ARCHITECTURE.md). Learning notes: [`docs/learning/`](learning/).
+System overview: [ARCHITECTURE.md](ARCHITECTURE.md).
 
 | Topic | Question | Main evidence | State |
 | --- | --- | --- | --- |

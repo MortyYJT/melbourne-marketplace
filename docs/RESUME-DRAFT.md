@@ -82,7 +82,7 @@ a 25 ms poll and two publishers.
    consumer deduplicates it. Measured for the crash before write-back: recovery 53–57 s, 1 duplicate delivery, applied once.
 3. *What would be wrong with this evidence?* The consumer is single-threaded, so end-to-end latency
    at scale measures queueing; one repetition may have run on a loaded host; the DLQ ladder was
-   shortened; and DLQ replay has no production tool. Source: [t2 learning notes](learning/t2-reliable-events.md).
+   shortened; and DLQ replay has no production tool. Source: [T2 experiment notes](experiments/t2-round1.md).
 
 ---
 
@@ -133,7 +133,7 @@ one trade was created per contested listing, with 0 errors, 0 timeouts and
 3. *Why did throughput cap at about 1,180/s?* Every loser queues for the row lock and a pool connection
    before being rejected. It is lock serialization, not CPU, and it includes the Docker round trip.
    Whether that demand is realistic is a product question; the run does not justify building V2.
-   Source: [t1 learning notes](learning/t1-trade-concurrency.md).
+   Source: [T1 experiment notes](experiments/t1-t2-round2.md).
 
 ---
 
@@ -193,7 +193,7 @@ a 1,280 MiB container vs PG's 768 MiB plus a 256 MiB /dev/shm.
    differences. The offset file is not required to stay byte-identical: it legitimately changes while an
    engine runs (heartbeat control records about every 10 s, always positions before any bad record). The
    invariant is that the stored offset never passes an unacknowledged record, shown by restarting and
-   hitting that record again. Source: [t4 learning notes](learning/t4-search-cdc.md).
+   hitting that record again. Source: [T4 experiment notes](experiments/t4-search.md).
 
 ---
 
@@ -253,7 +253,7 @@ co-located load generator; Tomcat and Hikari sizes match production (50 threads,
    wait freed threads but turned late successes into failures, so I measured it and reverted it.
 3. *Do virtual threads remove the need for pool sizing?* No. They remove the thread limit; the Hikari pool,
    the downstream and the bulkhead remain limits. Measured: 100% completion but 70–84 concurrent Trade calls.
-   Source: [t5 learning notes](learning/t5-traffic-governance.md).
+   Source: [T5 experiment notes](experiments/t5-governance.md).
 
 ---
 
@@ -287,7 +287,7 @@ hit rate; HTTP-level or multi-process behaviour (the run uses two contexts in on
 2. *Why not just `DEL` after commit?* A pre-commit reader can refill after that `DEL`; the token and
    version-floor protocol rejects that fill, even when a watermark is evicted.
 3. *Does the mutex guarantee correctness?* No. It can expire or be evicted; DB authority plus conditional
-   fill and L1 identity checks remain necessary. Source: [t3 learning notes](learning/t3-multilevel-cache.md).
+   fill and L1 identity checks remain necessary. Source: [T3 experiment notes](experiments/t3-cache.md).
 
 ---
 
