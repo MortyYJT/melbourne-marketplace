@@ -157,4 +157,111 @@ class JpegSanitizerTests {
     void segmentLengthBelowTwoIsRejected() {
         assertRejected(new byte[] {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xE1, 0, 1, 0, 0}, IMAGE);
     }
+
+    static final byte[] GPS = JpegFixtures.exifWithGps();
+
+    @Test
+    void metadataAfterTheScanAndBetweenProgressiveScansIsDropped() throws Exception {
+        for (boolean progressive : new boolean[] {false, true}) {
+            byte[] jpeg = JpegFixtures.jpeg(96, 64, progressive, BufferedImage.TYPE_INT_RGB);
+            var ends = JpegFixtures.scanEnds(jpeg);
+            if (progressive) assertThat(ends.size()).as("progressive has several scans").isGreaterThan(1);
+            byte[] dirty = JpegFixtures.insertAt(jpeg, ends, GPS, JpegFixtures.segment(0xFE, "owner".getBytes()), JpegFixtures.segment(0xE2, "ICC_PROFILE\0".getBytes()));
+            assertThat(JpegFixtures.indexOf(dirty, "GPSLatitude".getBytes())).isPositive();
+            var stored = sanitise(dirty, IMAGE).bytes();
+            assertThat(JpegFixtures.indexOf(stored, "GPSLatitude".getBytes())).isEqualTo(-1);
+            assertThat(JpegFixtures.indexOf(stored, "owner".getBytes())).isEqualTo(-1);
+            assertThat(ImageIO.read(new ByteArrayInputStream(stored)).getWidth()).isEqualTo(96);
+        }
+    }
+
+    @Test
+    void thumbnailsAreSanitisedToo() throws Exception {
+        byte[] dirty = JpegFixtures.withSegmentsAfterSoi(JpegFixtures.jpeg(80, 60), GPS);
+        assertThat(JpegFixtures.indexOf(sanitise(dirty, THUMB).bytes(), "GPSLatitude".getBytes())).isEqualTo(-1);
+    }
+
+    @Test
+    void garbageBetweenSegmentsIsRejected() throws Exception {
+        byte[] jpeg = JpegFixtures.jpeg(32, 32);
+        assertRejected(JpegFixtures.withSegmentsAfterSoi(jpeg, "xyz".getBytes()), IMAGE);
+        int dqt = JpegFixtures.findSegment(jpeg, 0xDB);
+        byte[] afterDqt = JpegFixtures.insertAt(jpeg, java.util.List.of(dqt + JpegFixtures.segmentAt(jpeg, dqt).length), "junk".getBytes());
+        assertRejected(afterDqt, IMAGE);
+    }
+
+    @Test
+    void scanBeforeFrameHeaderIsRejected() throws Exception {
+        byte[] jpeg = JpegFixtures.jpeg(32, 32);
+        int sof = JpegFixtures.findSegment(jpeg, 0xC0);
+        int length = JpegFixtures.segmentAt(jpeg, sof).length;
+        byte[] withoutFrame = JpegFixtures.concat(Arrays.copyOfRange(jpeg, 0, sof), Arrays.copyOfRange(jpeg, sof + length, jpeg.length));
+        assertRejected(withoutFrame, IMAGE);
+    }
+
+    @Test
+    void aSegmentLengthOfFfffThatRunsOutOfBytesIsTruncated() {
+        byte[] bytes = JpegFixtures.concat(new byte[] {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xE1, (byte) 0xFF, (byte) 0xFF}, new byte[100]);
+        assertRejected(bytes, IMAGE);
+    }
+
+    @Test
+    void keptSegmentsMustHaveTheExactStructureOfTheirType() throws Exception {
+        byte[] jpeg = JpegFixtures.jpeg(32, 32);
+        int dqt = JpegFixtures.findSegment(jpeg, 0xDB), dht = JpegFixtures.findSegment(jpeg, 0xC4), sos = JpegFixtures.findSegment(jpeg, 0xDA);
+        int sof = JpegFixtures.findSegment(jpeg, 0xC0);
+        byte[] goodDqt = JpegFixtures.segmentAt(jpeg, dqt), goodDht = JpegFixtures.segmentAt(jpeg, dht);
+        // A 64 KiB DQT is a free-form container, not a table.
+        assertRejected(JpegFixtures.withSegmentsAfterSoi(jpeg, JpegFixtures.segment(0xDB, new byte[65533])), IMAGE);
+        // A table with trailing junk, a wrong precision nibble, an empty table list.
+        byte[] junkDqt = JpegFixtures.concat(Arrays.copyOfRange(goodDqt, 4, goodDqt.length), new byte[] {1, 2, 3});
+        assertRejected(JpegFixtures.withSegmentsAfterSoi(jpeg, JpegFixtures.segment(0xDB, junkDqt)), IMAGE);
+        byte[] precision2 = Arrays.copyOfRange(goodDqt, 4, goodDqt.length);
+        precision2[0] = 0x20;
+        assertRejected(JpegFixtures.withSegmentsAfterSoi(jpeg, JpegFixtures.segment(0xDB, precision2)), IMAGE);
+        assertRejected(JpegFixtures.withSegmentsAfterSoi(jpeg, JpegFixtures.segment(0xDB, new byte[0])), IMAGE);
+        // DHT: symbols not matching the counts, and a table that is cut short.
+        byte[] htPayload = Arrays.copyOfRange(goodDht, 4, goodDht.length);
+        assertRejected(JpegFixtures.withSegmentsAfterSoi(jpeg, JpegFixtures.segment(0xC4, JpegFixtures.concat(htPayload, new byte[] {9}))), IMAGE);
+        assertRejected(JpegFixtures.withSegmentsAfterSoi(jpeg, JpegFixtures.segment(0xC4, Arrays.copyOf(htPayload, htPayload.length - 1))), IMAGE);
+        assertRejected(JpegFixtures.withSegmentsAfterSoi(jpeg, JpegFixtures.segment(0xC4, new byte[40])), IMAGE);
+        // DRI is exactly two bytes.
+        assertRejected(JpegFixtures.withSegmentsAfterSoi(jpeg, JpegFixtures.segment(0xDD, new byte[] {0, 8, 0})), IMAGE);
+        sanitise(JpegFixtures.withSegmentsAfterSoi(jpeg, JpegFixtures.segment(0xDD, new byte[] {0, 0})), IMAGE);
+        // SOS: component count, unknown and duplicate component ids, wrong length.
+        int sosLength = JpegFixtures.segmentAt(jpeg, sos).length;
+        for (int[] edit : new int[][] {{4, 2}, {4, 4}, {5, 77}, {7, 1}}) {       // payload byte index = at + 4 + n
+            byte[] bad = jpeg.clone();
+            bad[sos + edit[0]] = (byte) edit[1];
+            assertRejected(bad, IMAGE);
+        }
+        assertThat(sosLength).isEqualTo(2 + 12);
+        byte[] longSos = JpegFixtures.concat(Arrays.copyOfRange(jpeg, 0, sos), JpegFixtures.segment(0xDA, concatPayload(jpeg, sos, new byte[] {0, 0})), Arrays.copyOfRange(jpeg, sos + sosLength, jpeg.length));
+        assertRejected(longSos, IMAGE);
+        // Sampling factor 0 and a frame whose components repeat an id.
+        byte[] zeroSampling = jpeg.clone();
+        zeroSampling[sof + 11] = 0;
+        assertRejected(zeroSampling, IMAGE);
+        byte[] repeatedId = jpeg.clone();
+        repeatedId[sof + 13] = repeatedId[sof + 10];
+        assertRejected(repeatedId, IMAGE);
+    }
+
+    static byte[] concatPayload(byte[] jpeg, int at, byte[] extra) {
+        byte[] segment = JpegFixtures.segmentAt(jpeg, at);
+        return JpegFixtures.concat(Arrays.copyOfRange(segment, 4, segment.length), extra);
+    }
+
+    @Test
+    void thereAreCapsOnSegmentCountAndOnKeptHeaderBytes() throws Exception {
+        byte[] jpeg = JpegFixtures.jpeg(32, 32);
+        byte[] validDqt = JpegFixtures.segmentAt(jpeg, JpegFixtures.findSegment(jpeg, 0xDB));
+        byte[][] manyTables = new byte[200][];
+        Arrays.fill(manyTables, validDqt);
+        assertRejected(JpegFixtures.withSegmentsAfterSoi(jpeg, manyTables), IMAGE);               // valid tables, too many bytes
+        byte[][] manyComments = new byte[300][];
+        Arrays.fill(manyComments, JpegFixtures.segment(0xFE, new byte[0]));
+        assertRejected(JpegFixtures.withSegmentsAfterSoi(jpeg, manyComments), IMAGE);              // dropped segments are counted too
+        sanitise(JpegFixtures.withSegmentsAfterSoi(jpeg, validDqt, validDqt), IMAGE);              // a few redefinitions are fine
+    }
 }

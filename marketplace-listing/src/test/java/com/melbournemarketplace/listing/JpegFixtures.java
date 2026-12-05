@@ -90,4 +90,44 @@ final class JpegFixtures {
         }
         return -1;
     }
+
+    /** Positions of the markers that end each scan's entropy-coded data (the next segment or EOI). */
+    static java.util.List<Integer> scanEnds(byte[] jpeg) {
+        var ends = new java.util.ArrayList<Integer>();
+        int i = 2;
+        while (i + 3 < jpeg.length) {
+            int marker = jpeg[i + 1] & 0xFF;
+            if (marker == 0xD9) break;
+            i += 2 + (((jpeg[i + 2] & 0xFF) << 8) | (jpeg[i + 3] & 0xFF));
+            if (marker != 0xDA) continue;
+            while (!((jpeg[i] & 0xFF) == 0xFF && (jpeg[i + 1] & 0xFF) != 0 && ((jpeg[i + 1] & 0xFF) < 0xD0 || (jpeg[i + 1] & 0xFF) > 0xD7))) i++;
+            ends.add(i);
+        }
+        return ends;
+    }
+
+    /** Inserts the segments at every given position (ascending), e.g. after each scan. */
+    static byte[] insertAt(byte[] jpeg, java.util.List<Integer> positions, byte[]... segments) {
+        var out = new ByteArrayOutputStream();
+        int from = 0;
+        for (int position : positions) {
+            out.write(jpeg, from, position - from);
+            for (var segment : segments) out.writeBytes(segment);
+            from = position;
+        }
+        out.write(jpeg, from, jpeg.length - from);
+        return out.toByteArray();
+    }
+
+    static byte[] concat(byte[]... parts) {
+        var out = new ByteArrayOutputStream();
+        for (var part : parts) out.writeBytes(part);
+        return out.toByteArray();
+    }
+
+    /** The segment (marker through end of payload) starting at {@code at}. */
+    static byte[] segmentAt(byte[] jpeg, int at) {
+        int length = ((jpeg[at + 2] & 0xFF) << 8) | (jpeg[at + 3] & 0xFF);
+        return java.util.Arrays.copyOfRange(jpeg, at, at + 2 + length);
+    }
 }

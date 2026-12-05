@@ -14,8 +14,11 @@ import java.io.OutputStream;
  *
  * <p>It never decodes pixels: only headers are read and the entropy-coded data is copied through a
  * small buffer, so memory use does not depend on the image. Kept segments are the ones a decoder
- * needs (DQT, DHT, DRI, SOF, SOS + scan data, EOI). Every APPn (EXIF/GPS, XMP, ICC), COM and any
- * other segment is dropped, as is everything after EOI, so the output is lossless.
+ * needs (DQT, DHT, DRI, SOF, SOS + scan data, EOI), and each one's payload must have exactly the
+ * structure the standard gives it, so none can carry free-form bytes; their number and total size
+ * are capped too. Every APPn (EXIF/GPS, XMP, ICC), COM and any other segment is dropped, as is
+ * everything after EOI, so the output is lossless. The entropy-coded scan data is opaque without
+ * decoding, so it is copied as is: it can hold arbitrary bytes, but only inside the image's size cap.
  */
 final class JpegSanitizer {
     record Limits(int maxSide, long maxPixels) {}
@@ -24,9 +27,13 @@ final class JpegSanitizer {
 
     private static final int SOI = 0xD8, EOI = 0xD9, SOS = 0xDA, DQT = 0xDB, DRI = 0xDD, DHT = 0xC4;
     private static final int SOF0 = 0xC0, SOF1 = 0xC1, SOF2 = 0xC2;
+    // A real file has a handful of kept headers (a progressive one repeats DHT per scan): well under these.
+    private static final int MAX_SEGMENTS = 256, MAX_KEPT_SEGMENTS = 128, MAX_KEPT_BYTES = 16 * 1024;
 
     private final InputStream in;
     private final CountingOutputStream out;
+    private int[] componentIds = new int[0];
+    private int segments, keptSegments, keptBytes;
 
     private JpegSanitizer(InputStream in, OutputStream out) {
         this.in = new BufferedInputStream(in, 8192);
@@ -59,6 +66,7 @@ final class JpegSanitizer {
             if (marker == SOI || (marker >= 0xD0 && marker <= 0xD7) || marker == 0x01) {
                 throw invalid("Unexpected marker.");
             }
+            if (++segments > MAX_SEGMENTS) throw invalid("JPEG has too many segments.");
             int length = (read() << 8) | read();
             if (length < 2) throw invalid("Invalid segment length.");
             byte[] payload = in.readNBytes(length - 2);
@@ -70,14 +78,21 @@ final class JpegSanitizer {
                     width = frameWidth(payload);
                     height = frameHeight(payload);
                     checkFrame(payload, width, height, limits);
+                    componentIds = componentIds(payload);
                     keep(marker, length, payload);
                 }
                 // Arithmetic coding (DAC) and every other SOF flavour (lossless, hierarchical, differential).
                 case 0xCC, 0xC3, 0xC5, 0xC6, 0xC7, 0xC9, 0xCA, 0xCB, 0xCD, 0xCE, 0xCF ->
                         throw invalid("Unsupported JPEG encoding.");
-                case DQT, DHT, DRI -> keep(marker, length, payload);
+                case DQT -> { checkQuantizationTables(payload); keep(marker, length, payload); }
+                case DHT -> { checkHuffmanTables(payload); keep(marker, length, payload); }
+                case DRI -> {
+                    if (payload.length != 2) throw invalid("Invalid restart interval.");
+                    keep(marker, length, payload);
+                }
                 case SOS -> {
                     if (!sawFrame) throw invalid("Scan before frame header.");
+                    checkScanHeader(payload);
                     sawScan = true;
                     keep(marker, length, payload);
                     marker = copyScanData();
@@ -103,6 +118,13 @@ final class JpegSanitizer {
         if ((sof[0] & 0xFF) != 8 || (components != 1 && components != 3) || sof.length != 6 + 3 * components) {
             throw invalid("Unsupported JPEG encoding.");
         }
+        for (int i = 0; i < components; i++) {
+            int sampling = sof[7 + 3 * i] & 0xFF, tableId = sof[8 + 3 * i] & 0xFF;
+            if ((sampling >> 4) < 1 || (sampling >> 4) > 4 || (sampling & 15) < 1 || (sampling & 15) > 4 || tableId > 3) {
+                throw invalid("Invalid component description.");
+            }
+            for (int j = 0; j < i; j++) if (sof[6 + 3 * j] == sof[6 + 3 * i]) throw invalid("Duplicate component id.");
+        }
         // Height 0 would mean the real height follows in a DNL segment, which is not supported.
         if (width < 1 || height < 1 || width > limits.maxSide() || height > limits.maxSide()
                 || (long) width * height > limits.maxPixels()) {
@@ -110,7 +132,56 @@ final class JpegSanitizer {
         }
     }
 
+    private static int[] componentIds(byte[] sof) {
+        int[] ids = new int[sof[5] & 0xFF];
+        for (int i = 0; i < ids.length; i++) ids[i] = sof[6 + 3 * i] & 0xFF;
+        return ids;
+    }
+
+    /** DQT: one or more tables of (precision/id byte, 64 values of 1 or 2 bytes), exactly filling the segment. */
+    private static void checkQuantizationTables(byte[] payload) {
+        int at = 0;
+        while (at < payload.length) {
+            int info = payload[at++] & 0xFF, precision = info >> 4;
+            if (precision > 1 || (info & 15) > 3) throw invalid("Invalid quantization table.");
+            at += 64 * (precision + 1);
+        }
+        if (at != payload.length || payload.length == 0) throw invalid("Invalid quantization table.");
+    }
+
+    /** DHT: one or more tables of (class/id byte, 16 code counts, that many symbols), exactly filling the segment. */
+    private static void checkHuffmanTables(byte[] payload) {
+        int at = 0;
+        while (at < payload.length) {
+            if (at + 17 > payload.length) throw invalid("Invalid Huffman table.");
+            int info = payload[at] & 0xFF, symbols = 0;
+            if ((info >> 4) > 1 || (info & 15) > 3) throw invalid("Invalid Huffman table.");
+            for (int i = 1; i <= 16; i++) symbols += payload[at + i] & 0xFF;
+            if (symbols > 256) throw invalid("Invalid Huffman table.");
+            at += 17 + symbols;
+        }
+        if (at != payload.length || payload.length == 0) throw invalid("Invalid Huffman table.");
+    }
+
+    /** SOS: component count, (id, table) per component, then three spectral bytes; ids must belong to the frame. */
+    private void checkScanHeader(byte[] payload) {
+        int count = payload.length == 0 ? 0 : payload[0] & 0xFF;
+        if (count < 1 || count > componentIds.length || payload.length != 4 + 2 * count) throw invalid("Invalid scan header.");
+        for (int i = 0; i < count; i++) {
+            int id = payload[1 + 2 * i] & 0xFF;
+            boolean known = false;
+            for (int frameId : componentIds) known |= frameId == id;
+            for (int j = 0; j < i; j++) if ((payload[1 + 2 * j] & 0xFF) == id) known = false;
+            if (!known || (payload[2 + 2 * i] >> 4 & 15) > 3 || (payload[2 + 2 * i] & 15) > 3) throw invalid("Invalid scan header.");
+        }
+    }
+
     private void keep(int marker, int length, byte[] payload) throws IOException {
+        if (++keptSegments > MAX_KEPT_SEGMENTS) throw invalid("JPEG has too many segments.");
+        if (marker != SOS) {
+            keptBytes += length;
+            if (keptBytes > MAX_KEPT_BYTES) throw invalid("JPEG headers are too large.");
+        }
         out.write(0xFF);
         out.write(marker);
         out.write(length >> 8);
