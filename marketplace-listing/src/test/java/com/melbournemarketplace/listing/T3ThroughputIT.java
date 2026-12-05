@@ -215,13 +215,18 @@ class T3ThroughputIT {
         var writes = new AtomicLong();
         var writeErrors = new AtomicLong();
         var ticket = new AtomicLong();
+        var firstError = new AtomicReference<String>();
         var completed = new AtomicLong();
         long period = open ? Math.round(1e9 / load) : 0;
         long origin = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(100);
         long measureStart = origin + TimeUnit.SECONDS.toNanos(warmup),
                 measureEnd = measureStart + TimeUnit.SECONDS.toNanos(seconds);
-        long expected = open ? Math.ceilDiv(measureEnd - measureStart, period) : 0;
-        long firstMeasured = open ? Math.ceilDiv(measureStart - origin, period) : 0;
+        // Tickets k with measureStart <= origin + k * period < measureEnd.
+        long expected =
+                open
+                        ? Math.ceilDiv(measureEnd - origin, period)
+                                - Math.ceilDiv(measureStart - origin, period)
+                        : 0;
         long selectsBefore, redisBefore, selectsAfter, redisAfter;
         long pgBefore, pgAfter;
         try (var pool = Executors.newFixedThreadPool(threads + 1)) {
@@ -264,6 +269,7 @@ class T3ThroughputIT {
                                             }
                                         } catch (RuntimeException e) {
                                             if (measured) tally.errors++;
+                                            firstError.compareAndSet(null, e.toString());
                                         }
                                         if (!open && System.nanoTime() >= measureEnd) break;
                                     }
@@ -345,9 +351,15 @@ class T3ThroughputIT {
                         expected,
                         done);
         Files.writeString(OUT.resolve("measurements.csv"), row, StandardOpenOption.APPEND);
+        // Errors are results here (e.g. Hikari lease timeouts when 32 clients share 2x10
+        // connections), not harness failures: they are recorded and reported.
         System.out.print("T3T " + row);
-        assertThat(writeErrors.get()).as(run + " write errors").isZero();
-        if (!open) assertThat(total.errors).as(run + " read errors").isZero();
+        if (firstError.get() != null)
+            Files.writeString(
+                    OUT.resolve("errors.txt"),
+                    run + ": " + firstError.get() + "\n",
+                    StandardOpenOption.CREATE,
+                    StandardOpenOption.APPEND);
         return new Row(sustained);
     }
 

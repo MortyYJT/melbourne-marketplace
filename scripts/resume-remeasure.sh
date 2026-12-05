@@ -19,14 +19,31 @@ esac
     echo "host_loadavg_at_start=$(sysctl -n vm.loadavg)"
     echo "host=$(sysctl -n machdep.cpu.brand_string) logical_cpus=$(sysctl -n hw.logicalcpu) memory_bytes=$(sysctl -n hw.memsize)"
     echo "docker=$(docker info --format 'server={{.ServerVersion}} vm_cpus={{.NCPU}} vm_memory_bytes={{.MemTotal}}')"
+    echo "kern_waketime_at_start=$(sysctl -n kern.waketime)"
     echo "containers_at_start=$(docker ps --format '{{.Image}}' | tr '\n' ' ')"
 } > "$result_dir/run.txt"
 started=$(date +%s)
-if $command "$@" > "$result_dir/build.log" 2>&1; then status=0; else status=$?; fi
+# Background observer: every 15 s, host load, non-Testcontainers containers and the busiest
+# host processes (basenames only), so foreign load during a run is visible afterwards.
+(
+    while :; do
+        printf '%s load=%s foreign_containers=[%s] top=[%s]\n' "$(date -u '+%H:%M:%S')" \
+            "$(sysctl -n vm.loadavg | tr -d '{}' | awk '{print $1}')" \
+            "$(docker ps --format '{{.Names}} {{.Label "org.testcontainers"}}' | awk '$2=="" {printf "%s ", $1}')" \
+            "$(ps -Ao pcpu=,comm= -r | head -5 | awk '{n=$2; sub(".*/","",n); printf "%s:%s ", n, $1}')"
+        sleep 15
+    done
+) > "$result_dir/observer.txt" 2>&1 &
+observer=$!
+trap 'kill $observer 2>/dev/null || true' EXIT
+# Keep the Mac awake: an idle sleep in the first attempt froze the run for 15 minutes.
+if caffeinate -i -s -m $command "$@" > "$result_dir/build.log" 2>&1; then status=0; else status=$?; fi
 {
     echo "finished_utc=$(date -u '+%Y-%m-%dT%H:%M:%SZ')"
     echo "host_loadavg_at_end=$(sysctl -n vm.loadavg)"
     echo "elapsed_wall_seconds=$(( $(date +%s) - started ))"
+    echo "kern_sleeptime_at_end=$(sysctl -n kern.sleeptime)"
+    echo "kern_waketime_at_end=$(sysctl -n kern.waketime)"
     echo "exit_code=$status"
 } >> "$result_dir/run.txt"
 # Keep a portable excerpt; the full build log holds local paths and is not committed.
