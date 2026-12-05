@@ -16,6 +16,11 @@ spring:
       fail-on-numbers-for-enums: true
     mapper:
       allow-coercion-of-scalars: false
+  servlet:
+    multipart:
+      # One photo = image (<= 512 KiB) + thumbnail (<= 64 KiB); see ADR-013.
+      max-file-size: 512KB
+      max-request-size: 600KB
 server:
   port: 8082
 marketplace:
@@ -32,6 +37,11 @@ marketplace:
   auth:
     jwk-set-uri: ${USER_JWKS_URI:${USER_URL:http://localhost:8081}/.well-known/jwks.json}
   internal-token: ${MARKETPLACE_INTERNAL_TOKEN:}
+  photos:
+    dir: ${MARKETPLACE_PHOTOS_DIR:./data/photos}
+    max-bytes: ${MARKETPLACE_PHOTOS_MAX_BYTES:314572800}
+    min-free-bytes: ${MARKETPLACE_PHOTOS_MIN_FREE_BYTES:1610612736}
+    max-per-seller: ${MARKETPLACE_PHOTOS_MAX_PER_SELLER:100}
 logging:
   structured:
     format:
