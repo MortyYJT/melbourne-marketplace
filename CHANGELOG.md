@@ -6,6 +6,18 @@ of the Maven artifact version. See the [release steps](deploy/README.md#release-
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-05
+
+### Added
+- Listing photos (M6-02, ADR-013): up to 6 photos per listing in the sell form, compressed in the browser
+  (long edge 1600 px, about 300 KB, plus a 400 px thumbnail, EXIF orientation applied), uploaded with
+  progress; gallery on the listing page and thumbnails on cards. `POST /api/v1/photos` (contract 1.1.0)
+  accepts JPEG only and rewrites it without metadata (EXIF/GPS, XMP, ICC, comments, trailing bytes) after
+  a marker-level structure check; it never decodes pixels. Photos live in the `photo-data` volume and are
+  served read-only by nginx at `/photos/` (immutable, nosniff, sandbox CSP). Caps: 300 MiB total, 100
+  photos and 30 MiB per seller, 1.5 GiB free-space floor; hourly GC of unreferenced photos. Gateway
+  `upload` rate tier, classified on decoded path segments (also fixes percent-encoded auth paths).
+
 ### Changed
 - CI reliability: the Maven wrapper download is retried and cached, Maven resolver retries are set in
   `.mvn/maven.config`, jobs have timeouts, and CI runs only on pushes to `main`, pull requests and manual
@@ -157,7 +169,8 @@ of the Maven artifact version. See the [release steps](deploy/README.md#release-
 - First server deployment and correlated firewall errors.
 - Deployed commit: `f238bfa`.
 
-[Unreleased]: https://github.com/MortyYJT/melbourne-marketplace/compare/v0.12.0...HEAD
+[Unreleased]: https://github.com/MortyYJT/melbourne-marketplace/compare/v0.13.0...HEAD
+[0.13.0]: https://github.com/MortyYJT/melbourne-marketplace/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/MortyYJT/melbourne-marketplace/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/MortyYJT/melbourne-marketplace/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/MortyYJT/melbourne-marketplace/compare/v0.9.0...v0.10.0
