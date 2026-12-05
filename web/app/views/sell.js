@@ -19,7 +19,7 @@ const enc = encodeURIComponent;
 
 export function sellView(id, {restore = null} = {}) {
   const root = h('div', {class: 'container narrow'});
-  let stopped = false, formNode = null, banner = null, loaded = null;
+  let stopped = false, formNode = null, banner = null, loaded = null, owner = null;   // owner: who the form belongs to
 
   const snapshot = () => (formNode ? {id, values: Object.fromEntries(new FormData(formNode)), item: loaded} : null);
 
@@ -29,6 +29,7 @@ export function sellView(id, {restore = null} = {}) {
   }
 
   function form(initial, values) {
+    owner = session.get()?.id ?? null;
     let item = initial;           // the saved listing: it changes after a first save, so a retry edits it instead of creating another
     const error = h('p', {class: 'form-error', role: 'alert', hidden: true});
     banner = h('p', {class: 'form-error form-banner', role: 'alert', hidden: true}, t('form.signedOut'), ' ',
@@ -38,6 +39,7 @@ export function sellView(id, {restore = null} = {}) {
     const field = (label, control, hint) => h('label', {class: 'field'}, label, control, hint && h('span', {class: 'field__hint'}, hint));
     const save = h('button', {class: 'btn', type: 'submit'}, item ? t('sell.save') : t('sell.saveDraft'));
     const publish = h('button', {class: 'btn btn--primary', type: 'button'}, item ? t('sell.savePublish') : t('sell.publish'));
+    const cancel = h('a', {class: 'btn btn--quiet', href: item ? listingHref(item.id) : '#/mine'}, t('sell.cancel'));
     const f = h('form', {class: 'stack'}, banner,
       field(t('sell.title'), h('input', {class: 'input', name: 'title', required: true, maxLength: 120, value: val('title', item?.title || ''), autocomplete: 'off'}), t('sell.titleHint')),
       field(t('sell.description'), h('textarea', {class: 'input textarea', name: 'description', required: true, maxLength: 5000, rows: 6}, val('description', item ? cleanDescription(item) : '')), t('sell.descHint')),
@@ -48,7 +50,7 @@ export function sellView(id, {restore = null} = {}) {
         field(t('sell.price'), h('div', {class: 'input-money'}, h('input', {class: 'input', name: 'price', required: true, inputMode: 'decimal', autocomplete: 'off', value: val('price', item ? (item.priceCents / 100).toFixed(item.priceCents % 100 ? 2 : 0) : '')}))),
         field(t('sell.suburb'), h('select', {class: 'select', name: 'suburb'}, suburbs.map(s => h('option', {value: s, selected: val('suburb', item?.suburb || 'Carlton') === s}, s))))),
       h('p', {class: 'muted'}, t('sell.photos')), h('p', {class: 'muted'}, t('sell.draftHint')), error,
-      h('div', {class: 'actions'}, save, publish, h('a', {class: 'btn btn--quiet', href: item ? listingHref(item.id) : '#/mine'}, t('sell.cancel'))));
+      h('div', {class: 'actions'}, save, publish, cancel));
     banner.hidden = Boolean(session.get());
 
     async function submit(intent) {
@@ -66,6 +68,7 @@ export function sellView(id, {restore = null} = {}) {
           priceCents, suburb: data.suburb, imageRefs: item?.imageRefs?.length ? item.imageRefs : [PLACEHOLDER_REF]};
         if (item) body.expectedContentVersion = item.contentVersion;
         item = loaded = await request(item ? `/api/v1/listings/${enc(item.id)}` : '/api/v1/listings', item ? 'PATCH' : 'POST', body);
+        cancel.href = listingHref(item.id);          // from now on "cancel" leaves for the saved listing
         if (intent === 'publish') { await publishListing(item); toast(t('toast.published')); }
         else toast(t('toast.saved'));
         location.hash = intent === 'publish' ? listingHref(item.id) : '#/mine';
@@ -105,7 +108,13 @@ export function sellView(id, {restore = null} = {}) {
   }
   const unsubscribe = session.subscribe((_, reason) => {
     if (stopped || reason === 'refreshed') return;
-    if (formNode && banner) { banner.hidden = Boolean(session.get()); return; }   // keep the input; just say what happened
+    if (formNode && banner) {
+      const me = session.get();
+      // Someone else signed in: the kept listing and version belong to the previous user, so start over.
+      if (me && owner && me.id !== owner) { formNode = null; banner = null; loaded = null; restore = null; start(); return; }
+      banner.hidden = Boolean(me);                   // same user (or signed out): keep the input and say what happened
+      return;
+    }
     start();
   });
   start();

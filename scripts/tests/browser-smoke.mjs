@@ -222,6 +222,7 @@ try {
   await tabB.locator('[data-fid=account]').waitFor({timeout: 8000});
   await tabA.locator('[data-fid=account]').waitFor({timeout: 5000});
   assert.match(await tabA.locator('[data-fid=account]').getAttribute('aria-label'), /测试卖家/, 'user switch reaches the other tab');
+  assert.equal(await tabA.locator('input[name=title]').inputValue(), '', 'a different user gets a fresh form, not the previous user\'s');
   step('form survives language switch and a signed-out session; user switch propagates');
   await tabA.locator('[data-fid=account]').click();
   await tabA.locator('#account-menu').getByRole('button', {name: zh['nav.signOut']}).click();
