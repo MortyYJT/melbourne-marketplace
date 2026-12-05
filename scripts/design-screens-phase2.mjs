@@ -55,6 +55,7 @@ async function listing(owner, title, category, priceCents, description, publish 
 
 const browser = await chromium.launch({executablePath: chromiumPath()});
 const helper = await (await browser.newContext()).newPage();   // draws the sample photos
+// Uploads are rate limited per user (burst 12), so the sell screens with photos use two files each.
 // Data: one seller, one buyer. Seller has a draft, an available listing, a reserved listing (trade waiting for payment)
 // and an item with an open offer.
 const seller = await account('小林'), buyer = await account('小周');
@@ -88,8 +89,14 @@ for (const [label, viewport, scale] of sizes) {
       await page.fill('input[name=title]', '实木床头柜');
       await page.fill('textarea[name=description]', '两个抽屉，滑轨顺滑。可以自提，周末都在家。');
       await page.fill('input[name=price]', '60');
-      await page.locator('input[type=file]').setInputFiles(await pickerFiles(helper, [25, 200, 320]));
-      await page.waitForFunction(() => document.querySelectorAll('.photo-tile').length === 3 && !document.querySelector('.photo-tile__state'));
+    });
+    await shoot('sell-photos', seller, '#/sell', 'form input[name=title]', async page => {
+      await page.fill('input[name=title]', '实木床头柜');
+      await page.fill('textarea[name=description]', '两个抽屉，滑轨顺滑。可以自提，周末都在家。');
+      await page.fill('input[name=price]', '60');
+      await page.locator('input[type=file]').setInputFiles(await pickerFiles(helper, [25, 200]));
+      await page.waitForFunction(() => document.querySelectorAll('.photo-tile').length === 2 && !document.querySelector('.photo-tile__state'));
+      await page.locator('.photos').scrollIntoViewIfNeeded();   // the picker is below the fold on a phone
     });
     await shoot('mine', seller, '#/mine', '.row-card');
     await shoot('deals-buyer', buyer, '#/deals', '.deal');
