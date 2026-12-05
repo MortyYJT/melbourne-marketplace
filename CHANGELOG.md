@@ -6,6 +6,27 @@ of the Maven artifact version. See the [release steps](deploy/README.md#release-
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-06
+
+### Added
+- Site mark and icons (M6-04, owner choice): a flat price tag in the text colour replaces the black "M" box;
+  `icons/favicon.svg` switches between the light and dark ink, plus 32 px PNG, Apple touch icon, 192/512 px
+  icons and a web app manifest (`scripts/make-icons.mjs` renders the PNGs).
+- Site-wide motion with one rule set (transform and opacity only, `--motion-*` tokens, nothing under
+  reduced motion): 1 px press on buttons, chips and cards, a small photo zoom on card hover, page changes
+  through the View Transitions API (fade-in fallback), menu fade in and out (inert while closing), toast
+  fade-out, a transform-based skeleton sweep, gallery photo fade. `scripts/tests/motion-css.mjs` checks it.
+- Real photos for the sample listings: 22 Unsplash photos (licence and sources in
+  `docs/design/m6-04/photo-sources.md`) processed to the M6-02 limits, used by the local seeder, the
+  screenshot scripts and, once, on the live site (`scripts/m6-04-sample-photos.py`).
+- Front-end research of mature marketplaces with a prototype (`docs/design/research/`).
+
+### Changed
+- Home heading: 「同城二手，当面交易」 with three deal rules (本地自取 · 钱款直接付给卖家 · 本站不收任何费用),
+  also shown on phones.
+- Hover tones and focus rings change instantly (no colour transitions).
+- nginx revalidates `.json` and `.png` site files like the other site files.
+
 ## [0.13.0] - 2026-12-05
 
 ### Added
