@@ -1,5 +1,6 @@
 // Screenshots + behaviour checks for the M6 front end, against a running local stack (scripts/dev-up.sh).
-// Usage: PW_MODULE=/path/to/node_modules/playwright-core SAMPLE_SELLER_PASSWORD=... node scripts/design-screens.mjs [base-url] [out-dir]
+// Usage: PW_MODULE=/path/to/node_modules/playwright-core node scripts/design-screens.mjs [base-url] [out-dir]
+// Run scripts/seed-dev-data.py first: the dev seller's listings are the ones the script photographs and accepts offers on.
 // Needs a Chromium build in the Playwright cache; override with CHROMIUM_PATH.
 import {createRequire} from 'node:module';
 import {mkdirSync, readdirSync, existsSync} from 'node:fs';
@@ -10,7 +11,7 @@ const require = createRequire(import.meta.url);
 const {chromium} = require(process.env.PW_MODULE || 'playwright-core');
 const base = (process.argv[2] || 'http://localhost:8088').replace(/\/$/, '');
 const out = process.argv[3] || 'docs/design/m6-screens';
-const sellerPassword = process.env.SAMPLE_SELLER_PASSWORD;
+const sellerPassword = process.env.DEV_SELLER_PASSWORD || 'local-dev-seller-pass';   // same default as scripts/seed-dev-data.py
 const testPassword = process.env.SCREENS_PASSWORD || 'local-screens-pass';   // for the throwaway buyer accounts it registers
 const host = new URL(base).hostname;
 if (!['localhost', '127.0.0.1'].includes(host) && process.env.ALLOW_REMOTE_SCREENS !== '1') {
@@ -38,8 +39,10 @@ async function api(path, method = 'GET', body, token) {
 const sizes = [['1440', {width: 1440, height: 900}, 1], ['390', {width: 390, height: 844}, 2]];
 const themes = ['light', 'dark'];
 const browser = await chromium.launch({executablePath: chromiumPath()});
-const listings = (await api('/api/v1/listings?size=50&status=AVAILABLE')).items.filter(i => i.description.startsWith('[Sample] ')); // seller-owned samples: the script accepts offers as that seller
-const seller = sellerPassword ? await api('/api/v1/auth/login', 'POST', {email: 'sample-seller@example.test', password: sellerPassword}) : null;
+const seller = await api('/api/v1/auth/login', 'POST', {email: process.env.DEV_SELLER_EMAIL || 'dev-seller@example.test', password: sellerPassword});
+if (!seller.accessToken) { console.error('Dev seller cannot sign in: run scripts/seed-dev-data.py first.'); process.exit(2); }
+const listings = (await api('/api/v1/listings/mine?size=100', 'GET', undefined, seller.accessToken)).items.filter(i => i.status === 'AVAILABLE');   // the script accepts offers as this seller
+if (!listings.length) { console.error('The dev seller has no available listings: run scripts/seed-dev-data.py first.'); process.exit(2); }
 const problems = [];
 const refreshCalls = [];
 let index = 0;
@@ -96,7 +99,7 @@ for (const [label, viewport, scale] of sizes) {
     await page.waitForTimeout(2500);
 
     // Trade status refresh: the seller accepts out of band; the open page should pick it up on its own.
-    if (seller?.accessToken) {
+    {
       const offers = await api(`/api/v1/offers/mine?role=SELLER&listingId=${item.id}`, 'GET', undefined, seller.accessToken);
       const open = offers.items.find(o => o.status === 'OPEN');
       if (open) await api(`/api/v1/offers/${open.id}/accept`, 'POST', {}, seller.accessToken);
@@ -113,7 +116,7 @@ for (const [label, viewport, scale] of sizes) {
     await context.close();
   }
 }
-// English samples
+// English screens
 for (const [name, viewport, scale, path] of [['home-1440-light-en', {width: 1440, height: 900}, 1, '#/'], ['detail-390-light-en', {width: 390, height: 844}, 2, `#/listing/${listings[listings.length - 1].id}`]]) {
   const context = await browser.newContext({viewport, deviceScaleFactor: scale, colorScheme: 'light', isMobile: scale === 2, hasTouch: scale === 2});
   const page = await context.newPage();

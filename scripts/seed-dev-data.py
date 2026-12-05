@@ -1,14 +1,12 @@
 #!/usr/bin/env python3
-"""Create clearly labelled sample listings through the public API (stdlib only).
+"""Fill a LOCAL dev stack (scripts/dev-up.sh) with a dozen published listings so the front end has
+something to show. Local only: any base URL other than localhost or 127.0.0.1 is refused.
 
-Usage: SAMPLE_SELLER_PASSWORD=... scripts/seed-samples.py [base-url]   (default http://localhost:8088)
-       SAMPLE_SELLER_PASSWORD_FILE=/path/to/file scripts/seed-samples.py [base-url]
-The password is read only from the environment or from a file (never from arguments, so it stays out of
-process listings and shell history); it must not be committed. Keep it in the server secrets.
+Usage: scripts/seed-dev-data.py [base-url]   (default http://localhost:8088)
+Env:   DEV_SELLER_EMAIL (default dev-seller@example.test), DEV_SELLER_PASSWORD (a throwaway local value).
 
-Every sample description starts with "[Sample] ", which the web app turns into a "Sample" badge
-(web/app/samples.js). The script only creates: it never edits or deletes existing data, and it skips
-titles the sample seller already owns, so re-running is safe.
+The script only creates: it never edits or deletes existing data, and it skips titles the dev seller
+already owns, so re-running is safe.
 """
 import json
 import os
@@ -19,19 +17,13 @@ import urllib.request
 import uuid
 
 BASE = (sys.argv[1] if len(sys.argv) > 1 else 'http://localhost:8088').rstrip('/')
-EMAIL = os.environ.get('SAMPLE_SELLER_EMAIL', 'sample-seller@example.test')
-host = urllib.parse.urlparse(BASE)
-if host.scheme != 'https' and host.hostname not in ('localhost', '127.0.0.1'):
-    sys.exit('Refusing a non-https base URL (only localhost and 127.0.0.1 may use http): the password would travel in clear text.')
-PASSWORD = os.environ.get('SAMPLE_SELLER_PASSWORD')
-if not PASSWORD and os.environ.get('SAMPLE_SELLER_PASSWORD_FILE'):
-    with open(os.environ['SAMPLE_SELLER_PASSWORD_FILE']) as handle:
-        PASSWORD = handle.read().strip()
-if not PASSWORD or not 8 <= len(PASSWORD) <= 72:
-    sys.exit('Set SAMPLE_SELLER_PASSWORD or SAMPLE_SELLER_PASSWORD_FILE (8 to 72 characters).')
+EMAIL = os.environ.get('DEV_SELLER_EMAIL', 'dev-seller@example.test')
+PASSWORD = os.environ.get('DEV_SELLER_PASSWORD', 'local-dev-seller-pass')
+if urllib.parse.urlparse(BASE).hostname not in ('localhost', '127.0.0.1'):
+    sys.exit('Refusing a non-local base URL: this seeder is for the local dev stack only.')
 
 # (title, category, condition, price in dollars, suburb, description)
-SAMPLES = [
+LISTINGS = [
     ('实木餐桌，六人位', 'furniture', 'GOOD', 220, 'Fitzroy', '橡木实木桌面，有几处轻微使用痕迹。可以拆开，放进轿车后备箱没问题。'),
     ('双人亚麻沙发', 'furniture', 'LIKE_NEW', 340, 'Brunswick', '米色亚麻布套，可拆洗。来自无烟家庭，几乎没怎么坐过。'),
     ('27 英寸显示器', 'electronics', 'GOOD', 120, 'Docklands', '2K 高清屏幕，支架可调节高度。附 HDMI 和 DisplayPort 线。'),
@@ -67,38 +59,30 @@ def call(path, method='GET', body=None, token=None):
         return error.code, json.loads(raw) if raw else None
 
 
-status, _ = call('/api/v1/auth/register', 'POST', {'displayName': '示例卖家', 'email': EMAIL, 'password': PASSWORD})
+status, _ = call('/api/v1/auth/register', 'POST', {'displayName': '李薇', 'email': EMAIL, 'password': PASSWORD})
 if status not in (200, 201, 409):
     sys.exit(f'Registration failed ({status}).')
 status, tokens = call('/api/v1/auth/login', 'POST', {'email': EMAIL, 'password': PASSWORD})
 if status != 200:
-    sys.exit(f'Login failed ({status}). If the account already exists, SAMPLE_SELLER_PASSWORD must be its password.')
+    sys.exit(f'Login failed ({status}). If the account already exists, DEV_SELLER_PASSWORD must be its password.')
 token = tokens['accessToken']
 
 status, mine = call('/api/v1/listings/mine?size=100', token=token)
 if status != 200:
     sys.exit(f'Could not list the seller\'s own listings ({status}); stopping so nothing is created twice.')
 existing = {item['title']: item for item in mine['items']}
-created = skipped = published = 0
-# A sample created earlier whose publish step failed stays a draft: finish it instead of leaving it hidden.
-# Taken-down (OFFLINE) samples are left alone: the owner may have done that on purpose.
-for item in existing.values():
-    if item['description'].startswith('[Sample] ') and item['status'] == 'DRAFT' and not item.get('archived'):
-        status, _ = call(f"/api/v1/listings/{item['id']}/publish", 'POST', {'expectedContentVersion': item['contentVersion']}, token)
-        if status not in (200, 202):
-            sys.exit(f"Publishing existing sample \"{item['title']}\" failed ({status}).")
-        published += 1
-for title, category, condition, dollars, suburb, text in SAMPLES:
+created = skipped = 0
+for title, category, condition, dollars, suburb, text in LISTINGS:
     if title in existing:
         skipped += 1
         continue
     status, item = call('/api/v1/listings', 'POST', {
-        'title': title, 'description': '[Sample] ' + text, 'category': category, 'condition': condition,
-        'priceCents': dollars * 100, 'suburb': suburb, 'imageRefs': ['samples/placeholder.jpg']}, token)
+        'title': title, 'description': text, 'category': category, 'condition': condition,
+        'priceCents': dollars * 100, 'suburb': suburb, 'imageRefs': ['pending/no-photo.jpg']}, token)
     if status != 201:
         sys.exit(f'Creating "{title}" failed ({status}): {item}')
     status, _ = call(f"/api/v1/listings/{item['id']}/publish", 'POST', {'expectedContentVersion': item['contentVersion']}, token)
     if status not in (200, 202):
         sys.exit(f'Publishing "{title}" failed ({status}).')
     created += 1
-print(f'Sample listings: {created} created, {skipped} already present, {published} existing drafts published.')
+print(f'Dev listings: {created} created, {skipped} already present.')

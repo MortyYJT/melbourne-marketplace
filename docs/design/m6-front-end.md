@@ -12,7 +12,7 @@ Source: the owner's LeapAshore project, `web/app/globals.css` (colour, type, spa
   (`--sunken`, `--hover`, `--selected`, `--line`, `--line-2`) layer on any surface.
 - **Ink is the only action colour.** Primary buttons are near-black in light and near-white in dark. No brand hue.
 - **Flat depth.** A tone step or a 1 px translucent rule. Only floating things (dialog, toast) carry `--shadow-float`.
-- **Attention colours only for meaning.** Yellow mark = "Sample"; orange = reserved; red = error. Photo placeholders
+- **Attention colours only for meaning.** Orange = reserved; red = error. Photo placeholders
   are neutral (`--sunken` with a category icon).
 - **System font stack, no web font** (the page asks no other host for type): Latin system fonts first, then the CJK system fonts `PingFang SC`, `Hiragino Sans GB`, `Microsoft YaHei UI`, `Microsoft YaHei`, `Noto Sans CJK SC`, `Noto Sans SC`. Chinese text gets zero heading tracking and 1.6 body line-height. Sizes 12 to 24 px for the product
   (`--text-xs` to `--text-xl`), fluid headings; weights 400, 500, 600.
@@ -22,21 +22,20 @@ Source: the owner's LeapAshore project, `web/app/globals.css` (colour, type, spa
   toast, skeleton shimmer, the "live" dot, the mobile offer bar. `prefers-reduced-motion: reduce` collapses every
   animation and transition to ~0 ms in `base.css`; the sticky bar scroll falls back to an instant jump.
 - **No contradictory states.** The listing badge and the mobile offer bar are derived from the listing *and* the viewer's trade (`effectiveStatus` in `views/listing.js`): a reserved or paid trade shows the listing as reserved even while the public projection still says available.
-- **Contrast.** `python3 scripts/design-contrast.py` reads both palettes and checks 22 pairs (body text 7:1, other text
+- **Contrast.** `python3 scripts/design-contrast.py` reads both palettes and checks 20 pairs (body text 7:1, other text
   4.5:1, input borders and focus ring 3:1) in light and dark; it exits 1 on a miss.
 
 Deliberately not taken from LeapAshore: the sidebar app shell, the eight application "line" colours, the signage
 numeral font, Chinese UI text and product copy. One addition: `--line-strong` for input borders, because
-LeapAshore's translucent `--line-2` is about 1.3:1 and form controls need 3:1 (WCAG 1.4.11). The older pages
-(`about.html`, `demo.html`) keep their `--color-*` names as aliases of the new tokens until the demo is retired.
+LeapAshore's translucent `--line-2` is about 1.3:1 and form controls need 3:1 (WCAG 1.4.11).
 
 ## Language (owner decision 2026-12-04: Chinese by default, English switch)
 - `web/app/i18n/zh-CN.js` and `en.js` hold one flat string table each (same keys; `scripts/tests/i18n-keys.mjs` fails on a missing or unknown key); `t(key, {params})` in `i18n/index.js`. No framework, no build step.
 - Default `zh-CN`. The header toggle 中文 / EN stores the choice in `localStorage` (`marketplace-lang`); `?lang=en` overrides one page view (used for screenshots). `<html lang>` follows the language (set early by `theme-init.js`, then by the module) and so do document titles. Changing language redraws the header and the current view without a reload.
-- Everything the UI says is in the tables: `about.html` (via `data-i18n`, English text in the markup is the no-script fallback), toasts, error text (`friendly()` maps known codes and never shows server wording), relative times and dates (`Intl` with `zh-CN` / `en-AU`), condition, category and status labels, the Sample badge and note.
+- Everything the UI says is in the tables: the static `noscript` text in `index.html` (both languages), toasts, error text (`friendly()` maps known codes and never shows server wording), relative times and dates (`Intl` with `zh-CN` / `en-AU`), condition, category and status labels.
 - Money is Australian dollars written `A$120` or `A$12.50` in both languages, so the currency is never ambiguous.
-- User content (titles, descriptions, suburb names) is shown as written. Suburbs stay English because the API matches them by name. The 12 sample listings are written in Chinese; the `[Sample] ` marker stays machine-readable and the badge text comes from the table.
-- Chinese copy follows the same rules as English: plain words, no internal terms, payment is always 模拟付款.
+- User content (titles, descriptions, suburb names) is shown as written. Suburbs stay English because the API matches them by name.
+- Chinese copy follows the same rules as English: plain words, no internal terms, the payment action is always 确认已付款 ("Mark as paid").
 
 ## Layout grid
 Container 1200 px, fluid gutters. Home: one-line heading, category chips and one row of filters, so the first row of
@@ -52,7 +51,6 @@ Hash routes keep nginx free of rewrite rules: `#/` (home, filters in the query),
 `#/`-prefixed hashes are routes; the skip link's `#main` is handled by a click handler.
 ```
 web/index.html            shell (marketplace is the home page)
-web/about.html, about.js, status.js   project page (translated, live health); status comes from app/project.js
 web/app/main.js           router → view, header, focus and title on route change
 web/app/router.js         hash parsing, page-number validation
 web/app/client.js         HTTP client (idempotency keys, correlation ids)
@@ -62,7 +60,7 @@ web/app/poll.js           visibility-aware refresh timer
 web/app/i18n/             zh-CN.js, en.js, index.js (t(), setLang())
 web/app/views/            home, listing, sell, mine, deals
 web/app/components/       header, auth-dialog, confirm, listing-card, listing-actions, state, toast
-web/app/{art,categories,format,samples,dom}.js   photo placeholder, fixed lists, formatting, sample label, DOM builder
+web/app/{art,categories,format,dom}.js   photo placeholder, fixed lists, formatting, DOM builder
 web/app/app.css           product styles (imports tokens.css, base.css)
 ```
 
@@ -71,8 +69,8 @@ Plain language for buyers and sellers. Never show UUIDs, status enums (`PAID_SIM
 idempotency or correlation references, "projection", "outbox" or "tradability". Categories are shown by label
 ("Sports & outdoors"), conditions as "Like new", offers and trades by what happens next ("Waiting for the seller
 to reply"). API errors go through `friendly()`: known codes map to a sentence, everything else to a generic one;
-technical details are not displayed. Money is whole dollars unless cents exist. Say "simulated" wherever payment
-appears. The sample label is always visible on sample listings.
+technical details are not displayed. Money is whole dollars unless cents exist. The system takes no money: say that the buyer pays the seller
+directly and then marks the trade as paid, and never promise a refund by the site.
 
 ## Session and token refresh (`session.js`, `api.js`)
 - Access token life is about 15 minutes; the refresh token is single use and rotates (user contract).
@@ -97,24 +95,30 @@ time. While the detail view is open it re-reads the listing, the visitor's own o
 every 6 s, redraws only when something changed, and shows "Updated hh:mm:ss". It pauses in hidden tabs (and
 refreshes at once on return), backs off after errors (x2 up to 60 s) and stops when the view closes. After the
 visitor sends or withdraws an offer it refreshes immediately. Phase-1 trade states are display only
-(reserved, paid (simulated), complete, cancelled).
+(reserved, paid, complete, cancelled).
 
-## Sample listings
-`scripts/seed-samples.py` creates twelve listings through the public API from a dedicated "Sample Seller"
-account. Descriptions start with `[Sample] `; the UI shows a Sample badge and an explanatory note and strips the
-marker. It only creates (skips titles that already exist) and never deletes. Owner decision (2026-12-04): the
-samples are seeded on the live server when M6-01 ships, run by the lead at deploy time. The seller password comes
-from `SAMPLE_SELLER_PASSWORD` or `SAMPLE_SELLER_PASSWORD_FILE` (server secrets), never from arguments or git.
+## Payment step
+The system takes no money. After the seller accepts, the buyer pays the seller directly (in person or by
+transfer) and taps 确认已付款 / "Mark as paid"; the trade then waits for both parties to confirm the handover. The
+API endpoint is still `payment-simulation` and the status `PAID_SIMULATED` (contract names do not change); the UI
+shows them as "已付款，待交接" / "Paid, awaiting handover". Cancelling says the trade is cancelled and that any money
+already paid is settled between buyer and seller. An unpaid reservation is cancelled automatically at its deadline.
+
+## Dev data
+`scripts/seed-dev-data.py` fills a local stack with twelve ordinary listings from a dev seller account. It refuses any
+base URL other than localhost, only creates (skips titles that already exist) and never deletes. `design-screens.mjs`
+uses that seller. Nothing on the live site is seeded by the repository.
 
 ## Phase 2 (built)
 - **Sell / edit** (`views/sell.js`): title, description, category, condition, price, suburb. "Save draft" and "Publish" on a
   new listing; "Save" and "Save and publish" when editing. Only drafts and taken-down listings are editable; an available
   one asks to be taken down first. Photos are a fixed placeholder reference until M6-02.
 - **My listings** (`views/mine.js`): status, view, edit, publish, take down.
-- **My deals** (`views/deals.js`): buyer and seller tabs; offers (withdraw; accept or decline) and trades (simulated payment,
+- **My deals** (`views/deals.js`): buyer and seller tabs; offers (withdraw; accept or decline) and trades (mark as paid,
   confirm handover, cancel with a confirmation dialog). Refreshes every 6 s like the detail page.
 - **Detail page for sellers:** edit, publish, take down and a link to the offers received.
 - `demo.html`, `demo.js`, `demo.css` and `web/fonts` are deleted; the HTTP client moved to `web/app/client.js`.
+- **No project page.** The About page (`about.html`, `about.js`, `status.js`, `app/project.js`) and its header link are removed; `/about.html` answers 404. The footer is one plain line with no links.
 
 ## Accessibility notes
 Landmarks (banner, labelled navigation, `main`, footer) and a skip link that focuses `main`. Route changes move focus to

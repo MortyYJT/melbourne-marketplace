@@ -14,7 +14,6 @@ import {skeletonGrid, errorState} from '../components/state.js';
 import {toast} from '../components/toast.js';
 import {openAuth} from '../components/auth-dialog.js';
 import {publishListing, unpublishListing, isEditable} from '../components/listing-actions.js';
-import {isSample, cleanDescription} from '../samples.js';
 import {lockActions} from '../components/busy.js';
 
 const enc = encodeURIComponent;
@@ -74,7 +73,6 @@ export function listingView(id, {setTitle = () => {}} = {}) {
 
   function drawAll() {
     const {item, seller} = state;
-    const sample = isSample(item);
     fill(root, 
       h('nav', {class: 'crumbs', 'aria-label': t('detail.crumbs')}, h('a', {href: '#/'}, t('detail.back'))),
       h('div', {class: 'detail'},
@@ -82,14 +80,13 @@ export function listingView(id, {setTitle = () => {}} = {}) {
           photo(item, {size: 'hero', alt: t('detail.photoAlt', {category: categoryLabel(item.category)})}),
           h('section', {class: 'copy stack', 'aria-labelledby': 'about-item'},
             h('h2', {id: 'about-item', class: 'visually-hidden'}, t('detail.about')),
-            h('p', {class: 'prose'}, cleanDescription(item)),
+            h('p', {class: 'prose'}, item.description),
             seller && h('p', {class: 'muted'}, t('detail.seller', {name: seller.displayName})))),
         h('div', {class: 'detail__right'},
           h('div', {class: 'head'},
-            h('div', {class: 'chips'}, sample && h('span', {class: 'badge badge--sample'}, t('badge.sampleListing')), badgeSlot),
+            h('div', {class: 'chips'}, badgeSlot),
             h('h1', {class: 'detail__title'}, item.title),
-            h('p', {class: 'detail__price'}, money(item.priceCents)),
-            sample && h('p', {class: 'sample-note'}, t('detail.sampleNote'))),
+            h('p', {class: 'detail__price'}, money(item.priceCents))),
           panel,
           h('dl', {class: 'facts'},
             h('div', null, h('dt', null, t('facts.suburb')), h('dd', null, item.suburb)),

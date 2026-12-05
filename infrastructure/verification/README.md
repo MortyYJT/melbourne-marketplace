@@ -37,20 +37,6 @@ The first returned no containers. The second retained all seven named core volum
 Sorted container ID/name lists outside `marketplace-infra` and old `marketplace` volume lists
 matched snapshots taken before teardown. No unrelated containers or old dev volumes were removed.
 
-## Learning notes
-
-Entry points: `up.sh` / `wait-healthy.sh` / `down.sh` load `common.sh`, which invokes the
-infrastructure Compose file. The project's name scopes all these Compose operations.
-The lightweight TCP probe checks the broker listener; the explicit smoke script separately
-verifies the stronger message send/consume behavior.
-
-1. Why give dev and deployment different project names? Compose groups services and resources
-   by project, so sharing one makes status and lifecycle commands cross stack boundaries.
-2. What does a TCP healthcheck prove? The listener accepts connections; a send/consume smoke
-   test proves the actual messaging path, with higher cost that belongs outside frequent probes.
-3. Why can Elasticsearch need more RAM than its JVM heap? Native buffers, threads and mapped
-   files also consume container memory; increasing the cap leaves headroom without growing heap.
-
 No versions changed. No contract questions remain. Search/observability runtime results from
 before this narrowly scoped review fix are preserved under [pre-project-rename](pre-project-rename/README.md),
 with their original container names and measurements. They are historical evidence, not a claim

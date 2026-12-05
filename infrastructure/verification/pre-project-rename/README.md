@@ -70,23 +70,6 @@ All exited 0: Prometheus reports ready, Grafana reports database `ok` and versio
 Grafana logged provisioned Prometheus datasource UID `prometheus`, and Jaeger accepted OTLP
 HTTP with `{"partialSuccess":{}}`.
 
-## Learning notes
-
-Entry points: `up.sh` loads `common.sh`, selects Compose profiles, and starts services.
-PostgreSQL's image runs the init script only on an empty data volume; the isolation script
-uses TCP/password authentication to prove DB grants. The RocketMQ smoke script creates a
-unique topic, sends through bundled remoting tools and checks the returned body.
-
-Principle: database grants enforce service isolation; health and acceptance checks prove
-actual behavior rather than configuration intent. Local trade-offs: standalone stores,
-async broker flush, limited heaps, disabled local auth/security, and in-memory traces.
-
-1. Why revoke PUBLIC CONNECT? Roles inherit PUBLIC grants; removing only another role's
-   explicit grant does not remove inherited access.
-2. Why logical WAL? Debezium needs logical row changes; slots retain WAL and need monitoring.
-3. NameServer versus broker? NameServer supplies routes; the broker stores and delivers
-   messages, including timer-wheel scheduling. Remoting needs no proxy; a future gRPC client does.
-
 ## Final combined result and teardown
 
 `final-health.txt`: all nine services report `running / healthy`: postgres, redis, nacos,

@@ -6,6 +6,20 @@ of the Maven artifact version. See the [release steps](deploy/README.md#release-
 
 ## [Unreleased]
 
+### Changed
+- The site reads as a normally used marketplace: sample badges, banner and notes, the `[Sample] ` marker
+  handling, and every "simulated"/portfolio wording are gone. The footer is a plain product footer.
+- Payment step: the system takes no money. The buyer pays the seller directly (in person or by transfer)
+  and taps "Mark as paid" (确认已付款); status labels and next-step texts say so, and cancelling after
+  payment says the money is settled between buyer and seller (no refund by the site). API paths unchanged.
+- `scripts/seed-samples.py` is replaced by `scripts/seed-dev-data.py`, a local-only dev seeder (refuses
+  non-localhost URLs, no marker). `design-screens.mjs` uses it.
+
+### Removed
+- The About page (`about.html`, `about.js`, `status.js`, `app/project.js`), its header link and strings;
+  `/about.html` now answers 404.
+- `docs/learning/` (learning notes); links in the README and docs point to the experiment write-ups.
+
 ## [0.11.0] - 2026-12-05
 
 ### Changed

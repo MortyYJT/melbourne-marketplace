@@ -76,8 +76,6 @@ PAIRS = [
     ('ink', 'selected', 4.5, 'text on selected tone'),
     ('on-action', 'action', 4.5, 'primary button label'),
     ('on-action', 'action-hover', 4.5, 'primary button label (hover)'),
-    ('mark-ink', 'mark', 4.5, 'Sample badge'),
-    ('ink', 'mark-soft', 7.0, 'sample note text'),
     ('warn', 'warn-soft', 4.5, 'Reserved badge'),
     ('urgent', 'urgent-soft', 4.5, 'error text on its fill'),
     ('urgent', 'bg', 4.5, 'error text on page'),

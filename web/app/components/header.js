@@ -57,7 +57,6 @@ export function mountHeader(root) {
       h('a', {class: 'brand', href: '#/'}, h('span', {class: 'brand__mark', 'aria-hidden': 'true'}, 'M'),
         h('span', {class: 'brand__long'}, t('brand')), h('span', {class: 'brand__short'}, t('brand.short'))),
       h('nav', {class: 'site-nav', 'aria-label': t('nav.main')},
-        h('a', {class: 'nav-about', href: 'about.html'}, t('nav.about')),
         user && h('a', {class: 'btn btn--primary nav-sell', href: '#/sell'}, t('nav.sell')),
         langToggle(),
         h('button', {class: 'btn btn--quiet icon-btn', type: 'button', 'data-fid': 'theme', 'aria-label': `${label}. ${t('theme.change')}`, title: label,

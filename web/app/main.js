@@ -31,7 +31,7 @@ function render({moveFocus = false, restore = null} = {}) {
 function translateShell() {
   document.querySelector('.skip').textContent = t('skip');
   const footer = document.querySelector(".site-footer__inner");
-  footer.replaceChildren(h('p', null, t('footer.note')), h('p', null, h('a', {href: 'about.html'}, t('footer.about')), ' · ', h('a', {href: 'https://github.com/MortyYJT/melbourne-marketplace'}, 'GitHub')));
+  footer.replaceChildren(h('p', null, t('footer.note')));
 }
 
 redrawHeader = mountHeader(document.querySelector('#site-header'));

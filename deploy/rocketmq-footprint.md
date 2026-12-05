@@ -35,7 +35,7 @@ Serial GC. NameServer approached its initial 128 MiB cap, so the proposed cap is
 160 MiB; broker cap is 384 MiB. **Total caps: 544 MiB**, under the requested
 approximately 600 MiB budget. No OOM kill occurred in the successful probe.
 
-This looks feasible for a light-load demo, not established safe on the shared
+This looks feasible for a light-load deployment, not established safe on the shared
 amd64 server. Its existing caps plus this candidate total 2288 MiB; available host
 memory, page cache and transient startup/admin-tool JVMs still need observation.
 Repeat on amd64 and watch cgroup memory/events under realistic load before shipping.

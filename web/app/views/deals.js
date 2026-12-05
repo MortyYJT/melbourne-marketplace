@@ -1,5 +1,5 @@
 // My offers and trades, as buyer or as seller, with every action the contract allows:
-// buyer: withdraw an offer, simulate payment; seller: accept or decline an offer; both: confirm handover, cancel.
+// buyer: withdraw an offer, mark a trade as paid; seller: accept or decline an offer; both: confirm handover, cancel.
 // Rows refresh on a timer too (poll.js), so the other side's actions show up without a reload.
 import {h, clear, fill} from '../dom.js';
 import {request, friendly} from '../api.js';

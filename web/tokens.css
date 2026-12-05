@@ -4,7 +4,7 @@
    which in turn use the Codex desktop app's computed colours). Neutral grey and white surfaces in
    light and dark; ink (near black in light, near white in dark) is the only action colour; depth is
    a tone step or a 1px translucent rule, and only floating things (dialog, toast) carry a shadow;
-   attention colours appear only for meaning (yellow mark = "Sample", orange = reserved, red = error);
+   attention colours appear only for meaning (orange = reserved, red = error);
    the system font stack is used and no web font is loaded. Values are copied from that source; the
    marketplace adds --line-strong (input borders held to 3:1) and drops its line colours and sidebar.
 
@@ -21,7 +21,6 @@
   --line: rgb(26 28 31 / 0.08); --line-2: rgb(26 28 31 / 0.118); --line-strong: #8a8b8d;
   --action: #1a1c1f; --action-hover: #303030; --on-action: #ffffff;
   --focus: #0169cc; --selection: #e0f0ff;
-  --mark: #ffe48c; --mark-soft: #fff6d9; --mark-ink: #4d3b00;
   --warn: #923b0f; --warn-soft: rgb(251 106 34 / 0.07);
   --urgent: #ba2623; --urgent-soft: rgb(250 66 62 / 0.08);
   --shadow-float: 0 8px 16px -4px rgb(0 0 0 / 0.12), 0 2px 4px -1px rgb(0 0 0 / 0.08);
@@ -58,7 +57,6 @@
   --color-ink: var(--ink); --color-ink-2: var(--ink-2); --color-muted: var(--ink-3);
   --color-rule: var(--line); --color-rule-2: var(--line-strong);
   --color-accent: var(--action); --color-accent-hover: var(--action-hover); --color-accent-ink: var(--on-action); --color-accent-soft: var(--sunken); --color-focus: var(--focus);
-  --color-highlight: var(--mark); --color-highlight-ink: var(--mark-ink);
   --color-cool: var(--ink-2); --color-cool-soft: var(--sunken);
   --color-ok: var(--ink); --color-ok-soft: var(--sunken); --color-warn-soft: var(--warn-soft); --color-bad: var(--urgent); --color-bad-soft: var(--urgent-soft);
   --color-error: var(--urgent); --color-success: var(--ink);
@@ -76,7 +74,6 @@
     --line: rgb(255 255 255 / 0.082); --line-2: rgb(255 255 255 / 0.157); --line-strong: #7b7b7b;
     --action: #dfdfdf; --action-hover: #ededed; --on-action: #2d2d2d;
     --focus: #0285ff; --selection: #0f2e4a;
-    --mark: #6e5400; --mark-soft: #261d00; --mark-ink: #ffe48c;
     --warn: #ff8549; --warn-soft: rgb(251 106 34 / 0.16);
     --urgent: #ff6764; --urgent-soft: rgb(250 66 62 / 0.16);
     --shadow-float: 0 8px 16px -4px rgb(0 0 0 / 0.19), 0 2px 4px -1px rgb(0 0 0 / 0.08);
@@ -94,7 +91,6 @@
   --line: rgb(255 255 255 / 0.082); --line-2: rgb(255 255 255 / 0.157); --line-strong: #7b7b7b;
   --action: #dfdfdf; --action-hover: #ededed; --on-action: #2d2d2d;
   --focus: #0285ff; --selection: #0f2e4a;
-  --mark: #6e5400; --mark-soft: #261d00; --mark-ink: #ffe48c;
   --warn: #ff8549; --warn-soft: rgb(251 106 34 / 0.16);
   --urgent: #ff6764; --urgent-soft: rgb(250 66 62 / 0.16);
   --shadow-float: 0 8px 16px -4px rgb(0 0 0 / 0.19), 0 2px 4px -1px rgb(0 0 0 / 0.08);

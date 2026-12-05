@@ -71,9 +71,7 @@ h1, h2, h3 { text-wrap: balance; }
 .filters__toggle { display: none; }
 .results-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-md); margin-bottom: var(--space-sm); min-height: var(--control-height); }
 .muted { color: var(--ink-3); font-size: var(--text-sm); }
-.sample-note { display: flex; gap: var(--space-xs); align-items: center; padding: var(--space-xs) var(--space-sm); border-radius: var(--r-control); background: var(--mark-soft); color: var(--ink); font-size: var(--text-sm); }
 
-.sample-note + .grid { margin-top: var(--space-sm); }
 .grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--gap-columns); }
 .card { position: relative; display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: var(--r-box); overflow: clip; text-decoration: none; color: inherit; background: var(--bg); transition: background-color var(--motion-fast) var(--motion-ease); animation: content-in var(--motion-normal) var(--motion-ease) both; animation-delay: calc(var(--i, 0) * 25ms); }
 .card:hover { background: var(--hover); color: inherit; }
@@ -91,7 +89,6 @@ h1, h2, h3 { text-wrap: balance; }
 
 .badge { display: inline-flex; align-items: center; padding: 1px var(--space-xs); border-radius: var(--r-tag); font-size: var(--text-xs); font-weight: 500; background: var(--sunken); color: var(--ink-2); white-space: nowrap; }
 .badge--reserved { background: var(--warn-soft); color: var(--warn); }
-.badge--sample { background: var(--mark); color: var(--mark-ink); }
 .card .badge { position: absolute; top: var(--space-xs); left: var(--space-xs); }
 .card .badge + .badge { left: auto; right: var(--space-xs); }
 .card .badge--reserved, .card .badge--sold { background: var(--bg); }
@@ -205,7 +202,7 @@ body:has(dialog:modal) { overflow: hidden; }
 }
 @media (max-width: 40rem) {
   :root { --control-height: 44px; --gutter: 16px; }
-  .site-nav a.nav-about:not(.btn), .nav-sell { display: none; }
+  .nav-sell { display: none; }
   .brand__long { display: none; } .brand__short { display: inline; }
   .account-btn { padding: 0; width: var(--control-height); } .account-btn__name { display: none; } .account-btn__initial { display: grid; }
   .input, .select { font-size: 1rem; } /* 16 px stops iOS from zooming into a focused field */
