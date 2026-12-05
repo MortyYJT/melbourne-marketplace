@@ -17,6 +17,7 @@ const listeners = new Set();
 const bare = createClient();     // unauthenticated calls: login, register, refresh
 let state = read();
 let inflight = null, timer = null, epoch = 0;
+let retryAt = 0;   // after a 429 on refresh: no refresh call before this time (the endpoint is rate limited)
 
 function read() {
   try { return JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { return null; }
@@ -35,6 +36,7 @@ const notify = reason => { for (const listener of listeners) listener(state, rea
 
 function publish(next, reason) {
   state = next;
+  retryAt = 0;
   write(next);
   schedule();
   notify(reason);
@@ -64,7 +66,7 @@ const withLock = work => (navigator.locks ? navigator.locks.request('marketplace
 /** Rotate the token pair. Resolves true when new tokens are in place or another tab rotated them; false otherwise
  *  (the session ended, or the server asked us to wait and the refresh was rescheduled). */
 export function refresh() {
-  if (!state?.refreshToken) return Promise.resolve(false);
+  if (!state?.refreshToken || Date.now() < retryAt) return Promise.resolve(false);   // nothing to rotate, or told to wait
   if (inflight) return inflight;
   const used = state.refreshToken, started = epoch;
   const current = () => epoch === started && state?.refreshToken === used;
@@ -79,8 +81,10 @@ export function refresh() {
     } catch (error) {
       if (error.status === 429) {                    // not processed: the same token is still good, try again later
         if (current()) {
+          const wait = Math.min(60, Number(error.retryAfter) || 5) * 1000;
+          retryAt = Date.now() + wait;               // the 6 s pollers' 401s must not hit the limited endpoint meanwhile
           clearTimeout(timer);
-          timer = setTimeout(() => { refresh(); }, Math.min(60, Number(error.retryAfter) || 5) * 1000);
+          timer = setTimeout(() => { refresh(); }, wait);
         }
         return false;
       }
