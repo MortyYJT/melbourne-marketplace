@@ -44,7 +44,7 @@ Constraints that shape every choice below:
 6. **Immutable caching** (`max-age=31536000, immutable`); a ref is never reused.
 7. **No delete endpoint.** An hourly garbage collector removes unreferenced photos after 24 h and
    photos of listings archived more than 30 days ago.
-8. **Hard caps** (all overridable by env): 300 MiB total, 100 stored photos per seller, 512 KiB
+8. **Hard caps** (all overridable by env): 300 MiB total, 100 stored photos and 30 MiB per seller, 512 KiB
    (image) + 64 KiB (thumb) per photo, and a 1.5 GiB free-space floor.
 9. **Up to 6 photos per listing** is a product limit enforced by the front end only (lead decision
    2026-12-05). The contract and the database CHECK keep 1–10 refs: narrowing them would break v1
@@ -104,8 +104,18 @@ few KB of buffers, memory independent of the image):
 4. **Rewrite instead of reject**: only DQT, DHT, DRI, SOF, SOS + entropy data (with RSTn) and EOI
    are written. Every APPn (EXIF with GPS, XMP, ICC, Adobe), COM and all bytes after EOI are
    dropped. This is lossless, strips GPS even from a non-browser client, and removes JPEG/ZIP or
-   JPEG/HTML polyglot trailers. Tests cover each of these with real JPEGs (progressive,
-   grayscale, restart/stuffed data).
+   JPEG/HTML polyglot trailers. A kept segment must have exactly the structure of its type, so none can
+   be used as a free-form container: DQT is n × (1 + 64 or 128) bytes with a valid precision and table
+   id; DHT is 17 + Σcounts per table (≤ 256 symbols); DRI is 4 bytes long; SOS is 6 + 2·Ns with Ns ≤ the
+   frame's components and every component id belonging to the frame once; the frame has unique
+   component ids and sampling factors 1..4. The number of segments is capped (256 read, 128 kept) and
+   the kept header bytes too (16 KiB; a real file needs about 1 KiB, a per-scan-table progressive one
+   a few KiB). Tests cover each of these with real JPEGs (progressive, grayscale, restart/stuffed
+   data, metadata after the scan and between scans, thumbnails, garbage between segments, a scan
+   before the frame, a 0xFFFF length running out of bytes).
+   **Limit of the claim:** the entropy-coded scan data is opaque without decoding, so it is copied as
+   is and can still carry arbitrary bytes, but only as image data inside the 512 KiB cap, never as
+   readable metadata or a trailer.
 5. The sanitised bytes go to `tmp/` through a `DigestOutputStream`.
 
 Caveats, accepted: dropping EXIF also drops orientation (the browser already applied it; a
@@ -153,11 +163,20 @@ the 24 hours of listing commands, which is harmless.
 
 **Routing and rate limit.** Gateway route `photos` (`Path=/api/v1/photos`) to Listing; the default
 `anyExchange().authenticated()` covers auth. Uploads are their own admission tier `upload`
-(ADR-012 amendment): Sentinel local cap 20/s, plus a per-identity bucket `gov:v1:upload:<identity>`
+(ADR-012 amendment): Sentinel local cap 30/s (taken after the user bucket), plus a per-identity bucket `gov:v1:upload:<identity>`
 of **0.5 tokens/s, capacity 12** on top of the existing IP and user buckets. A listing takes at
 most 6 photos, so the burst allows about two listings, then 30 uploads a minute. Listing edits and
 other writes do not draw from the upload bucket. nginx buffers the request body before proxying,
 so a slow mobile upload ties up nginx, not a Tomcat thread.
+
+**Upload admission order.** The global Sentinel cap for uploads is taken only after the per-user bucket
+admitted the request, so one user hammering the endpoint cannot use it up for everybody (anonymous
+requests never get that far: the gateway's security filter answers 401 before admission). The upload
+tier is decided on the normalised path, without a trailing slash or `;path` parameters, because the
+route matches those spellings too.
+
+**A malformed multipart body** (declared boundary, garbage content) is `400 VALIDATION_FAILED`
+problem+json from the shared exception handler, never a 500 with a stack trace.
 
 **Processing** is single-pass and streaming: each part is read from the container's temp file
 through the sanitiser into `tmp/<id>.jpg` / `tmp/<id>-t.jpg` (8 KiB buffers), so heap use does not

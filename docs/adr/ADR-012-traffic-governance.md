@@ -47,7 +47,7 @@ false by default, so direct callers cannot spoof identity with that header.
 Health/metrics/disabled search remain outside routed API limiting. Authentication
 and denylist validation still run; login/register/refresh still ignore stale bearer.
 
-Add per-gateway Sentinel QPS safety caps auth=20, reads=200, writes=50, and upload=20 for
+Add per-gateway Sentinel QPS safety caps auth=20, reads=200, writes=50, and upload=30 for
 `POST /api/v1/photos` (amendment 4: uploads are their own tier and no longer count as writes). These
 remain local when Redis keys evict/reset; no global category buckets are needed
 for the single deployed gateway. Limiter Redis errors/timeouts fail **open for

@@ -51,7 +51,7 @@ paths:
         listing. Keyed-idempotent per ADR-006 scope (userId, key): the same key with the same parts replays the stored
         201 even after a cap is reached; the same key with different parts returns IDEMPOTENCY_KEY_REUSED. There
         is no delete: unreferenced photos are garbage-collected 24 hours after upload, and photos of listings archived
-        more than 30 days ago are removed. Storage is capped (default 300 MiB total, 100 stored photos per seller,
+        more than 30 days ago are removed. Storage is capped (default 300 MiB total, 100 photos and 30 MiB per seller,
         and a free-disk floor); when a cap is hit the seller can still list with the shipped placeholder
         ref static/no-photo.jpg.'
       parameters:
@@ -81,7 +81,7 @@ paths:
         '400': {$ref: '#/components/responses/ValidationFailed'}
         '401': {$ref: '#/components/responses/Unauthenticated'}
         '409':
-          description: 'PHOTO_QUOTA_EXCEEDED (409): the caller already has the maximum number of stored photos.'
+          description: 'PHOTO_QUOTA_EXCEEDED (409): the caller already has the maximum number of stored photos or stored bytes (defaults 100 photos and 30 MiB).'
           headers:
             X-Correlation-Id: {$ref: user-api.yaml#/components/headers/CorrelationId}
           content:
