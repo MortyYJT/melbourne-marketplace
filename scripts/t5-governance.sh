@@ -21,7 +21,7 @@ mkdir -p "$result_dir" target
 classpath="marketplace-trade/target/test-classes:marketplace-trade/target/classes:$(cat marketplace-trade/target/t5-classpath.txt)"
 started=$(date -u '+%Y-%m-%dT%H:%M:%SZ')
 "$JAVA_HOME/bin/java" -Xmx512m -XX:ActiveProcessorCount=4 -cp "$classpath" \
-  com.melbournemarketplace.trade.t5.T5Experiment "$@" > "target/t5-run-${out:-$suite}.log" 2>&1
+  com.melbournemarketplace.trade.t5.T5Experiment "$@" > "target/t5-run-$(basename "${out:-$suite}").log" 2>&1
 {
   printf 'started_utc=%s\nfinished_utc=%s\n' "$started" "$(date -u '+%Y-%m-%dT%H:%M:%SZ')"
   printf 'git_head=%s\n' "$(git rev-parse --short HEAD)"
