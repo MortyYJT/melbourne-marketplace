@@ -46,32 +46,45 @@ class T4Experiment {
     // periods, which dominated the tail of the first run.
     static final String PG_CPUS = "2,3", ES_CPUS = "4,5";
     static final int SOLO_SAMPLES = 60;
+    // Re-measurement knobs; the defaults reproduce the original T4 run.
+    static final int PG_MEMORY_MIB = Integer.getInteger("t4.pgMemoryMiB", 768);
+    static final String PG_SHARED_BUFFERS = System.getProperty("t4.pgSharedBuffers", "128MB"),
+            PG_EFFECTIVE_CACHE_SIZE = System.getProperty("t4.pgEffectiveCacheSize", "");
+
+    static String[] pgCommand() {
+        var command =
+                new ArrayList<>(
+                        List.of(
+                                "postgres",
+                                "-c",
+                                "wal_level=logical",
+                                "-c",
+                                "max_replication_slots=2",
+                                "-c",
+                                "max_wal_senders=2",
+                                "-c",
+                                "max_slot_wal_keep_size=1GB",
+                                "-c",
+                                "track_commit_timestamp=on",
+                                "-c",
+                                "shared_buffers=" + PG_SHARED_BUFFERS));
+        if (!PG_EFFECTIVE_CACHE_SIZE.isBlank())
+            command.addAll(List.of("-c", "effective_cache_size=" + PG_EFFECTIVE_CACHE_SIZE));
+        return command.toArray(String[]::new);
+    }
 
     @Container
     static final PostgreSQLContainer<?> PG =
             new PostgreSQLContainer<>("postgres:17")
                     .withDatabaseName("listing_db")
-                    .withCommand(
-                            "postgres",
-                            "-c",
-                            "wal_level=logical",
-                            "-c",
-                            "max_replication_slots=2",
-                            "-c",
-                            "max_wal_senders=2",
-                            "-c",
-                            "max_slot_wal_keep_size=1GB",
-                            "-c",
-                            "track_commit_timestamp=on",
-                            "-c",
-                            "shared_buffers=128MB")
+                    .withCommand(pgCommand())
                     .withLabel("marketplace.experiment", "t4")
                     // Docker's 64 MiB /dev/shm ran out of parallel-query DSM at 1M rows.
                     .withSharedMemorySize(256L * 1024 * 1024)
                     .withCreateContainerCmdModifier(
                             c ->
                                     c.getHostConfig()
-                                            .withMemory(768L * 1024 * 1024)
+                                            .withMemory(PG_MEMORY_MIB * 1024L * 1024)
                                             .withCpusetCpus(PG_CPUS));
 
     @Container
@@ -180,6 +193,14 @@ class T4Experiment {
     CdcRuntime runtime;
     CdcSettings current;
     T4Resources resources;
+    // Empty = the original fixed run list (pg, es, pg-serial). Otherwise any of pg, pg-custom, es.
+    static final List<String> RUNS =
+            Arrays.stream(System.getProperty("t4.runs", "").split(","))
+                    .filter(s -> !s.isBlank())
+                    .toList();
+    static final int REPEATS = Integer.getInteger("t4.repeats", 1);
+    static final boolean SOLO = Boolean.parseBoolean(System.getProperty("t4.solo", "true")),
+            VISIBILITY = Boolean.parseBoolean(System.getProperty("t4.visibility", "true"));
     final int concurrency = Integer.getInteger("t4.concurrency", 8),
             seconds = Integer.getInteger("t4.seconds", 20),
             publishSamples = Integer.getInteger("t4.publishSamples", 60);
@@ -323,7 +344,11 @@ class T4Experiment {
                 "limits",
                 Map.of(
                         "pgMiB",
-                        768,
+                        PG_MEMORY_MIB,
+                        "pgSharedBuffers",
+                        admin.queryForObject("SHOW shared_buffers", String.class),
+                        "pgEffectiveCacheSize",
+                        admin.queryForObject("SHOW effective_cache_size", String.class),
                         "pgShmMiB",
                         256,
                         "esMiB",
@@ -411,13 +436,27 @@ class T4Experiment {
                                                 equal.changed().size())));
                         assertSemantics(scale);
                         plans(scale);
-                        var order = scale == 100000 ? List.of("es", "pg") : List.of("pg", "es");
-                        for (String backend : order) measure(scale, backend);
-                        parallelWorkers(false);
-                        measure(scale, "pg-serial");
-                        parallelWorkers(true);
-                        solo(scale);
-                        visibility(scale);
+                        if (RUNS.isEmpty()) {
+                            var order =
+                                    scale == 100000 ? List.of("es", "pg") : List.of("pg", "es");
+                            for (String backend : order) measure(scale, backend, "");
+                            parallelWorkers(false);
+                            measure(scale, "pg-serial", "");
+                            parallelWorkers(true);
+                        } else {
+                            // Rotate the order per repeat so no variant always runs first.
+                            for (int r = 0; r < REPEATS; r++) {
+                                var order = new ArrayList<>(RUNS);
+                                Collections.rotate(order, -r);
+                                for (String run : order) {
+                                    customPlans(run.equals("pg-custom"));
+                                    measure(scale, run, REPEATS > 1 ? "-r" + (r + 1) : "");
+                                }
+                            }
+                            customPlans(false);
+                        }
+                        if (SOLO) solo(scale);
+                        if (VISIBILITY) visibility(scale);
                         if (scale == 10000
                                 && Boolean.parseBoolean(System.getProperty("t4.faults", "true")))
                             faults();
@@ -627,6 +666,14 @@ FROM source
         pool().getHikariPoolMXBean().softEvictConnections();
     }
 
+    /** Role-level plan cache switch, picked up by fresh pool connections like parallelWorkers. */
+    void customPlans(boolean forced) {
+        admin.execute(
+                "ALTER ROLE listing_search_baseline "
+                        + (forced ? "SET plan_cache_mode=force_custom_plan" : "RESET plan_cache_mode"));
+        pool().getHikariPoolMXBean().softEvictConnections();
+    }
+
     /** Per-session pg_prepared_statements: which plan type each pooled connection executed. */
     Map<String, Object> preparedPlans() throws Exception {
         var held = new ArrayList<java.sql.Connection>();
@@ -667,7 +714,7 @@ FROM source
         return Map.of("byQuery", totals, "maxParallelWorkersPerGather", parallel);
     }
 
-    void measure(int scale, String run) throws Exception {
+    void measure(int scale, String run, String suffix) throws Exception {
         String backend = run.startsWith("pg") ? "pg" : "es";
         if (backend.equals("pg")) pool().getHikariPoolMXBean().softEvictConnections();
         stage("warm-" + run + "-" + scale);
@@ -691,6 +738,7 @@ FROM source
                                                 Files.newOutputStream(
                                                         output.resolve(
                                                                 "query-" + run + "-" + scale
+                                                                        + suffix
                                                                         + ".csv.gz"))),
                                         java.nio.charset.StandardCharsets.UTF_8));
                 var workers = Executors.newFixedThreadPool(concurrency)) {
@@ -744,13 +792,14 @@ FROM source
         result.put("backend", backend);
         result.put("rows", scale);
         result.put("concurrency", concurrency);
+        result.put("planCacheMode", run.equals("pg-custom") ? "force_custom_plan" : "auto");
         result.put("errors", errors.get());
         result.put("firstError", firstError.get() == null ? "" : firstError.get().toString());
         result.put("overall", T4Stats.summarize(all, elapsed));
         result.put("queries", summaries);
         result.put("cpuStat", Map.of("before", cpuBefore, "after", cpuAfter));
         if (backend.equals("pg")) result.put("preparedPlans", preparedPlans());
-        write("query-" + run + "-" + scale + ".json", result);
+        write("query-" + run + "-" + scale + suffix + ".json", result);
         assertThat(errors.get()).isZero();
     }
 

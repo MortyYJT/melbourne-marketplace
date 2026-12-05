@@ -115,6 +115,17 @@
             </plugin></plugins></build>
         </profile>
         <profile>
+            <id>t3-throughput</id>
+            <build><plugins><plugin>
+                <groupId>org.apache.maven.plugins</groupId><artifactId>maven-failsafe-plugin</artifactId>
+                <configuration>
+                    <classesDirectory>${project.build.outputDirectory}</classesDirectory>
+                    <includes><include>**/T3ThroughputIT.java</include></includes>
+                    <argLine>-Xmx768m -XX:ActiveProcessorCount=4</argLine>
+                </configuration>
+            </plugin></plugins></build>
+        </profile>
+        <profile>
             <id>read-baseline</id>
             <build>
                 <plugins>
