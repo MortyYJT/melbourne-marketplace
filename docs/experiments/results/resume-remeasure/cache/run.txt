@@ -1,0 +1,13 @@
+command=./mvnw -B -Pt3-throughput -pl marketplace-listing -am verify -Dt3.output=../docs/experiments/results/resume-remeasure/cache -Dt3.groups=A,B,C,D,E -Dt3.distributions=uniform,zipf -Dt3.clients=8,32 -Dt3.repeats=3 -Dt3.warmupSeconds=5 -Dt3.seconds=15 -Dt3.openRates=5000,10000,20000,30000,35000,40000,50000,60000,80000,100000,200000,400000 -Dt3.openWarmupSeconds=3 -Dt3.openSeconds=10 -Dt3.p99BoundMs=100
+started_utc=2026-12-05T06:55:34Z
+host_loadavg_at_start={ 3.66 8.36 7.60 }
+host=Apple M5 logical_cpus=10 memory_bytes=25769803776
+docker=server=29.6.1 vm_cpus=10 vm_memory_bytes=8321515520
+kern_waketime_at_start={ sec = 1796452644, usec = 587103 } Sat Dec  5 14:37:24 2026
+containers_at_start=pgvector/pgvector:pg16 
+finished_utc=2026-12-05T08:22:06Z
+host_loadavg_at_end={ 13.90 11.38 12.46 }
+elapsed_wall_seconds=5191
+kern_sleeptime_at_end={ sec = 1796451744, usec = 891895 } Sat Dec  5 14:22:24 2026
+kern_waketime_at_end={ sec = 1796452644, usec = 587103 } Sat Dec  5 14:37:24 2026
+exit_code=0

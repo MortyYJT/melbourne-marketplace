@@ -1,0 +1,13 @@
+command=./mvnw -B -Pt3-http -pl marketplace-listing -am verify -Dtest=none -Dsurefire.failIfNoSpecifiedTests=false -Dt3h.output=../docs/experiments/results/resume-remeasure-2/cache-http -Dt3h.repeats=3
+started_utc=2026-12-05T16:51:20Z
+host_loadavg_at_start={ 3.58 3.51 3.42 }
+host=Apple M5 logical_cpus=10 memory_bytes=25769803776
+docker=server=29.6.1 vm_cpus=10 vm_memory_bytes=8321515520
+kern_waketime_at_start={ sec = 1796452644, usec = 587103 } Sat Dec  5 14:37:24 2026
+containers_at_start=redis:7-alpine pgvector/pgvector:pg16 
+finished_utc=2026-12-05T17:24:10Z
+host_loadavg_at_end={ 3.33 4.03 4.13 }
+elapsed_wall_seconds=1970
+kern_sleeptime_at_end={ sec = 1796451744, usec = 891895 } Sat Dec  5 14:22:24 2026
+kern_waketime_at_end={ sec = 1796452644, usec = 587103 } Sat Dec  5 14:37:24 2026
+exit_code=0

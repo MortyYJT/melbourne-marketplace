@@ -1,0 +1,35 @@
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.057 s -- in com.melbournemarketplace.common.ServletResourceServerTests
+[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.043 s -- in com.melbournemarketplace.common.CommonComponentsTests
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.017 s -- in com.melbournemarketplace.common.DatabaseUnavailableTests
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.003 s -- in com.melbournemarketplace.common.MessageTelemetryTests
+[INFO] Tests run: 13, Failures: 0, Errors: 0, Skipped: 0
+T4 phase: seed-1000000
+T4 phase: reconcile-1000000
+T4 phase: warm-pg-1000000
+T4 phase: query-pg-1000000
+T4 phase: warm-pg-geo-1000000
+T4 phase: query-pg-geo-1000000
+T4 phase: warm-pg-geo-custom-1000000
+T4 phase: query-pg-geo-custom-1000000
+T4 phase: warm-es-1000000
+T4 phase: query-es-1000000
+T4 phase: warm-pg-geo-1000000
+T4 phase: query-pg-geo-1000000
+T4 phase: warm-pg-geo-custom-1000000
+T4 phase: query-pg-geo-custom-1000000
+T4 phase: warm-es-1000000
+T4 phase: query-es-1000000
+T4 phase: warm-pg-1000000
+T4 phase: query-pg-1000000
+T4 phase: warm-pg-geo-custom-1000000
+T4 phase: query-pg-geo-custom-1000000
+T4 phase: warm-es-1000000
+T4 phase: query-es-1000000
+T4 phase: warm-pg-1000000
+T4 phase: query-pg-1000000
+T4 phase: warm-pg-geo-1000000
+T4 phase: query-pg-geo-1000000
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 501.6 s -- in com.melbournemarketplace.search.T4Experiment
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS
+[INFO] Total time:  08:23 min

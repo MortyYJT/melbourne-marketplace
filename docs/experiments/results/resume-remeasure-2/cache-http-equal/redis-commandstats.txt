@@ -1,0 +1,552 @@
+## A-1000-1
+# Commandstats
+cmdstat_info:calls=2,usec=79,usec_per_call=39.50,rejected_calls=0,failed_calls=0
+cmdstat_config|resetstat:calls=1,usec=66,usec_per_call=66.00,rejected_calls=0,failed_calls=0
+cmdstat_ping:calls=3,usec=1,usec_per_call=0.33,rejected_calls=0,failed_calls=0
+## A-2000-1
+# Commandstats
+cmdstat_info:calls=5,usec=174,usec_per_call=34.80,rejected_calls=0,failed_calls=0
+cmdstat_config|resetstat:calls=1,usec=66,usec_per_call=66.00,rejected_calls=0,failed_calls=0
+cmdstat_ping:calls=6,usec=4,usec_per_call=0.67,rejected_calls=0,failed_calls=0
+## A-4000-1
+# Commandstats
+cmdstat_info:calls=8,usec=260,usec_per_call=32.50,rejected_calls=0,failed_calls=0
+cmdstat_config|resetstat:calls=1,usec=66,usec_per_call=66.00,rejected_calls=0,failed_calls=0
+cmdstat_ping:calls=9,usec=6,usec_per_call=0.67,rejected_calls=0,failed_calls=0
+## A-6000-1
+# Commandstats
+cmdstat_info:calls=11,usec=352,usec_per_call=32.00,rejected_calls=0,failed_calls=0
+cmdstat_config|resetstat:calls=1,usec=66,usec_per_call=66.00,rejected_calls=0,failed_calls=0
+cmdstat_ping:calls=12,usec=9,usec_per_call=0.75,rejected_calls=0,failed_calls=0
+## A-8000-1
+# Commandstats
+cmdstat_info:calls=14,usec=437,usec_per_call=31.21,rejected_calls=0,failed_calls=0
+cmdstat_config|resetstat:calls=1,usec=66,usec_per_call=66.00,rejected_calls=0,failed_calls=0
+cmdstat_ping:calls=15,usec=11,usec_per_call=0.73,rejected_calls=0,failed_calls=0
+## A-10000-1
+# Commandstats
+cmdstat_info:calls=17,usec=523,usec_per_call=30.76,rejected_calls=0,failed_calls=0
+cmdstat_config|resetstat:calls=1,usec=66,usec_per_call=66.00,rejected_calls=0,failed_calls=0
+cmdstat_ping:calls=21,usec=15,usec_per_call=0.71,rejected_calls=0,failed_calls=0
+## A-12000-1
+# Commandstats
+cmdstat_info:calls=20,usec=600,usec_per_call=30.00,rejected_calls=0,failed_calls=0
+cmdstat_config|resetstat:calls=1,usec=66,usec_per_call=66.00,rejected_calls=0,failed_calls=0
+cmdstat_ping:calls=24,usec=16,usec_per_call=0.67,rejected_calls=0,failed_calls=0
+## A-14000-1
+# Commandstats
+cmdstat_info:calls=23,usec=695,usec_per_call=30.22,rejected_calls=0,failed_calls=0
+cmdstat_config|resetstat:calls=1,usec=66,usec_per_call=66.00,rejected_calls=0,failed_calls=0
+cmdstat_ping:calls=27,usec=17,usec_per_call=0.63,rejected_calls=0,failed_calls=0
+## A-16000-1
+# Commandstats
+cmdstat_info:calls=26,usec=827,usec_per_call=31.81,rejected_calls=0,failed_calls=0
+cmdstat_config|resetstat:calls=1,usec=66,usec_per_call=66.00,rejected_calls=0,failed_calls=0
+cmdstat_ping:calls=30,usec=20,usec_per_call=0.67,rejected_calls=0,failed_calls=0
+## B-1000-1
+# Commandstats
+cmdstat_info:calls=2,usec=110,usec_per_call=55.00,rejected_calls=0,failed_calls=0
+cmdstat_psetex:calls=12893,usec=13807,usec_per_call=1.07,rejected_calls=0,failed_calls=0
+cmdstat_config|resetstat:calls=1,usec=22,usec_per_call=22.00,rejected_calls=0,failed_calls=0
+cmdstat_ping:calls=9,usec=3,usec_per_call=0.33,rejected_calls=0,failed_calls=0
+cmdstat_del:calls=300,usec=404,usec_per_call=1.35,rejected_calls=0,failed_calls=0
+cmdstat_get:calls=29700,usec=30333,usec_per_call=1.02,rejected_calls=0,failed_calls=0
+cmdstat_publish:calls=300,usec=506,usec_per_call=1.69,rejected_calls=0,failed_calls=0
+## B-2000-1
+# Commandstats
+cmdstat_info:calls=5,usec=248,usec_per_call=49.60,rejected_calls=0,failed_calls=0
+cmdstat_psetex:calls=35279,usec=30486,usec_per_call=0.86,rejected_calls=0,failed_calls=0
+cmdstat_config|resetstat:calls=1,usec=22,usec_per_call=22.00,rejected_calls=0,failed_calls=0
+cmdstat_ping:calls=31,usec=27,usec_per_call=0.87,rejected_calls=0,failed_calls=0
+cmdstat_del:calls=900,usec=955,usec_per_call=1.06,rejected_calls=0,failed_calls=0
+cmdstat_get:calls=89100,usec=66480,usec_per_call=0.75,rejected_calls=0,failed_calls=0
+cmdstat_publish:calls=900,usec=1080,usec_per_call=1.20,rejected_calls=0,failed_calls=0
+## B-4000-1
+# Commandstats
+cmdstat_info:calls=8,usec=366,usec_per_call=45.75,rejected_calls=0,failed_calls=0
+cmdstat_psetex:calls=72639,usec=60405,usec_per_call=0.83,rejected_calls=0,failed_calls=0
+cmdstat_config|resetstat:calls=1,usec=22,usec_per_call=22.00,rejected_calls=0,failed_calls=0
+cmdstat_ping:calls=63,usec=94,usec_per_call=1.49,rejected_calls=0,failed_calls=0
+cmdstat_del:calls=2100,usec=2113,usec_per_call=1.01,rejected_calls=0,failed_calls=0
+cmdstat_get:calls=207900,usec=146464,usec_per_call=0.70,rejected_calls=0,failed_calls=0
+cmdstat_publish:calls=2100,usec=2285,usec_per_call=1.09,rejected_calls=0,failed_calls=0
+## B-6000-1
+# Commandstats
+cmdstat_info:calls=11,usec=501,usec_per_call=45.55,rejected_calls=0,failed_calls=0
+cmdstat_psetex:calls=122775,usec=100443,usec_per_call=0.82,rejected_calls=0,failed_calls=0
+cmdstat_config|resetstat:calls=1,usec=22,usec_per_call=22.00,rejected_calls=0,failed_calls=0
+cmdstat_ping:calls=115,usec=139,usec_per_call=1.21,rejected_calls=0,failed_calls=0
+cmdstat_del:calls=3900,usec=3773,usec_per_call=0.97,rejected_calls=0,failed_calls=0
+cmdstat_get:calls=386100,usec=267930,usec_per_call=0.69,rejected_calls=0,failed_calls=0
+cmdstat_publish:calls=3900,usec=4124,usec_per_call=1.06,rejected_calls=0,failed_calls=0
+## B-8000-1
+# Commandstats
+cmdstat_info:calls=14,usec=622,usec_per_call=44.43,rejected_calls=0,failed_calls=0
+cmdstat_psetex:calls=183272,usec=152540,usec_per_call=0.83,rejected_calls=0,failed_calls=0
+cmdstat_config|resetstat:calls=1,usec=22,usec_per_call=22.00,rejected_calls=0,failed_calls=0
+cmdstat_ping:calls=153,usec=154,usec_per_call=1.01,rejected_calls=0,failed_calls=0
+cmdstat_del:calls=6300,usec=6284,usec_per_call=1.00,rejected_calls=0,failed_calls=0
+cmdstat_get:calls=623700,usec=438412,usec_per_call=0.70,rejected_calls=0,failed_calls=0
+cmdstat_publish:calls=6300,usec=6647,usec_per_call=1.06,rejected_calls=0,failed_calls=0
+## B-10000-1
+# Commandstats
+cmdstat_info:calls=17,usec=761,usec_per_call=44.76,rejected_calls=0,failed_calls=0
+cmdstat_psetex:calls=253437,usec=217314,usec_per_call=0.86,rejected_calls=0,failed_calls=0
+cmdstat_config|resetstat:calls=1,usec=22,usec_per_call=22.00,rejected_calls=0,failed_calls=0
+cmdstat_ping:calls=188,usec=182,usec_per_call=0.97,rejected_calls=0,failed_calls=0
+cmdstat_del:calls=9300,usec=9677,usec_per_call=1.04,rejected_calls=0,failed_calls=0
+cmdstat_get:calls=920700,usec=660580,usec_per_call=0.72,rejected_calls=0,failed_calls=0
+cmdstat_publish:calls=9300,usec=9908,usec_per_call=1.07,rejected_calls=0,failed_calls=0
+## B-12000-1
+# Commandstats
+cmdstat_info:calls=20,usec=932,usec_per_call=46.60,rejected_calls=0,failed_calls=0
+cmdstat_psetex:calls=332281,usec=297196,usec_per_call=0.89,rejected_calls=0,failed_calls=0
+cmdstat_config|resetstat:calls=1,usec=22,usec_per_call=22.00,rejected_calls=0,failed_calls=0
+cmdstat_ping:calls=231,usec=204,usec_per_call=0.88,rejected_calls=0,failed_calls=0
+cmdstat_del:calls=12891,usec=14178,usec_per_call=1.10,rejected_calls=0,failed_calls=0
+cmdstat_get:calls=1276180,usec=941489,usec_per_call=0.74,rejected_calls=0,failed_calls=0
+cmdstat_publish:calls=12891,usec=14032,usec_per_call=1.09,rejected_calls=0,failed_calls=0
+## E-1000-1
+# Commandstats
+cmdstat_hexists:calls=26272,usec=9433,usec_per_call=0.36,rejected_calls=0,failed_calls=0
+cmdstat_set:calls=13136,usec=9513,usec_per_call=0.72,rejected_calls=0,failed_calls=0
+cmdstat_exists:calls=26272,usec=9786,usec_per_call=0.37,rejected_calls=0,failed_calls=0
+cmdstat_info:calls=2,usec=92,usec_per_call=46.00,rejected_calls=0,failed_calls=0
+cmdstat_time:calls=43868,usec=5820,usec_per_call=0.13,rejected_calls=0,failed_calls=0
+cmdstat_config|resetstat:calls=1,usec=31,usec_per_call=31.00,rejected_calls=0,failed_calls=0
+cmdstat_pexpire:calls=39708,usec=13943,usec_per_call=0.35,rejected_calls=0,failed_calls=0
+cmdstat_hdel:calls=300,usec=197,usec_per_call=0.66,rejected_calls=0,failed_calls=0
+cmdstat_evalsha_ro:calls=30352,usec=149392,usec_per_call=4.92,rejected_calls=0,failed_calls=0
+cmdstat_ping:calls=27,usec=13,usec_per_call=0.48,rejected_calls=0,failed_calls=0
+cmdstat_hincrby:calls=26272,usec=11885,usec_per_call=0.45,rejected_calls=0,failed_calls=0
+cmdstat_hset:calls=32723,usec=26159,usec_per_call=0.80,rejected_calls=0,failed_calls=0
+cmdstat_del:calls=26272,usec=12216,usec_per_call=0.46,rejected_calls=0,failed_calls=0
+cmdstat_get:calls=13136,usec=6935,usec_per_call=0.53,rejected_calls=0,failed_calls=0
+cmdstat_evalsha:calls=52844,usec=353762,usec_per_call=6.69,rejected_calls=0,failed_calls=0
+cmdstat_hget:calls=87656,usec=42353,usec_per_call=0.48,rejected_calls=0,failed_calls=0
+cmdstat_publish:calls=13436,usec=3310,usec_per_call=0.25,rejected_calls=0,failed_calls=0
+## E-2000-1
+# Commandstats
+cmdstat_hexists:calls=72146,usec=25194,usec_per_call=0.35,rejected_calls=0,failed_calls=0
+cmdstat_set:calls=36073,usec=23947,usec_per_call=0.66,rejected_calls=0,failed_calls=0
+cmdstat_exists:calls=72146,usec=24278,usec_per_call=0.34,rejected_calls=0,failed_calls=0
+cmdstat_info:calls=5,usec=229,usec_per_call=45.80,rejected_calls=0,failed_calls=0
+cmdstat_time:calls=125958,usec=15075,usec_per_call=0.12,rejected_calls=0,failed_calls=0
+cmdstat_config|resetstat:calls=1,usec=31,usec_per_call=31.00,rejected_calls=0,failed_calls=0
+cmdstat_pexpire:calls=109119,usec=35199,usec_per_call=0.32,rejected_calls=0,failed_calls=0
+cmdstat_hdel:calls=900,usec=586,usec_per_call=0.65,rejected_calls=0,failed_calls=0
+cmdstat_evalsha_ro:calls=84896,usec=396530,usec_per_call=4.67,rejected_calls=0,failed_calls=0
+cmdstat_ping:calls=63,usec=46,usec_per_call=0.73,rejected_calls=0,failed_calls=0
+cmdstat_hincrby:calls=72146,usec=29708,usec_per_call=0.41,rejected_calls=0,failed_calls=0
+cmdstat_hset:calls=87846,usec=62682,usec_per_call=0.71,rejected_calls=0,failed_calls=0
+cmdstat_del:calls=72146,usec=30223,usec_per_call=0.42,rejected_calls=0,failed_calls=0
+cmdstat_get:calls=36073,usec=16723,usec_per_call=0.46,rejected_calls=0,failed_calls=0
+cmdstat_evalsha:calls=145192,usec=890947,usec_per_call=6.14,rejected_calls=0,failed_calls=0
+cmdstat_hget:calls=247827,usec=113783,usec_per_call=0.46,rejected_calls=0,failed_calls=0
+cmdstat_publish:calls=36973,usec=8439,usec_per_call=0.23,rejected_calls=0,failed_calls=0
+## E-4000-1
+# Commandstats
+cmdstat_unsubscribe:calls=1,usec=3,usec_per_call=3.00,rejected_calls=0,failed_calls=0
+cmdstat_hexists:calls=148991,usec=54130,usec_per_call=0.36,rejected_calls=0,failed_calls=0
+cmdstat_set:calls=74495,usec=50177,usec_per_call=0.67,rejected_calls=0,failed_calls=0
+cmdstat_exists:calls=148990,usec=53375,usec_per_call=0.36,rejected_calls=0,failed_calls=0
+cmdstat_info:calls=8,usec=367,usec_per_call=45.88,rejected_calls=0,failed_calls=0
+cmdstat_subscribe:calls=1,usec=2,usec_per_call=2.00,rejected_calls=0,failed_calls=0
+cmdstat_time:calls=273085,usec=31997,usec_per_call=0.12,rejected_calls=0,failed_calls=0
+cmdstat_config|resetstat:calls=1,usec=31,usec_per_call=31.00,rejected_calls=0,failed_calls=0
+cmdstat_pexpire:calls=225583,usec=74874,usec_per_call=0.33,rejected_calls=0,failed_calls=0
+cmdstat_hdel:calls=2100,usec=1371,usec_per_call=0.65,rejected_calls=0,failed_calls=0
+cmdstat_evalsha_ro:calls=181012,usec=883972,usec_per_call=4.88,rejected_calls=0,failed_calls=0
+cmdstat_ping:calls=110,usec=90,usec_per_call=0.82,rejected_calls=0,failed_calls=0
+cmdstat_hincrby:calls=148990,usec=60839,usec_per_call=0.41,rejected_calls=0,failed_calls=0
+cmdstat_hset:calls=177768,usec=124777,usec_per_call=0.70,rejected_calls=0,failed_calls=0
+cmdstat_del:calls=148990,usec=62404,usec_per_call=0.42,rejected_calls=0,failed_calls=0
+cmdstat_get:calls=74495,usec=35082,usec_per_call=0.47,rejected_calls=0,failed_calls=0
+cmdstat_evalsha:calls=300079,usec=1825867,usec_per_call=6.08,rejected_calls=0,failed_calls=0
+cmdstat_hget:calls=530691,usec=257049,usec_per_call=0.48,rejected_calls=0,failed_calls=0
+cmdstat_publish:calls=76595,usec=17011,usec_per_call=0.22,rejected_calls=0,failed_calls=0
+cmdstat_pttl:calls=1,usec=0,usec_per_call=0.00,rejected_calls=0,failed_calls=0
+## E-6000-1
+# Commandstats
+cmdstat_unsubscribe:calls=12,usec=24,usec_per_call=2.00,rejected_calls=0,failed_calls=0
+cmdstat_hexists:calls=251312,usec=94824,usec_per_call=0.38,rejected_calls=0,failed_calls=0
+cmdstat_set:calls=125645,usec=85664,usec_per_call=0.68,rejected_calls=0,failed_calls=0
+cmdstat_exists:calls=251301,usec=88897,usec_per_call=0.35,rejected_calls=0,failed_calls=0
+cmdstat_info:calls=11,usec=493,usec_per_call=44.82,rejected_calls=0,failed_calls=0
+cmdstat_subscribe:calls=12,usec=33,usec_per_call=2.75,rejected_calls=0,failed_calls=0
+cmdstat_time:calls=483805,usec=55596,usec_per_call=0.11,rejected_calls=0,failed_calls=0
+cmdstat_config|resetstat:calls=1,usec=31,usec_per_call=31.00,rejected_calls=0,failed_calls=0
+cmdstat_pexpire:calls=380789,usec=125719,usec_per_call=0.33,rejected_calls=0,failed_calls=0
+cmdstat_hdel:calls=3880,usec=2735,usec_per_call=0.70,rejected_calls=0,failed_calls=0
+cmdstat_evalsha_ro:calls=314705,usec=1598751,usec_per_call=5.08,rejected_calls=0,failed_calls=0
+cmdstat_ping:calls=150,usec=112,usec_per_call=0.75,rejected_calls=0,failed_calls=0
+cmdstat_hincrby:calls=251290,usec=103754,usec_per_call=0.41,rejected_calls=0,failed_calls=0
+cmdstat_hset:calls=292753,usec=207980,usec_per_call=0.71,rejected_calls=0,failed_calls=0
+cmdstat_del:calls=251290,usec=104678,usec_per_call=0.42,rejected_calls=0,failed_calls=0
+cmdstat_get:calls=125645,usec=57729,usec_per_call=0.46,rejected_calls=0,failed_calls=0
+cmdstat_evalsha:calls=506460,usec=3105873,usec_per_call=6.13,rejected_calls=0,failed_calls=0
+cmdstat_hget:calls=928020,usec=471483,usec_per_call=0.51,rejected_calls=0,failed_calls=0
+cmdstat_publish:calls=129525,usec=28607,usec_per_call=0.22,rejected_calls=0,failed_calls=0
+cmdstat_pttl:calls=22,usec=6,usec_per_call=0.27,rejected_calls=0,failed_calls=0
+## E-8000-1
+# Commandstats
+cmdstat_unsubscribe:calls=23,usec=42,usec_per_call=1.83,rejected_calls=0,failed_calls=0
+cmdstat_hexists:calls=376462,usec=147271,usec_per_call=0.39,rejected_calls=0,failed_calls=0
+cmdstat_set:calls=188211,usec=130649,usec_per_call=0.69,rejected_calls=0,failed_calls=0
+cmdstat_exists:calls=376442,usec=136370,usec_per_call=0.36,rejected_calls=0,failed_calls=0
+cmdstat_info:calls=14,usec=615,usec_per_call=43.93,rejected_calls=0,failed_calls=0
+cmdstat_subscribe:calls=23,usec=51,usec_per_call=2.22,rejected_calls=0,failed_calls=0
+cmdstat_time:calls=756393,usec=85506,usec_per_call=0.11,rejected_calls=0,failed_calls=0
+cmdstat_config|resetstat:calls=1,usec=31,usec_per_call=31.00,rejected_calls=0,failed_calls=0
+cmdstat_pexpire:calls=570866,usec=191706,usec_per_call=0.34,rejected_calls=0,failed_calls=0
+cmdstat_hdel:calls=6280,usec=4624,usec_per_call=0.74,rejected_calls=0,failed_calls=0
+cmdstat_evalsha_ro:calls=485130,usec=2566483,usec_per_call=5.29,rejected_calls=0,failed_calls=0
+cmdstat_ping:calls=173,usec=122,usec_per_call=0.71,rejected_calls=0,failed_calls=0
+cmdstat_hincrby:calls=376422,usec=157721,usec_per_call=0.42,rejected_calls=0,failed_calls=0
+cmdstat_hset:calls=429474,usec=308611,usec_per_call=0.72,rejected_calls=0,failed_calls=0
+cmdstat_del:calls=376422,usec=160004,usec_per_call=0.43,rejected_calls=0,failed_calls=0
+cmdstat_get:calls=188211,usec=87224,usec_per_call=0.46,rejected_calls=0,failed_calls=0
+cmdstat_evalsha:calls=759124,usec=4716693,usec_per_call=6.21,rejected_calls=0,failed_calls=0
+cmdstat_hget:calls=1435987,usec=768586,usec_per_call=0.54,rejected_calls=0,failed_calls=0
+cmdstat_publish:calls=194491,usec=43037,usec_per_call=0.22,rejected_calls=0,failed_calls=0
+cmdstat_pttl:calls=40,usec=12,usec_per_call=0.30,rejected_calls=0,failed_calls=0
+## B-1000-2
+# Commandstats
+cmdstat_info:calls=2,usec=108,usec_per_call=54.00,rejected_calls=0,failed_calls=0
+cmdstat_psetex:calls=12970,usec=16194,usec_per_call=1.25,rejected_calls=0,failed_calls=0
+cmdstat_config|resetstat:calls=1,usec=16,usec_per_call=16.00,rejected_calls=0,failed_calls=0
+cmdstat_ping:calls=23,usec=9,usec_per_call=0.39,rejected_calls=0,failed_calls=0
+cmdstat_del:calls=300,usec=528,usec_per_call=1.76,rejected_calls=0,failed_calls=0
+cmdstat_get:calls=29700,usec=34316,usec_per_call=1.16,rejected_calls=0,failed_calls=0
+cmdstat_publish:calls=300,usec=740,usec_per_call=2.47,rejected_calls=0,failed_calls=0
+## B-2000-2
+# Commandstats
+cmdstat_info:calls=5,usec=228,usec_per_call=45.60,rejected_calls=0,failed_calls=0
+cmdstat_psetex:calls=35243,usec=35359,usec_per_call=1.00,rejected_calls=0,failed_calls=0
+cmdstat_config|resetstat:calls=1,usec=16,usec_per_call=16.00,rejected_calls=0,failed_calls=0
+cmdstat_ping:calls=32,usec=12,usec_per_call=0.38,rejected_calls=0,failed_calls=0
+cmdstat_del:calls=900,usec=1144,usec_per_call=1.27,rejected_calls=0,failed_calls=0
+cmdstat_get:calls=89100,usec=75618,usec_per_call=0.85,rejected_calls=0,failed_calls=0
+cmdstat_publish:calls=900,usec=1505,usec_per_call=1.67,rejected_calls=0,failed_calls=0
+## B-4000-2
+# Commandstats
+cmdstat_info:calls=8,usec=370,usec_per_call=46.25,rejected_calls=0,failed_calls=0
+cmdstat_psetex:calls=72705,usec=71251,usec_per_call=0.98,rejected_calls=0,failed_calls=0
+cmdstat_config|resetstat:calls=1,usec=16,usec_per_call=16.00,rejected_calls=0,failed_calls=0
+cmdstat_ping:calls=63,usec=30,usec_per_call=0.48,rejected_calls=0,failed_calls=0
+cmdstat_del:calls=2100,usec=2434,usec_per_call=1.16,rejected_calls=0,failed_calls=0
+cmdstat_get:calls=207900,usec=173723,usec_per_call=0.84,rejected_calls=0,failed_calls=0
+cmdstat_publish:calls=2100,usec=3183,usec_per_call=1.52,rejected_calls=0,failed_calls=0
+## B-6000-2
+# Commandstats
+cmdstat_info:calls=11,usec=495,usec_per_call=45.00,rejected_calls=0,failed_calls=0
+cmdstat_psetex:calls=122354,usec=115547,usec_per_call=0.94,rejected_calls=0,failed_calls=0
+cmdstat_config|resetstat:calls=1,usec=16,usec_per_call=16.00,rejected_calls=0,failed_calls=0
+cmdstat_ping:calls=105,usec=52,usec_per_call=0.50,rejected_calls=0,failed_calls=0
+cmdstat_del:calls=3889,usec=4399,usec_per_call=1.13,rejected_calls=0,failed_calls=0
+cmdstat_get:calls=384947,usec=308281,usec_per_call=0.80,rejected_calls=0,failed_calls=0
+cmdstat_publish:calls=3889,usec=5668,usec_per_call=1.46,rejected_calls=0,failed_calls=0
+## E-1000-2
+# Commandstats
+cmdstat_hexists:calls=26490,usec=9504,usec_per_call=0.36,rejected_calls=0,failed_calls=0
+cmdstat_set:calls=13245,usec=9438,usec_per_call=0.71,rejected_calls=0,failed_calls=0
+cmdstat_exists:calls=26490,usec=10227,usec_per_call=0.39,rejected_calls=0,failed_calls=0
+cmdstat_info:calls=2,usec=118,usec_per_call=59.00,rejected_calls=0,failed_calls=0
+cmdstat_time:calls=44319,usec=5837,usec_per_call=0.13,rejected_calls=0,failed_calls=0
+cmdstat_config|resetstat:calls=1,usec=36,usec_per_call=36.00,rejected_calls=0,failed_calls=0
+cmdstat_pexpire:calls=40035,usec=14476,usec_per_call=0.36,rejected_calls=0,failed_calls=0
+cmdstat_hdel:calls=300,usec=196,usec_per_call=0.65,rejected_calls=0,failed_calls=0
+cmdstat_evalsha_ro:calls=30591,usec=157144,usec_per_call=5.14,rejected_calls=0,failed_calls=0
+cmdstat_ping:calls=8,usec=1,usec_per_call=0.12,rejected_calls=0,failed_calls=0
+cmdstat_hincrby:calls=26490,usec=12392,usec_per_call=0.47,rejected_calls=0,failed_calls=0
+cmdstat_hset:calls=32920,usec=26529,usec_per_call=0.81,rejected_calls=0,failed_calls=0
+cmdstat_del:calls=26490,usec=12426,usec_per_call=0.47,rejected_calls=0,failed_calls=0
+cmdstat_get:calls=13245,usec=7089,usec_per_call=0.54,rejected_calls=0,failed_calls=0
+cmdstat_evalsha:calls=53280,usec=357209,usec_per_call=6.70,rejected_calls=0,failed_calls=0
+cmdstat_hget:calls=88455,usec=44476,usec_per_call=0.50,rejected_calls=0,failed_calls=0
+cmdstat_publish:calls=13545,usec=3373,usec_per_call=0.25,rejected_calls=0,failed_calls=0
+## E-2000-2
+# Commandstats
+cmdstat_hexists:calls=72066,usec=25741,usec_per_call=0.36,rejected_calls=0,failed_calls=0
+cmdstat_set:calls=36033,usec=23689,usec_per_call=0.66,rejected_calls=0,failed_calls=0
+cmdstat_exists:calls=72066,usec=24754,usec_per_call=0.34,rejected_calls=0,failed_calls=0
+cmdstat_info:calls=5,usec=222,usec_per_call=44.40,rejected_calls=0,failed_calls=0
+cmdstat_time:calls=125670,usec=15065,usec_per_call=0.12,rejected_calls=0,failed_calls=0
+cmdstat_config|resetstat:calls=1,usec=36,usec_per_call=36.00,rejected_calls=0,failed_calls=0
+cmdstat_pexpire:calls=108999,usec=35957,usec_per_call=0.33,rejected_calls=0,failed_calls=0
+cmdstat_hdel:calls=900,usec=550,usec_per_call=0.61,rejected_calls=0,failed_calls=0
+cmdstat_evalsha_ro:calls=84828,usec=401212,usec_per_call=4.73,rejected_calls=0,failed_calls=0
+cmdstat_ping:calls=48,usec=50,usec_per_call=1.04,rejected_calls=0,failed_calls=0
+cmdstat_hincrby:calls=72066,usec=30099,usec_per_call=0.42,rejected_calls=0,failed_calls=0
+cmdstat_hset:calls=87803,usec=62703,usec_per_call=0.71,rejected_calls=0,failed_calls=0
+cmdstat_del:calls=72066,usec=30104,usec_per_call=0.42,rejected_calls=0,failed_calls=0
+cmdstat_get:calls=36033,usec=16775,usec_per_call=0.47,rejected_calls=0,failed_calls=0
+cmdstat_evalsha:calls=145032,usec=889342,usec_per_call=6.13,rejected_calls=0,failed_calls=0
+cmdstat_hget:calls=247431,usec=115848,usec_per_call=0.47,rejected_calls=0,failed_calls=0
+cmdstat_publish:calls=36933,usec=8388,usec_per_call=0.23,rejected_calls=0,failed_calls=0
+## E-4000-2
+# Commandstats
+cmdstat_unsubscribe:calls=2,usec=6,usec_per_call=3.00,rejected_calls=0,failed_calls=0
+cmdstat_hexists:calls=149119,usec=55024,usec_per_call=0.37,rejected_calls=0,failed_calls=0
+cmdstat_set:calls=74558,usec=49566,usec_per_call=0.66,rejected_calls=0,failed_calls=0
+cmdstat_exists:calls=149117,usec=53788,usec_per_call=0.36,rejected_calls=0,failed_calls=0
+cmdstat_info:calls=8,usec=343,usec_per_call=42.88,rejected_calls=0,failed_calls=0
+cmdstat_subscribe:calls=2,usec=3,usec_per_call=1.50,rejected_calls=0,failed_calls=0
+cmdstat_time:calls=273354,usec=32118,usec_per_call=0.12,rejected_calls=0,failed_calls=0
+cmdstat_config|resetstat:calls=1,usec=36,usec_per_call=36.00,rejected_calls=0,failed_calls=0
+cmdstat_pexpire:calls=225770,usec=75846,usec_per_call=0.34,rejected_calls=0,failed_calls=0
+cmdstat_hdel:calls=2100,usec=1323,usec_per_call=0.63,rejected_calls=0,failed_calls=0
+cmdstat_evalsha_ro:calls=181252,usec=890537,usec_per_call=4.91,rejected_calls=0,failed_calls=0
+cmdstat_ping:calls=83,usec=79,usec_per_call=0.95,rejected_calls=0,failed_calls=0
+cmdstat_hincrby:calls=149116,usec=61601,usec_per_call=0.41,rejected_calls=0,failed_calls=0
+cmdstat_hset:calls=177866,usec=126666,usec_per_call=0.71,rejected_calls=0,failed_calls=0
+cmdstat_del:calls=149116,usec=62407,usec_per_call=0.42,rejected_calls=0,failed_calls=0
+cmdstat_get:calls=74558,usec=35048,usec_per_call=0.47,rejected_calls=0,failed_calls=0
+cmdstat_evalsha:calls=300331,usec=1834925,usec_per_call=6.11,rejected_calls=0,failed_calls=0
+cmdstat_hget:calls=531262,usec=260675,usec_per_call=0.49,rejected_calls=0,failed_calls=0
+cmdstat_publish:calls=76658,usec=17212,usec_per_call=0.22,rejected_calls=0,failed_calls=0
+cmdstat_pttl:calls=3,usec=1,usec_per_call=0.33,rejected_calls=0,failed_calls=0
+## E-6000-2
+# Commandstats
+cmdstat_unsubscribe:calls=5,usec=11,usec_per_call=2.20,rejected_calls=0,failed_calls=0
+cmdstat_hexists:calls=251627,usec=95566,usec_per_call=0.38,rejected_calls=0,failed_calls=0
+cmdstat_set:calls=125810,usec=83962,usec_per_call=0.67,rejected_calls=0,failed_calls=0
+cmdstat_exists:calls=251622,usec=89556,usec_per_call=0.36,rejected_calls=0,failed_calls=0
+cmdstat_info:calls=11,usec=503,usec_per_call=45.73,rejected_calls=0,failed_calls=0
+cmdstat_subscribe:calls=5,usec=7,usec_per_call=1.40,rejected_calls=0,failed_calls=0
+cmdstat_time:calls=484925,usec=55077,usec_per_call=0.11,rejected_calls=0,failed_calls=0
+cmdstat_config|resetstat:calls=1,usec=36,usec_per_call=36.00,rejected_calls=0,failed_calls=0
+cmdstat_pexpire:calls=381313,usec=127090,usec_per_call=0.33,rejected_calls=0,failed_calls=0
+cmdstat_hdel:calls=3894,usec=2566,usec_per_call=0.66,rejected_calls=0,failed_calls=0
+cmdstat_evalsha_ro:calls=315583,usec=1606315,usec_per_call=5.09,rejected_calls=0,failed_calls=0
+cmdstat_ping:calls=128,usec=107,usec_per_call=0.84,rejected_calls=0,failed_calls=0
+cmdstat_hincrby:calls=251620,usec=103371,usec_per_call=0.41,rejected_calls=0,failed_calls=0
+cmdstat_hset:calls=293093,usec=208900,usec_per_call=0.71,rejected_calls=0,failed_calls=0
+cmdstat_del:calls=251620,usec=104085,usec_per_call=0.41,rejected_calls=0,failed_calls=0
+cmdstat_get:calls=125810,usec=57631,usec_per_call=0.46,rejected_calls=0,failed_calls=0
+cmdstat_evalsha:calls=507131,usec=3106621,usec_per_call=6.13,rejected_calls=0,failed_calls=0
+cmdstat_hget:calls=930206,usec=474541,usec_per_call=0.51,rejected_calls=0,failed_calls=0
+cmdstat_publish:calls=129704,usec=29016,usec_per_call=0.22,rejected_calls=0,failed_calls=0
+cmdstat_pttl:calls=7,usec=1,usec_per_call=0.14,rejected_calls=0,failed_calls=0
+## A-1000-2
+# Commandstats
+cmdstat_info:calls=2,usec=86,usec_per_call=43.00,rejected_calls=0,failed_calls=0
+cmdstat_config|resetstat:calls=1,usec=50,usec_per_call=50.00,rejected_calls=0,failed_calls=0
+cmdstat_ping:calls=3,usec=1,usec_per_call=0.33,rejected_calls=0,failed_calls=0
+## A-2000-2
+# Commandstats
+cmdstat_info:calls=5,usec=163,usec_per_call=32.60,rejected_calls=0,failed_calls=0
+cmdstat_config|resetstat:calls=1,usec=50,usec_per_call=50.00,rejected_calls=0,failed_calls=0
+cmdstat_ping:calls=6,usec=3,usec_per_call=0.50,rejected_calls=0,failed_calls=0
+## A-4000-2
+# Commandstats
+cmdstat_info:calls=8,usec=255,usec_per_call=31.88,rejected_calls=0,failed_calls=0
+cmdstat_config|resetstat:calls=1,usec=50,usec_per_call=50.00,rejected_calls=0,failed_calls=0
+cmdstat_ping:calls=9,usec=6,usec_per_call=0.67,rejected_calls=0,failed_calls=0
+## A-6000-2
+# Commandstats
+cmdstat_info:calls=11,usec=340,usec_per_call=30.91,rejected_calls=0,failed_calls=0
+cmdstat_config|resetstat:calls=1,usec=50,usec_per_call=50.00,rejected_calls=0,failed_calls=0
+cmdstat_ping:calls=12,usec=9,usec_per_call=0.75,rejected_calls=0,failed_calls=0
+## A-8000-2
+# Commandstats
+cmdstat_info:calls=14,usec=427,usec_per_call=30.50,rejected_calls=0,failed_calls=0
+cmdstat_config|resetstat:calls=1,usec=50,usec_per_call=50.00,rejected_calls=0,failed_calls=0
+cmdstat_ping:calls=15,usec=11,usec_per_call=0.73,rejected_calls=0,failed_calls=0
+## A-10000-2
+# Commandstats
+cmdstat_info:calls=17,usec=526,usec_per_call=30.94,rejected_calls=0,failed_calls=0
+cmdstat_config|resetstat:calls=1,usec=50,usec_per_call=50.00,rejected_calls=0,failed_calls=0
+cmdstat_ping:calls=18,usec=14,usec_per_call=0.78,rejected_calls=0,failed_calls=0
+## E-1000-3
+# Commandstats
+cmdstat_hexists:calls=26356,usec=10776,usec_per_call=0.41,rejected_calls=0,failed_calls=0
+cmdstat_set:calls=13178,usec=9406,usec_per_call=0.71,rejected_calls=0,failed_calls=0
+cmdstat_exists:calls=26356,usec=11906,usec_per_call=0.45,rejected_calls=0,failed_calls=0
+cmdstat_info:calls=2,usec=116,usec_per_call=58.00,rejected_calls=0,failed_calls=0
+cmdstat_time:calls=44069,usec=6026,usec_per_call=0.14,rejected_calls=0,failed_calls=0
+cmdstat_config|resetstat:calls=1,usec=25,usec_per_call=25.00,rejected_calls=0,failed_calls=0
+cmdstat_pexpire:calls=39834,usec=15092,usec_per_call=0.38,rejected_calls=0,failed_calls=0
+cmdstat_hdel:calls=300,usec=221,usec_per_call=0.74,rejected_calls=0,failed_calls=0
+cmdstat_evalsha_ro:calls=30423,usec=156732,usec_per_call=5.15,rejected_calls=0,failed_calls=0
+cmdstat_ping:calls=12,usec=8,usec_per_call=0.67,rejected_calls=0,failed_calls=0
+cmdstat_hincrby:calls=26356,usec=12271,usec_per_call=0.47,rejected_calls=0,failed_calls=0
+cmdstat_hset:calls=32749,usec=26797,usec_per_call=0.82,rejected_calls=0,failed_calls=0
+cmdstat_del:calls=26356,usec=12755,usec_per_call=0.48,rejected_calls=0,failed_calls=0
+cmdstat_get:calls=13178,usec=7751,usec_per_call=0.59,rejected_calls=0,failed_calls=0
+cmdstat_evalsha:calls=53012,usec=363323,usec_per_call=6.85,rejected_calls=0,failed_calls=0
+cmdstat_hget:calls=87970,usec=47963,usec_per_call=0.55,rejected_calls=0,failed_calls=0
+cmdstat_publish:calls=13478,usec=3629,usec_per_call=0.27,rejected_calls=0,failed_calls=0
+## E-2000-3
+# Commandstats
+cmdstat_hexists:calls=71850,usec=28538,usec_per_call=0.40,rejected_calls=0,failed_calls=0
+cmdstat_set:calls=35925,usec=23749,usec_per_call=0.66,rejected_calls=0,failed_calls=0
+cmdstat_exists:calls=71850,usec=28515,usec_per_call=0.40,rejected_calls=0,failed_calls=0
+cmdstat_info:calls=5,usec=213,usec_per_call=42.60,rejected_calls=0,failed_calls=0
+cmdstat_time:calls=125200,usec=15517,usec_per_call=0.12,rejected_calls=0,failed_calls=0
+cmdstat_config|resetstat:calls=1,usec=25,usec_per_call=25.00,rejected_calls=0,failed_calls=0
+cmdstat_pexpire:calls=108675,usec=37575,usec_per_call=0.35,rejected_calls=0,failed_calls=0
+cmdstat_hdel:calls=900,usec=569,usec_per_call=0.63,rejected_calls=0,failed_calls=0
+cmdstat_evalsha_ro:calls=84586,usec=406804,usec_per_call=4.81,rejected_calls=0,failed_calls=0
+cmdstat_ping:calls=43,usec=40,usec_per_call=0.93,rejected_calls=0,failed_calls=0
+cmdstat_hincrby:calls=71850,usec=31098,usec_per_call=0.43,rejected_calls=0,failed_calls=0
+cmdstat_hset:calls=87610,usec=63578,usec_per_call=0.73,rejected_calls=0,failed_calls=0
+cmdstat_del:calls=71850,usec=31466,usec_per_call=0.44,rejected_calls=0,failed_calls=0
+cmdstat_get:calls=35925,usec=18791,usec_per_call=0.52,rejected_calls=0,failed_calls=0
+cmdstat_evalsha:calls=144600,usec=906430,usec_per_call=6.27,rejected_calls=0,failed_calls=0
+cmdstat_hget:calls=246611,usec=124140,usec_per_call=0.50,rejected_calls=0,failed_calls=0
+cmdstat_publish:calls=36825,usec=9102,usec_per_call=0.25,rejected_calls=0,failed_calls=0
+## E-4000-3
+# Commandstats
+cmdstat_unsubscribe:calls=1,usec=1,usec_per_call=1.00,rejected_calls=0,failed_calls=0
+cmdstat_hexists:calls=149287,usec=60525,usec_per_call=0.41,rejected_calls=0,failed_calls=0
+cmdstat_set:calls=74643,usec=49749,usec_per_call=0.67,rejected_calls=0,failed_calls=0
+cmdstat_exists:calls=149286,usec=61238,usec_per_call=0.41,rejected_calls=0,failed_calls=0
+cmdstat_info:calls=8,usec=338,usec_per_call=42.25,rejected_calls=0,failed_calls=0
+cmdstat_subscribe:calls=1,usec=1,usec_per_call=1.00,rejected_calls=0,failed_calls=0
+cmdstat_time:calls=272931,usec=32853,usec_per_call=0.12,rejected_calls=0,failed_calls=0
+cmdstat_config|resetstat:calls=1,usec=25,usec_per_call=25.00,rejected_calls=0,failed_calls=0
+cmdstat_pexpire:calls=226027,usec=79852,usec_per_call=0.35,rejected_calls=0,failed_calls=0
+cmdstat_hdel:calls=2100,usec=1352,usec_per_call=0.64,rejected_calls=0,failed_calls=0
+cmdstat_evalsha_ro:calls=181066,usec=898499,usec_per_call=4.96,rejected_calls=0,failed_calls=0
+cmdstat_ping:calls=84,usec=80,usec_per_call=0.95,rejected_calls=0,failed_calls=0
+cmdstat_hincrby:calls=149286,usec=63444,usec_per_call=0.42,rejected_calls=0,failed_calls=0
+cmdstat_hset:calls=178262,usec=128007,usec_per_call=0.72,rejected_calls=0,failed_calls=0
+cmdstat_del:calls=149286,usec=65576,usec_per_call=0.44,rejected_calls=0,failed_calls=0
+cmdstat_get:calls=74643,usec=39272,usec_per_call=0.53,rejected_calls=0,failed_calls=0
+cmdstat_evalsha:calls=300671,usec=1865865,usec_per_call=6.21,rejected_calls=0,failed_calls=0
+cmdstat_hget:calls=530739,usec=274745,usec_per_call=0.52,rejected_calls=0,failed_calls=0
+cmdstat_publish:calls=76743,usec=18699,usec_per_call=0.24,rejected_calls=0,failed_calls=0
+cmdstat_pttl:calls=1,usec=0,usec_per_call=0.00,rejected_calls=0,failed_calls=0
+## E-6000-3
+# Commandstats
+cmdstat_unsubscribe:calls=6,usec=19,usec_per_call=3.17,rejected_calls=0,failed_calls=0
+cmdstat_hexists:calls=251435,usec=104628,usec_per_call=0.42,rejected_calls=0,failed_calls=0
+cmdstat_set:calls=125712,usec=83907,usec_per_call=0.67,rejected_calls=0,failed_calls=0
+cmdstat_exists:calls=251429,usec=101907,usec_per_call=0.41,rejected_calls=0,failed_calls=0
+cmdstat_info:calls=11,usec=463,usec_per_call=42.09,rejected_calls=0,failed_calls=0
+cmdstat_subscribe:calls=6,usec=10,usec_per_call=1.67,rejected_calls=0,failed_calls=0
+cmdstat_time:calls=484255,usec=56567,usec_per_call=0.12,rejected_calls=0,failed_calls=0
+cmdstat_config|resetstat:calls=1,usec=25,usec_per_call=25.00,rejected_calls=0,failed_calls=0
+cmdstat_pexpire:calls=381024,usec=133038,usec_per_call=0.35,rejected_calls=0,failed_calls=0
+cmdstat_hdel:calls=3900,usec=2598,usec_per_call=0.67,rejected_calls=0,failed_calls=0
+cmdstat_evalsha_ro:calls=315109,usec=1621167,usec_per_call=5.14,rejected_calls=0,failed_calls=0
+cmdstat_ping:calls=123,usec=111,usec_per_call=0.90,rejected_calls=0,failed_calls=0
+cmdstat_hincrby:calls=251424,usec=105721,usec_per_call=0.42,rejected_calls=0,failed_calls=0
+cmdstat_hset:calls=292917,usec=208782,usec_per_call=0.71,rejected_calls=0,failed_calls=0
+cmdstat_del:calls=251424,usec=109767,usec_per_call=0.44,rejected_calls=0,failed_calls=0
+cmdstat_get:calls=125712,usec=64385,usec_per_call=0.51,rejected_calls=0,failed_calls=0
+cmdstat_evalsha:calls=506747,usec=3143221,usec_per_call=6.20,rejected_calls=0,failed_calls=0
+cmdstat_hget:calls=928970,usec=497491,usec_per_call=0.54,rejected_calls=0,failed_calls=0
+cmdstat_publish:calls=129612,usec=31256,usec_per_call=0.24,rejected_calls=0,failed_calls=0
+cmdstat_pttl:calls=11,usec=4,usec_per_call=0.36,rejected_calls=0,failed_calls=0
+## E-8000-3
+# Commandstats
+cmdstat_unsubscribe:calls=18,usec=43,usec_per_call=2.39,rejected_calls=0,failed_calls=0
+cmdstat_hexists:calls=375011,usec=160813,usec_per_call=0.43,rejected_calls=0,failed_calls=0
+cmdstat_set:calls=187490,usec=128958,usec_per_call=0.69,rejected_calls=0,failed_calls=0
+cmdstat_exists:calls=374994,usec=153948,usec_per_call=0.41,rejected_calls=0,failed_calls=0
+cmdstat_info:calls=14,usec=617,usec_per_call=44.07,rejected_calls=0,failed_calls=0
+cmdstat_subscribe:calls=18,usec=31,usec_per_call=1.72,rejected_calls=0,failed_calls=0
+cmdstat_time:calls=753031,usec=86307,usec_per_call=0.11,rejected_calls=0,failed_calls=0
+cmdstat_config|resetstat:calls=1,usec=25,usec_per_call=25.00,rejected_calls=0,failed_calls=0
+cmdstat_pexpire:calls=568685,usec=201358,usec_per_call=0.35,rejected_calls=0,failed_calls=0
+cmdstat_hdel:calls=6250,usec=4525,usec_per_call=0.72,rejected_calls=0,failed_calls=0
+cmdstat_evalsha_ro:calls=483125,usec=2587774,usec_per_call=5.36,rejected_calls=0,failed_calls=0
+cmdstat_ping:calls=164,usec=153,usec_per_call=0.93,rejected_calls=0,failed_calls=0
+cmdstat_hincrby:calls=374980,usec=158367,usec_per_call=0.42,rejected_calls=0,failed_calls=0
+cmdstat_hset:calls=427959,usec=309553,usec_per_call=0.72,rejected_calls=0,failed_calls=0
+cmdstat_del:calls=374980,usec=166722,usec_per_call=0.44,rejected_calls=0,failed_calls=0
+cmdstat_get:calls=187490,usec=96174,usec_per_call=0.51,rejected_calls=0,failed_calls=0
+cmdstat_evalsha:calls=756207,usec=4769418,usec_per_call=6.31,rejected_calls=0,failed_calls=0
+cmdstat_hget:calls=1429878,usec=801661,usec_per_call=0.56,rejected_calls=0,failed_calls=0
+cmdstat_publish:calls=193740,usec=47268,usec_per_call=0.24,rejected_calls=0,failed_calls=0
+cmdstat_pttl:calls=31,usec=11,usec_per_call=0.35,rejected_calls=0,failed_calls=0
+## E-10000-3
+# Commandstats
+cmdstat_unsubscribe:calls=35,usec=76,usec_per_call=2.17,rejected_calls=0,failed_calls=0
+cmdstat_hexists:calls=520320,usec=229773,usec_per_call=0.44,rejected_calls=0,failed_calls=0
+cmdstat_set:calls=260131,usec=185775,usec_per_call=0.71,rejected_calls=0,failed_calls=0
+cmdstat_exists:calls=520286,usec=218258,usec_per_call=0.42,rejected_calls=0,failed_calls=0
+cmdstat_info:calls=17,usec=751,usec_per_call=44.18,rejected_calls=0,failed_calls=0
+cmdstat_subscribe:calls=35,usec=71,usec_per_call=2.03,rejected_calls=0,failed_calls=0
+cmdstat_time:calls=1083411,usec=122200,usec_per_call=0.11,rejected_calls=0,failed_calls=0
+cmdstat_config|resetstat:calls=1,usec=25,usec_per_call=25.00,rejected_calls=0,failed_calls=0
+cmdstat_pexpire:calls=789571,usec=287116,usec_per_call=0.36,rejected_calls=0,failed_calls=0
+cmdstat_hdel:calls=9250,usec=7153,usec_per_call=0.77,rejected_calls=0,failed_calls=0
+cmdstat_evalsha_ro:calls=689887,usec=3861948,usec_per_call=5.60,rejected_calls=0,failed_calls=0
+cmdstat_ping:calls=199,usec=185,usec_per_call=0.93,rejected_calls=0,failed_calls=0
+cmdstat_hincrby:calls=520262,usec=222771,usec_per_call=0.43,rejected_calls=0,failed_calls=0
+cmdstat_hset:calls=584121,usec=432628,usec_per_call=0.74,rejected_calls=0,failed_calls=0
+cmdstat_del:calls=520262,usec=237788,usec_per_call=0.46,rejected_calls=0,failed_calls=0
+cmdstat_get:calls=260131,usec=134638,usec_per_call=0.52,rejected_calls=0,failed_calls=0
+cmdstat_evalsha:calls=1049764,usec=6771137,usec_per_call=6.45,rejected_calls=0,failed_calls=0
+cmdstat_hget:calls=2042641,usec=1208304,usec_per_call=0.59,rejected_calls=0,failed_calls=0
+cmdstat_publish:calls=269381,usec=66786,usec_per_call=0.25,rejected_calls=0,failed_calls=0
+cmdstat_pttl:calls=58,usec=22,usec_per_call=0.38,rejected_calls=0,failed_calls=0
+## A-1000-3
+# Commandstats
+cmdstat_info:calls=2,usec=97,usec_per_call=48.50,rejected_calls=0,failed_calls=0
+cmdstat_config|resetstat:calls=1,usec=56,usec_per_call=56.00,rejected_calls=0,failed_calls=0
+cmdstat_ping:calls=3,usec=2,usec_per_call=0.67,rejected_calls=0,failed_calls=0
+## A-2000-3
+# Commandstats
+cmdstat_info:calls=5,usec=185,usec_per_call=37.00,rejected_calls=0,failed_calls=0
+cmdstat_config|resetstat:calls=1,usec=56,usec_per_call=56.00,rejected_calls=0,failed_calls=0
+cmdstat_ping:calls=6,usec=5,usec_per_call=0.83,rejected_calls=0,failed_calls=0
+## A-4000-3
+# Commandstats
+cmdstat_info:calls=8,usec=287,usec_per_call=35.88,rejected_calls=0,failed_calls=0
+cmdstat_config|resetstat:calls=1,usec=56,usec_per_call=56.00,rejected_calls=0,failed_calls=0
+cmdstat_ping:calls=9,usec=7,usec_per_call=0.78,rejected_calls=0,failed_calls=0
+## A-6000-3
+# Commandstats
+cmdstat_info:calls=11,usec=378,usec_per_call=34.36,rejected_calls=0,failed_calls=0
+cmdstat_config|resetstat:calls=1,usec=56,usec_per_call=56.00,rejected_calls=0,failed_calls=0
+cmdstat_ping:calls=12,usec=10,usec_per_call=0.83,rejected_calls=0,failed_calls=0
+## A-8000-3
+# Commandstats
+cmdstat_info:calls=14,usec=462,usec_per_call=33.00,rejected_calls=0,failed_calls=0
+cmdstat_config|resetstat:calls=1,usec=56,usec_per_call=56.00,rejected_calls=0,failed_calls=0
+cmdstat_ping:calls=15,usec=12,usec_per_call=0.80,rejected_calls=0,failed_calls=0
+## A-10000-3
+# Commandstats
+cmdstat_info:calls=17,usec=564,usec_per_call=33.18,rejected_calls=0,failed_calls=0
+cmdstat_config|resetstat:calls=1,usec=56,usec_per_call=56.00,rejected_calls=0,failed_calls=0
+cmdstat_ping:calls=18,usec=13,usec_per_call=0.72,rejected_calls=0,failed_calls=0
+## B-1000-3
+# Commandstats
+cmdstat_info:calls=2,usec=75,usec_per_call=37.50,rejected_calls=0,failed_calls=0
+cmdstat_psetex:calls=12934,usec=15938,usec_per_call=1.23,rejected_calls=0,failed_calls=0
+cmdstat_config|resetstat:calls=1,usec=21,usec_per_call=21.00,rejected_calls=0,failed_calls=0
+cmdstat_ping:calls=11,usec=7,usec_per_call=0.64,rejected_calls=0,failed_calls=0
+cmdstat_del:calls=300,usec=470,usec_per_call=1.57,rejected_calls=0,failed_calls=0
+cmdstat_get:calls=29700,usec=32352,usec_per_call=1.09,rejected_calls=0,failed_calls=0
+cmdstat_publish:calls=300,usec=676,usec_per_call=2.25,rejected_calls=0,failed_calls=0
+## B-2000-3
+# Commandstats
+cmdstat_info:calls=5,usec=194,usec_per_call=38.80,rejected_calls=0,failed_calls=0
+cmdstat_psetex:calls=35162,usec=36372,usec_per_call=1.03,rejected_calls=0,failed_calls=0
+cmdstat_config|resetstat:calls=1,usec=21,usec_per_call=21.00,rejected_calls=0,failed_calls=0
+cmdstat_ping:calls=40,usec=17,usec_per_call=0.43,rejected_calls=0,failed_calls=0
+cmdstat_del:calls=900,usec=1136,usec_per_call=1.26,rejected_calls=0,failed_calls=0
+cmdstat_get:calls=89100,usec=76272,usec_per_call=0.86,rejected_calls=0,failed_calls=0
+cmdstat_publish:calls=900,usec=1411,usec_per_call=1.57,rejected_calls=0,failed_calls=0
+## B-4000-3
+# Commandstats
+cmdstat_info:calls=8,usec=301,usec_per_call=37.62,rejected_calls=0,failed_calls=0
+cmdstat_psetex:calls=72771,usec=73137,usec_per_call=1.01,rejected_calls=0,failed_calls=0
+cmdstat_config|resetstat:calls=1,usec=21,usec_per_call=21.00,rejected_calls=0,failed_calls=0
+cmdstat_ping:calls=66,usec=25,usec_per_call=0.38,rejected_calls=0,failed_calls=0
+cmdstat_del:calls=2100,usec=2400,usec_per_call=1.14,rejected_calls=0,failed_calls=0
+cmdstat_get:calls=207900,usec=173425,usec_per_call=0.83,rejected_calls=0,failed_calls=0
+cmdstat_publish:calls=2100,usec=3055,usec_per_call=1.45,rejected_calls=0,failed_calls=0
+## B-6000-3
+# Commandstats
+cmdstat_info:calls=11,usec=420,usec_per_call=38.18,rejected_calls=0,failed_calls=0
+cmdstat_psetex:calls=122367,usec=118817,usec_per_call=0.97,rejected_calls=0,failed_calls=0
+cmdstat_config|resetstat:calls=1,usec=21,usec_per_call=21.00,rejected_calls=0,failed_calls=0
+cmdstat_ping:calls=126,usec=66,usec_per_call=0.52,rejected_calls=0,failed_calls=0
+cmdstat_del:calls=3900,usec=4335,usec_per_call=1.11,rejected_calls=0,failed_calls=0
+cmdstat_get:calls=386100,usec=315145,usec_per_call=0.82,rejected_calls=0,failed_calls=0
+cmdstat_publish:calls=3900,usec=5573,usec_per_call=1.43,rejected_calls=0,failed_calls=0

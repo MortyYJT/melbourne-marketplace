@@ -1,0 +1,59 @@
+{
+  "java" : "21.0.13.1",
+  "os" : "Mac OS X 26.7.3 aarch64",
+  "host" : "Apple M5\n25769803776\n10",
+  "docker" : "29.6.1 8321515520 10",
+  "pgVersion" : "PostgreSQL 17.12 (Debian 17.12-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "esVersion" : "8.17.4",
+  "pgImageId" : "sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9",
+  "esImageId" : "sha256:413d8df69823e9f41f6008f025fcbaf31a5849ab9c74894731d7ded65543cd56",
+  "limits" : {
+    "esHeapMiB" : 512,
+    "driverActiveProcessors" : 4,
+    "pgCpuset" : "2,3",
+    "esCpuset" : "4,5",
+    "driverHeapMiB" : 768,
+    "esMiB" : 1280,
+    "pgShmMiB" : 256,
+    "pgSharedBuffers" : "320MB",
+    "pgMiB" : 1280,
+    "pgEffectiveCacheSize" : "960MB"
+  },
+  "coResidentContainersAtStart" : "admiring_diffie postgres:17\nhopeful_germain docker.elastic.co/elasticsearch/elasticsearch:8.17.4\ntestcontainers-ryuk-197c68d6-882f-4047-a6e9-a738dcd3915b testcontainers/ryuk:0.12.0\nleapashore-redis-1 redis:7-alpine\nleapashore-db-1 pgvector/pgvector:pg16",
+  "concurrency" : 8,
+  "measureSeconds" : 20,
+  "publishSamples" : 60,
+  "publishJitter" : "seed=20261203+rows; uniform 0..999ms after previous observation",
+  "cache" : "warm; no host/VM page-cache eviction",
+  "clockProbes" : [ {
+    "rttNanos" : 3811000,
+    "dbMinusHostMidpointNanos" : 526500
+  }, {
+    "rttNanos" : 3245000,
+    "dbMinusHostMidpointNanos" : 533500
+  }, {
+    "rttNanos" : 2741000,
+    "dbMinusHostMidpointNanos" : 275500
+  }, {
+    "rttNanos" : 3093000,
+    "dbMinusHostMidpointNanos" : 425500
+  }, {
+    "rttNanos" : 2789000,
+    "dbMinusHostMidpointNanos" : 302500
+  }, {
+    "rttNanos" : 2666000,
+    "dbMinusHostMidpointNanos" : 252000
+  }, {
+    "rttNanos" : 2556000,
+    "dbMinusHostMidpointNanos" : 196000
+  }, {
+    "rttNanos" : 2628000,
+    "dbMinusHostMidpointNanos" : 236000
+  }, {
+    "rttNanos" : 2837000,
+    "dbMinusHostMidpointNanos" : 334500
+  }, {
+    "rttNanos" : 2573000,
+    "dbMinusHostMidpointNanos" : 202500
+  } ]
+}

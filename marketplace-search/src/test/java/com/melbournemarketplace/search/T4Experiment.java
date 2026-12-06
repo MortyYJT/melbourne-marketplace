@@ -46,32 +46,45 @@ class T4Experiment {
     // periods, which dominated the tail of the first run.
     static final String PG_CPUS = "2,3", ES_CPUS = "4,5";
     static final int SOLO_SAMPLES = 60;
+    // Re-measurement knobs; the defaults reproduce the original T4 run.
+    static final int PG_MEMORY_MIB = Integer.getInteger("t4.pgMemoryMiB", 768);
+    static final String PG_SHARED_BUFFERS = System.getProperty("t4.pgSharedBuffers", "128MB"),
+            PG_EFFECTIVE_CACHE_SIZE = System.getProperty("t4.pgEffectiveCacheSize", "");
+
+    static String[] pgCommand() {
+        var command =
+                new ArrayList<>(
+                        List.of(
+                                "postgres",
+                                "-c",
+                                "wal_level=logical",
+                                "-c",
+                                "max_replication_slots=2",
+                                "-c",
+                                "max_wal_senders=2",
+                                "-c",
+                                "max_slot_wal_keep_size=1GB",
+                                "-c",
+                                "track_commit_timestamp=on",
+                                "-c",
+                                "shared_buffers=" + PG_SHARED_BUFFERS));
+        if (!PG_EFFECTIVE_CACHE_SIZE.isBlank())
+            command.addAll(List.of("-c", "effective_cache_size=" + PG_EFFECTIVE_CACHE_SIZE));
+        return command.toArray(String[]::new);
+    }
 
     @Container
     static final PostgreSQLContainer<?> PG =
             new PostgreSQLContainer<>("postgres:17")
                     .withDatabaseName("listing_db")
-                    .withCommand(
-                            "postgres",
-                            "-c",
-                            "wal_level=logical",
-                            "-c",
-                            "max_replication_slots=2",
-                            "-c",
-                            "max_wal_senders=2",
-                            "-c",
-                            "max_slot_wal_keep_size=1GB",
-                            "-c",
-                            "track_commit_timestamp=on",
-                            "-c",
-                            "shared_buffers=128MB")
+                    .withCommand(pgCommand())
                     .withLabel("marketplace.experiment", "t4")
                     // Docker's 64 MiB /dev/shm ran out of parallel-query DSM at 1M rows.
                     .withSharedMemorySize(256L * 1024 * 1024)
                     .withCreateContainerCmdModifier(
                             c ->
                                     c.getHostConfig()
-                                            .withMemory(768L * 1024 * 1024)
+                                            .withMemory(PG_MEMORY_MIB * 1024L * 1024)
                                             .withCpusetCpus(PG_CPUS));
 
     @Container
@@ -180,6 +193,16 @@ class T4Experiment {
     CdcRuntime runtime;
     CdcSettings current;
     T4Resources resources;
+    // Empty = the original fixed run list (pg, es, pg-serial). Otherwise any of pg, pg-custom, es.
+    static final List<String> RUNS =
+            Arrays.stream(System.getProperty("t4.runs", "").split(","))
+                    .filter(s -> !s.isBlank())
+                    .toList();
+    static final int REPEATS = Integer.getInteger("t4.repeats", 1);
+    // Test-only cube/earthdistance GiST index and a geo query that can use it (run pg-geo*).
+    static final boolean GEO_INDEX = Boolean.parseBoolean(System.getProperty("t4.geoIndex", "false"));
+    static final boolean SOLO = Boolean.parseBoolean(System.getProperty("t4.solo", "true")),
+            VISIBILITY = Boolean.parseBoolean(System.getProperty("t4.visibility", "true"));
     final int concurrency = Integer.getInteger("t4.concurrency", 8),
             seconds = Integer.getInteger("t4.seconds", 20),
             publishSamples = Integer.getInteger("t4.publishSamples", 60);
@@ -323,7 +346,11 @@ class T4Experiment {
                 "limits",
                 Map.of(
                         "pgMiB",
-                        768,
+                        PG_MEMORY_MIB,
+                        "pgSharedBuffers",
+                        admin.queryForObject("SHOW shared_buffers", String.class),
+                        "pgEffectiveCacheSize",
+                        admin.queryForObject("SHOW effective_cache_size", String.class),
                         "pgShmMiB",
                         256,
                         "esMiB",
@@ -387,6 +414,7 @@ class T4Experiment {
                         }
                         sync();
                         admin.execute("VACUUM (ANALYZE) listings");
+                        if (GEO_INDEX) geoIndex(scale);
                         stage("reconcile-" + scale);
                         var equal = runtime.operations().reconcile();
                         assertThat(equal.clean()).as(equal.toString()).isTrue();
@@ -411,13 +439,27 @@ class T4Experiment {
                                                 equal.changed().size())));
                         assertSemantics(scale);
                         plans(scale);
-                        var order = scale == 100000 ? List.of("es", "pg") : List.of("pg", "es");
-                        for (String backend : order) measure(scale, backend);
-                        parallelWorkers(false);
-                        measure(scale, "pg-serial");
-                        parallelWorkers(true);
-                        solo(scale);
-                        visibility(scale);
+                        if (RUNS.isEmpty()) {
+                            var order =
+                                    scale == 100000 ? List.of("es", "pg") : List.of("pg", "es");
+                            for (String backend : order) measure(scale, backend, "");
+                            parallelWorkers(false);
+                            measure(scale, "pg-serial", "");
+                            parallelWorkers(true);
+                        } else {
+                            // Rotate the order per repeat so no variant always runs first.
+                            for (int r = 0; r < REPEATS; r++) {
+                                var order = new ArrayList<>(RUNS);
+                                Collections.rotate(order, -r);
+                                for (String run : order) {
+                                    customPlans(run.equals("pg-custom") || run.equals("pg-geo-custom"));
+                                    measure(scale, run, REPEATS > 1 ? "-r" + (r + 1) : "");
+                                }
+                            }
+                            customPlans(false);
+                        }
+                        if (SOLO) solo(scale);
+                        if (VISIBILITY) visibility(scale);
                         if (scale == 10000
                                 && Boolean.parseBoolean(System.getProperty("t4.faults", "true")))
                             faults();
@@ -532,6 +574,8 @@ FROM source
     }
 
     SearchPage call(String backend, SearchQuery q) throws Exception {
+        if (backend.equals("pg-geo"))
+            return q.sort() == SearchQuery.Sort.DISTANCE ? geoSearch(q) : pg.search(q);
         if (backend.equals("pg")) return pg.search(q);
         var page = search.search(q);
         if (page.nextCursor() != null) {
@@ -627,6 +671,14 @@ FROM source
         pool().getHikariPoolMXBean().softEvictConnections();
     }
 
+    /** Role-level plan cache switch, picked up by fresh pool connections like parallelWorkers. */
+    void customPlans(boolean forced) {
+        admin.execute(
+                "ALTER ROLE listing_search_baseline "
+                        + (forced ? "SET plan_cache_mode=force_custom_plan" : "RESET plan_cache_mode"));
+        pool().getHikariPoolMXBean().softEvictConnections();
+    }
+
     /** Per-session pg_prepared_statements: which plan type each pooled connection executed. */
     Map<String, Object> preparedPlans() throws Exception {
         var held = new ArrayList<java.sql.Connection>();
@@ -646,7 +698,7 @@ FROM source
                     while (rows.next()) {
                         String text = rows.getString(1);
                         String name =
-                                text.contains("radians")
+                                text.contains("radians") || text.contains("t4_suburb_earth")
                                         ? "geo-distance"
                                         : text.contains("price_cents>=")
                                                 ? "filters-newest"
@@ -667,9 +719,9 @@ FROM source
         return Map.of("byQuery", totals, "maxParallelWorkersPerGather", parallel);
     }
 
-    void measure(int scale, String run) throws Exception {
-        String backend = run.startsWith("pg") ? "pg" : "es";
-        if (backend.equals("pg")) pool().getHikariPoolMXBean().softEvictConnections();
+    void measure(int scale, String run, String suffix) throws Exception {
+        String backend = run.startsWith("pg-geo") ? "pg-geo" : run.startsWith("pg") ? "pg" : "es";
+        if (!backend.equals("es")) pool().getHikariPoolMXBean().softEvictConnections();
         stage("warm-" + run + "-" + scale);
         long warm = System.nanoTime() + Duration.ofSeconds(Math.min(5, seconds)).toNanos();
         int w = 0;
@@ -691,6 +743,7 @@ FROM source
                                                 Files.newOutputStream(
                                                         output.resolve(
                                                                 "query-" + run + "-" + scale
+                                                                        + suffix
                                                                         + ".csv.gz"))),
                                         java.nio.charset.StandardCharsets.UTF_8));
                 var workers = Executors.newFixedThreadPool(concurrency)) {
@@ -744,13 +797,14 @@ FROM source
         result.put("backend", backend);
         result.put("rows", scale);
         result.put("concurrency", concurrency);
+        result.put("planCacheMode", run.equals("pg-custom") ? "force_custom_plan" : "auto");
         result.put("errors", errors.get());
         result.put("firstError", firstError.get() == null ? "" : firstError.get().toString());
         result.put("overall", T4Stats.summarize(all, elapsed));
         result.put("queries", summaries);
         result.put("cpuStat", Map.of("before", cpuBefore, "after", cpuAfter));
-        if (backend.equals("pg")) result.put("preparedPlans", preparedPlans());
-        write("query-" + run + "-" + scale + ".json", result);
+        if (!backend.equals("es")) result.put("preparedPlans", preparedPlans());
+        write("query-" + run + "-" + scale + suffix + ".json", result);
         assertThat(errors.get()).isZero();
     }
 
@@ -906,6 +960,112 @@ FROM source
         write(
                 "visibility-" + scale + ".json",
                 T4Stats.summarize(samples, System.nanoTime() - began));
+    }
+
+    @Autowired Centroids centroidTable;
+
+    @Autowired
+    @org.springframework.beans.factory.annotation.Qualifier("baselineTransaction")
+    org.springframework.transaction.support.TransactionTemplate baselineTransaction;
+
+    /**
+     * Listing location is a suburb centroid, so the index is an expression index over an
+     * IMMUTABLE suburb-to-earth function built from the pinned centroid table (fixed test data).
+     */
+    void geoIndex(int scale) throws Exception {
+        admin.execute("CREATE EXTENSION IF NOT EXISTS cube");
+        admin.execute("CREATE EXTENSION IF NOT EXISTS earthdistance");
+        var cases = new StringBuilder("CASE lower(s)");
+        for (var row : admin.queryForList("SELECT lower(suburb) suburb,lat,lon FROM baseline_suburb_centroids"))
+            cases.append(" WHEN '").append(row.get("suburb")).append("' THEN ll_to_earth(")
+                    .append(row.get("lat")).append("::float8,").append(row.get("lon")).append("::float8)");
+        // PG 17 builds indexes with a restricted search_path, so the function pins its own.
+        admin.execute("CREATE OR REPLACE FUNCTION t4_suburb_earth(s text) RETURNS public.earth LANGUAGE sql IMMUTABLE"
+                + " PARALLEL SAFE SET search_path = public, pg_catalog AS $$ SELECT " + cases + " END $$");
+        long began = System.nanoTime();
+        admin.execute("CREATE INDEX IF NOT EXISTS listings_t4_geo ON listings USING gist (t4_suburb_earth(suburb))"
+                + " WHERE NOT archived");
+        double buildSeconds = (System.nanoTime() - began) / 1e9;
+        admin.execute("ANALYZE listings");
+        var geo = cases().stream().filter(c -> c.query().sort() == SearchQuery.Sort.DISTANCE).findFirst().orElseThrow();
+        // The measured page must be identical to PgBaseline's: same IDs in the same order.
+        assertThat(geoSearch(geo.query()).items().stream().map(SearchPage.Item::id).toList())
+                .isEqualTo(pg.search(geo.query()).items().stream().map(SearchPage.Item::id).toList());
+        var statement = geoStatement(geo.query());
+        var plans = new LinkedHashMap<String, Object>();
+        plans.put("sql", statement.getKey());
+        plans.put("parameters", statement.getValue());
+        plans.put("indexBuildSeconds", buildSeconds);
+        plans.put("indexBytes", admin.queryForObject("SELECT pg_relation_size('listings_t4_geo')", Long.class));
+        try (var connection = admin.getDataSource().getConnection(); var sql = connection.createStatement()) {
+            var parsed = NamedParameterUtils.parseSqlStatement(statement.getKey());
+            var source = new MapSqlParameterSource(statement.getValue());
+            String positional = NamedParameterUtils.substituteNamedParameters(parsed, source);
+            var numbered = new StringBuilder();
+            int n = 0;
+            for (char ch : positional.toCharArray()) numbered.append(ch == '?' ? "$" + ++n : String.valueOf(ch));
+            String arguments = Arrays.stream(NamedParameterUtils.buildValueArray(parsed, source, null))
+                    .map(v -> v instanceof Number ? v.toString() : "'" + v.toString().replace("'", "''") + "'")
+                    .collect(java.util.stream.Collectors.joining(","));
+            sql.execute("PREPARE t4_geo AS " + numbered);
+            for (var mode : List.of("force_custom_plan", "force_generic_plan")) {
+                sql.execute("SET plan_cache_mode=" + mode);
+                String explain = "EXPLAIN (ANALYZE,BUFFERS,FORMAT JSON) EXECUTE t4_geo(" + arguments + ")";
+                sql.execute(explain);
+                try (var rows = sql.executeQuery(explain)) {
+                    rows.next();
+                    plans.put(mode, json.readTree(rows.getString(1)));
+                }
+            }
+            sql.execute("DEALLOCATE t4_geo");
+            sql.execute("RESET ALL");
+        }
+        write("pg-geo-plan-" + scale + ".json", plans);
+    }
+
+    /**
+     * PgBaseline's geo-distance semantics (first page) rewritten for the GiST index: same filters,
+     * radius and (distance, id) order. earthdistance uses a 6,378,168 m sphere and PgBaseline
+     * 6,371.0087714 km, so the radius is scaled to the same angle; the cube distance (<->) is a
+     * chord length, monotonic in that angle, so the order is the same.
+     */
+    Map.Entry<String, Map<String, Object>> geoStatement(SearchQuery query) {
+        var origin = centroidTable.find(query.originSuburb());
+        var params = new HashMap<String, Object>();
+        var where = new StringBuilder("NOT l.archived AND l.status IN ('AVAILABLE','RESERVED','SOLD')");
+        if (query.category() != null) {where.append(" AND l.category=:category"); params.put("category", query.category());}
+        if (query.condition() != null) {where.append(" AND l.condition=:condition"); params.put("condition", query.condition().toString());}
+        if (query.status() != null) {where.append(" AND l.status=:status"); params.put("status", query.status().toString());}
+        if (query.minPriceCents() != null) {where.append(" AND l.price_cents>=:min"); params.put("min", query.minPriceCents());}
+        if (query.maxPriceCents() != null) {where.append(" AND l.price_cents<=:max"); params.put("max", query.maxPriceCents());}
+        if (query.q() != null) {
+            where.append(" AND to_tsvector('english',l.title || ' ' || l.description) @@ plainto_tsquery('english',:q)");
+            params.put("q", query.q());
+        }
+        params.put("lat", origin.lat());
+        params.put("lon", origin.lon());
+        params.put("radius", query.radiusKm() * 1000 * 6378168 / 6371008.7714);
+        params.put("size", query.size() + 1);
+        where.append(" AND t4_suburb_earth(l.suburb) IS NOT NULL")
+                .append(" AND earth_box(ll_to_earth(:lat,:lon),:radius) @> t4_suburb_earth(l.suburb)")
+                .append(" AND earth_distance(t4_suburb_earth(l.suburb),ll_to_earth(:lat,:lon))<=:radius");
+        String sql = "SELECT l.*, earth_distance(t4_suburb_earth(l.suburb),ll_to_earth(:lat,:lon))"
+                + " * 6371.0087714 / 6378168 AS distance FROM listings l WHERE " + where
+                + " ORDER BY t4_suburb_earth(l.suburb) <-> ll_to_earth(:lat,:lon), l.id LIMIT :size";
+        return Map.entry(sql, params);
+    }
+
+    SearchPage geoSearch(SearchQuery query) {
+        var statement = geoStatement(query);
+        var rows = baselineTransaction.execute(status -> baselineJdbc.query(statement.getKey(), statement.getValue(),
+                (rs, n) -> new SearchPage.Item(rs.getString("id"), rs.getString("seller_id"), rs.getString("title"),
+                        rs.getString("description"), rs.getString("category"), rs.getString("condition"),
+                        rs.getString("status"), rs.getString("suburb"), rs.getLong("price_cents"),
+                        Arrays.asList((String[]) rs.getArray("image_refs").getArray()),
+                        rs.getTimestamp("created_at").toInstant(), rs.getTimestamp("updated_at").toInstant(),
+                        Math.round(rs.getDouble("distance") * 10) / 10.0)));
+        // First page only, like the measured load; no continuation cursor is needed here.
+        return new SearchPage(rows.subList(0, Math.min(rows.size(), query.size())), null, null);
     }
 
     void faults() throws Exception {

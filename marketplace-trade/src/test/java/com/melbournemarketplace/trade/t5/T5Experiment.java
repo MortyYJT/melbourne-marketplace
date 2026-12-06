@@ -105,7 +105,8 @@ public final class T5Experiment {
         T5Workload.until(start + Duration.ofSeconds(4).toNanos());
         times[0] = (System.nanoTime() - start) / 1e6;
         Connection held = null;
-        switch (fault) {
+        if (fault.startsWith("storm:")) env.tradeLink.delayMs = Integer.parseInt(fault.split(":")[2]);
+        else switch (fault) {
             case "slow-trade" -> env.tradeLink.delayMs = 1200;  // slower than the 1 s breaker threshold, inside the 1.5 s read timeout
             case "trade-timeout" -> env.tradeLink.delayMs = 2000;  // beyond the 1.5 s Listing->Trade read timeout
             case "trade-down" -> env.trade.stop();
@@ -143,7 +144,7 @@ public final class T5Experiment {
     }
     static void audit(T5Environment env, T5Workload workload, List<T5Workload.Result> results, String run, PrintWriter audit) throws Exception {
         // Drain a half-open breaker before same-key owner recovery; not part of measured throughput.
-        if (env.governance && List.of("slow-trade", "trade-timeout").contains(workload.fault)) Thread.sleep(5100);
+        if (env.governance && (List.of("slow-trade", "trade-timeout").contains(workload.fault) || workload.fault.startsWith("storm:"))) Thread.sleep(5100);
         int replays = 0, cancels = 0;
         for (var result : results) if (result.work().kind().equals("publish") && result.status() != 200 && result.status() != 429) {
             var response = workload.publish(result.work(), env.base);

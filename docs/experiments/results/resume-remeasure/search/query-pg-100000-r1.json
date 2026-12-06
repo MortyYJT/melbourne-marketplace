@@ -1,0 +1,124 @@
+{
+  "startedAt" : "2026-12-05T11:07:58.229893Z",
+  "endedAt" : "2026-12-05T11:08:18.271639Z",
+  "run" : "pg",
+  "backend" : "pg",
+  "rows" : 100000,
+  "concurrency" : 8,
+  "planCacheMode" : "auto",
+  "errors" : 0,
+  "firstError" : "",
+  "overall" : {
+    "maxMillis" : 124.260875,
+    "samples" : 6237,
+    "throughputPerSecond" : 311.20113655876185,
+    "p99Millis" : 67.776125,
+    "elapsedSeconds" : 20.041700583,
+    "p95Millis" : 59.322583,
+    "p50Millis" : 14.096291,
+    "p90Millis" : 56.97375
+  },
+  "queries" : {
+    "geo-distance" : {
+      "maxMillis" : 124.260875,
+      "samples" : 2079,
+      "throughputPerSecond" : 103.73371218625395,
+      "p99Millis" : 78.211166,
+      "elapsedSeconds" : 20.041700583,
+      "p95Millis" : 64.008334,
+      "p50Millis" : 54.623375,
+      "p90Millis" : 60.537041
+    },
+    "filters-newest" : {
+      "maxMillis" : 41.460916,
+      "samples" : 2079,
+      "throughputPerSecond" : 103.73371218625395,
+      "p99Millis" : 25.24525,
+      "elapsedSeconds" : 20.041700583,
+      "p95Millis" : 20.97475,
+      "p50Millis" : 13.941334,
+      "p90Millis" : 19.216
+    },
+    "text-newest" : {
+      "maxMillis" : 22.467708,
+      "samples" : 2079,
+      "throughputPerSecond" : 103.73371218625395,
+      "p99Millis" : 16.166792,
+      "elapsedSeconds" : 20.041700583,
+      "p95Millis" : 12.339958,
+      "p50Millis" : 7.941667,
+      "p90Millis" : 11.519167
+    }
+  },
+  "cpuStat" : {
+    "after" : {
+      "es" : {
+        "usage_usec" : 26902155,
+        "user_usec" : 26089900,
+        "system_usec" : 812254,
+        "nice_usec" : 0,
+        "nr_periods" : 0,
+        "nr_throttled" : 0,
+        "throttled_usec" : 0,
+        "nr_bursts" : 0,
+        "burst_usec" : 0,
+        "wall_nanos" : 1796468898364753585
+      },
+      "pg" : {
+        "usage_usec" : 49079085,
+        "user_usec" : 47829478,
+        "system_usec" : 1249606,
+        "nice_usec" : 0,
+        "nr_periods" : 0,
+        "nr_throttled" : 0,
+        "throttled_usec" : 0,
+        "nr_bursts" : 0,
+        "burst_usec" : 0,
+        "wall_nanos" : 1796468898315536169
+      }
+    },
+    "before" : {
+      "es" : {
+        "usage_usec" : 26787814,
+        "user_usec" : 26009443,
+        "system_usec" : 778370,
+        "nice_usec" : 0,
+        "nr_periods" : 0,
+        "nr_throttled" : 0,
+        "throttled_usec" : 0,
+        "nr_bursts" : 0,
+        "burst_usec" : 0,
+        "wall_nanos" : 1796468878224604090
+      },
+      "pg" : {
+        "usage_usec" : 9011094,
+        "user_usec" : 8194376,
+        "system_usec" : 816718,
+        "nice_usec" : 0,
+        "nr_periods" : 0,
+        "nr_throttled" : 0,
+        "throttled_usec" : 0,
+        "nr_bursts" : 0,
+        "burst_usec" : 0,
+        "wall_nanos" : 1796468878165181298
+      }
+    }
+  },
+  "preparedPlans" : {
+    "byQuery" : {
+      "filters-newest" : {
+        "custom" : 40,
+        "generic" : 2258
+      },
+      "geo-distance" : {
+        "custom" : 40,
+        "generic" : 2258
+      },
+      "text-newest" : {
+        "custom" : 2298,
+        "generic" : 0
+      }
+    },
+    "maxParallelWorkersPerGather" : [ "2" ]
+  }
+}
