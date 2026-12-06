@@ -215,6 +215,9 @@ if args[:2]==['network','inspect']:
 if args[:2]==['network','ls']:
  if os.environ.get('UNMANAGED')=='network':print('unmanaged-network')
  sys.exit(0)
+if args[0]=='images':
+ for d in sorted((root/'releases').iterdir()) if (root/'releases').exists() else []:print('marketplace/'+d.name+'/gateway:'+(d/'REVISION').read_text().strip()[:12])
+ sys.exit(0)
 if args[0]!='compose':sys.exit(0)
 assert args[args.index('-p')+1]=='marketplace'
 assert os.environ['EDGE_CIDR']==os.environ.get('TEST_EDGE_CIDR','172.18.0.0/16')
@@ -404,6 +407,18 @@ elif operation=='exec':
         self.env.update(FAIL_RELEASE='b', FAIL_PHASE='health')
         self.assertNotEqual(self.activate(self.data_stage('b', 'b' * 40, 'new')).returncode, 0)
         self.assertIn('rollback=restored', (self.root / 'attempts/b.log').read_text())
+
+    def test_only_current_and_previous_releases_stay_after_a_healthy_activation(self):
+        for name in ['a', 'b', 'c']:
+            result = self.activate(self.stage(name, name * 40))
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(sorted(p.name for p in (self.root / 'releases').iterdir()), ['b', 'c'])
+        self.assertEqual(os.readlink(self.root / 'previous'), 'releases/b')
+        self.assertFalse(os.path.lexists(self.root / 'revisions' / ('a' * 40)), 'the link to the removed release goes')
+        self.assertTrue((self.root / 'revisions' / ('a' * 40 + '.payload')).exists(), 'the payload identity stays')
+        removed = [args[1:] for _, args in map(json.loads, (self.root / 'docker-log').read_text().splitlines()) if args[0] == 'rmi']
+        self.assertEqual(removed, [['marketplace/a/gateway:' + 'a' * 12]])
+        self.assertIn('pruned=releases/a', (self.root / 'attempts/c.log').read_text())
 
     def activate(self, stage):
         return subprocess.run(['sh', str(stage / 'deploy/deploy.sh')], env={**self.env, 'IMAGE_TAG': (stage / 'REVISION').read_text().strip()[:12]},

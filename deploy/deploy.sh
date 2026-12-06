@@ -283,3 +283,25 @@ replace_pointer previous "$previous"
 replace_pointer current "releases/$(basename "$release")"
 record 'activation=healthy; current updated'
 committed=true
+
+# Retention (owner rule, 2026-12-06): only the current and previous releases and their images stay on the server.
+# Best effort after the commit: a failure here is logged and never fails or rolls back a healthy activation.
+# revisions/<sha>.payload files stay (tiny, they keep a re-shipped revision's identity check); links to a removed
+# release go, so shipping that revision again builds a fresh release.
+prune_releases() {
+    keep_current=$(basename "$release")
+    keep_previous=$(basename "${previous:-none}")
+    for directory in "$root"/releases/*; do
+        [ -d "$directory" ] || continue
+        old=$(basename "$directory")
+        case "$old" in "$keep_current"|"$keep_previous") continue ;; esac
+        docker images --format '{{.Repository}}:{{.Tag}}' | grep "^marketplace/$old/" | xargs -r docker rmi >/dev/null || return 1
+        chmod -R u+w "$directory" && rm -r "$directory" || return 1
+        record "pruned=releases/$old"
+    done
+    for link in "$root"/revisions/*; do
+        [ -L "$link" ] && [ ! -e "$link" ] && rm "$link"
+    done
+    return 0
+}
+prune_releases || record 'prune=failed; old releases kept'
