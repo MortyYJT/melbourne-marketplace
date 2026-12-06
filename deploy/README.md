@@ -97,7 +97,7 @@ The deployment root contains:
 ```text
 marketplace/
   .staging/<attempt>/        # private uploads; incomplete ones are never activated
-  releases/<attempt>/       # complete, checksum-verified, read-only bundles
+  releases/<attempt>/       # complete, checksum-verified, read-only bundles (only current and previous kept)
   current -> releases/...   # last successfully activated release
   previous -> releases/...  # release preceding current
   revisions/<full-sha> -> ../releases/... # canonical immutable payload
@@ -106,6 +106,11 @@ marketplace/
   postgres-init.sh          # first database init script, retained across releases
   .deploy-lock/             # exclusive activation lock, removed on normal exit
 ```
+
+Retention (owner rule, 2026-12-06): after a healthy activation, every release other than `current` and
+`previous` is removed with its `marketplace/<release-id>/*` images and its `revisions/<sha>` link (the tiny
+`.payload` identity file stays). It is best effort: a failure is logged as `prune=failed` and never fails or rolls
+back the activation.
 
 Activation verifies the SHA and checksums before touching the live stack. An
 exclusive directory lock prevents concurrent activations. For a new revision it
