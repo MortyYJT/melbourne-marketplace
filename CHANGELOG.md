@@ -6,6 +6,18 @@ of the Maven artifact version. See the [release steps](deploy/README.md#release-
 
 ## [Unreleased]
 
+## [0.14.1] - 2026-12-06
+
+### Fixed
+- A listing detail read no longer returns HTTP 500 when Redis evicts (allkeys-lru) or expires the
+  Redisson rebuild-lock key between the ownership check and `unlock()`; the best-effort unlock also
+  ignores `IllegalMonitorStateException` (found by the resume re-measurement round 2).
+
+### Added
+- Resume re-measurement write-ups `docs/experiments/resume-remeasure.md` and `resume-remeasure-2.md` with
+  results, opt-in harnesses (listing profiles `t3-throughput`, `t3-http`; T4/T5 knobs) and
+  `scripts/resume-remeasure.sh`. No runtime change.
+
 ## [0.14.0] - 2026-12-06
 
 ### Added
