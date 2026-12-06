@@ -237,7 +237,8 @@ python3 scripts/resume-remeasure-report.py   # writes cache/tables.md and search
 `scripts/resume-remeasure.sh` wraps Maven in `caffeinate`. It records the start
 and end load average, kernel sleep/wake times, Docker settings and co-resident
 containers in `run.txt`. Every 15 s it logs foreign containers and the busiest
-host processes to `observer.txt`. The harness code is
+host processes to `observer.txt`, with process names reduced to java, python, docker,
+docker-vm and other (the committed files were reduced the same way after the runs). The harness code is
 `marketplace-listing/.../T3ThroughputIT.java` (profile `t3-throughput`). The T4 knobs
 are in `marketplace-search/.../T4Experiment.java`. Their defaults reproduce the
 original T4 run.

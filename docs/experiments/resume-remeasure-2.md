@@ -157,13 +157,13 @@ consistency protocol costs 41% more CPU per read than direct PostgreSQL and 8× 
 Redis commands, and it buys no DB reduction over B in this workload. The original
 T3 showed what it buys: no stale retained data after a delayed backfill.
 
-### Finding: E returns HTTP 500 when its rebuild lock is evicted (not fixed)
+### Finding: E returned HTTP 500 when its rebuild lock was evicted (fixed on `main` after this run)
 
 - **Observed:** with production Redis limits, each of the 3 repetitions returned
   exactly one HTTP 500 from E (at 6k or 10k reads/s). Each one logged
   `java.lang.IllegalMonitorStateException: attempt to unlock lock, not locked by
-  current thread` from Redisson's `RedissonBaseLock.unlockAsync0`
-  ([listing-E-1.log](results/resume-remeasure-2/cache-http/listing-E-1.log)).
+  current thread` from Redisson's `RedissonBaseLock.unlockAsync0` (in the local
+  `listing-E-*.log` files, which are not committed because they hold local paths).
   The equal-resources run, with 0 evictions, had none.
 - **Likely cause:** `ListingDetailCache.load` holds the Redisson rebuild lock and
   unlocks it in `finally` with `if (lock.isHeldByCurrentThread()) lock.unlock();`. It
@@ -176,12 +176,13 @@ T3 showed what it buys: no stale retained data after a delayed backfill.
   -Dt3h.rates=6000,10000 -Dt3h.repeats=3` with the default (production) Redis limits,
   then search the saved `listing-E-*.log` for `IllegalMonitorStateException`. In the
   formal run, each repetition had one 500 in a step of 116k–198k reads.
-- **Likely fix (owner decision; not applied here):**
-  - Treat the unlock as best-effort, as the comment already intends: also catch
-    `IllegalMonitorStateException` around `unlock()`.
-  - Or keep lock and fence keys out of LRU eviction, for example a separate Redis
-    instance or `volatile-*` with TTL-less payloads.
-  - Also add a regression test that deletes the lock key before unlock.
+- **Fix:** commit 2faa75c (merged to `main` separately) treats the unlock as
+  best-effort and also catches `IllegalMonitorStateException`, with the regression test
+  `ListingCacheProtocolTests.rebuildLockEvictedBeforeUnlockStillReturnsTheListing`
+  (it deletes the lock key before unlock). The numbers in this document predate the fix
+  and were not re-measured.
+  - Still open: keep lock and fence keys out of LRU eviction, for example a separate
+    Redis instance or `volatile-*` with TTL-less payloads.
 
 ## 2. Governance against a timeouts-only baseline
 

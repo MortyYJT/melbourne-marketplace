@@ -14,7 +14,7 @@ case "$experiment" in
         ./mvnw -B -q -pl marketplace-listing -am -DskipTests package dependency:copy-dependencies \
             -DincludeScope=test -DoutputDirectory=target/t3http-lib > /dev/null
         command="./mvnw -B -Pt3-http -pl marketplace-listing -am verify -Dtest=none -Dsurefire.failIfNoSpecifiedTests=false -Dt3h.output=../$result_dir" ;;
-    governance*) command="scripts/t5-governance.sh --out=../resume-remeasure-2/$experiment" ;;
+    governance*) command="scripts/t5-governance.sh --out=../${RESULT_ROOT:-resume-remeasure}/$experiment" ;;
     cache*) command="./mvnw -B -Pt3-throughput -pl marketplace-listing -am verify -Dt3.output=../$result_dir" ;;
     search*) command="./mvnw -B -Pt4-experiments -pl marketplace-search -am test -Dt4.output=../$result_dir" ;;
     *) echo "unknown experiment: $experiment" >&2; exit 2 ;;
@@ -30,13 +30,19 @@ esac
 } > "$result_dir/run.txt"
 started=$(date +%s)
 # Background observer: every 15 s, host load, non-Testcontainers containers and the busiest
-# host processes (basenames only), so foreign load during a run is visible afterwards.
+# host processes, so foreign load during a run is visible afterwards. Process names are
+# reduced to java/python/docker/docker-vm/other: the results are public and must not list
+# the desktop apps of the machine that ran them.
 (
     while :; do
         printf '%s load=%s foreign_containers=[%s] top=[%s]\n' "$(date -u '+%H:%M:%S')" \
             "$(sysctl -n vm.loadavg | tr -d '{}' | awk '{print $1}')" \
             "$(docker ps --format '{{.Names}} {{.Label "org.testcontainers"}}' | awk '$2=="" {printf "%s ", $1}')" \
-            "$(ps -Ao pcpu=,comm= -r | head -5 | awk '{n=$2; sub(".*/","",n); printf "%s:%s ", n, $1}')"
+            "$(ps -Ao pcpu=,comm= -r | head -5 | awk '{n=$2; sub(".*/","",n)
+                if (n=="com.docker.backend" || n=="Docker") n="docker"
+                else if (n=="com.apple.Virtualization.VirtualMachine") n="docker-vm"
+                else if (n!="java" && n!="python" && n!="docker" && n!="yes") n="other"
+                printf "%s:%s ", n, $1}')"
         sleep 15
     done
 ) > "$result_dir/observer.txt" 2>&1 &
