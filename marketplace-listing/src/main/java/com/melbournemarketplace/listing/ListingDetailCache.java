@@ -116,7 +116,9 @@ class ListingDetailCache implements AutoCloseable {
             return new Result(listing, 0);
         } finally {
             try { if (lock.isHeldByCurrentThread()) lock.unlock(); }
-            catch (RedisException exception) { /* This best-effort lock also has a fixed lease. */ }
+            // This best-effort lock also has a fixed lease. Its key can be evicted (allkeys-lru) or
+            // expire between the check and unlock(); a lost lock must never fail the read.
+            catch (RedisException | IllegalMonitorStateException exception) { /* Correctness comes from the fence. */ }
         }
     }
     private Result hit(UUID id, UUID caller, ListingCacheStore.Hit cached) {

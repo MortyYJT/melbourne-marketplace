@@ -16,9 +16,11 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 import org.testcontainers.DockerClientFactory;
+import org.redisson.api.RLock;
 import org.redisson.api.RedissonClient;
 import org.redisson.api.RTopic;
 import org.redisson.api.listener.StatusListener;
@@ -203,6 +205,27 @@ class ListingCacheProtocolTests extends ListingInfrastructureTest {
             assertThat(redis.getMap(ListingCacheStore.key(id), StringCodec.INSTANCE).get("token")).isEqualTo(token.token());
             assertThat(local(cache).getIfPresent(id)).isNull();
         } finally { if (lock.isHeldByCurrentThread()) lock.unlock(); }
+    }
+
+    @Test
+    void rebuildLockEvictedBeforeUnlockStillReturnsTheListing() {
+        var id = fixture();
+        var evicted = new AtomicBoolean();
+        var client = spy(redis);
+        doAnswer(invocation -> {
+            RLock lock = spy((RLock) invocation.callRealMethod());
+            // allkeys-lru can evict the lock key after isHeldByCurrentThread() and before unlock().
+            doAnswer(unlock -> {
+                evicted.set(redis.getKeys().delete(lock.getName()) == 1);
+                return unlock.callRealMethod();
+            }).when(lock).unlock();
+            return lock;
+        }).when(client).getLock(anyString());
+        try (var instance = new ListingDetailCache(client, json, listings, store)) {
+            assertThat(instance.get(id, null).title()).isEqualTo("Desk");
+        }
+        assertThat(evicted).isTrue();
+        assertThat(store.get(id)).isNotNull(); // The rebuild still filled L2 before the unlock.
     }
 
     @Test
