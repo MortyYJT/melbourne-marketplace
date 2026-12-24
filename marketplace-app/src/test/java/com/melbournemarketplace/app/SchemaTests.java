@@ -47,7 +47,7 @@ class SchemaTests extends AppInfrastructure {
                 INSERT INTO upgrade.users(id,email,password_hash,display_name) VALUES (?,?,'fixture','Original')
                 """, id, id + "@example.invalid");
         var current = Flyway.configure().dataSource(source).schemas("upgrade").load();
-        assertThat(current.migrate().migrationsExecuted).isEqualTo(4);
+        assertThat(current.migrate().migrationsExecuted).isEqualTo(5);
         assertThat(current.migrate().migrationsExecuted).isZero();
         assertThat(jdbc.queryForObject("SELECT display_name FROM upgrade.users WHERE id=?", String.class, id))
                 .isEqualTo("Original");
@@ -74,7 +74,7 @@ class SchemaTests extends AppInfrastructure {
                 ORDER BY channel
                 """);
         var latest = Flyway.configure().dataSource(source).schemas("contact_upgrade").load();
-        assertThat(latest.migrate().migrationsExecuted).isEqualTo(1);
+        assertThat(latest.migrate().migrationsExecuted).isEqualTo(2);
         assertThat(latest.migrate().migrationsExecuted).isZero();
         assertThat(jdbc.queryForList("""
                 SELECT channel,ascii(contact_value),created_at,updated_at FROM contact_upgrade.user_contacts
