@@ -28,9 +28,13 @@ class SchemaTests extends AppInfrastructure {
                                       WHEN 'USER-DEFINED' THEN udt_name ELSE data_type END ||
                        CASE is_nullable WHEN 'YES' THEN ' nullable' ELSE '' END
                   FROM information_schema.columns
-                 WHERE table_schema = current_schema() AND table_name <> 'flyway_schema_history'
+                 WHERE table_schema = current_schema() AND table_name NOT IN ('flyway_schema_history','live_listing_search')
                 """, String.class);
         assertThat(actual).containsExactlyInAnyOrderElementsOf(expected.lines().toList());
+        assertThat(jdbc.queryForObject("""
+                SELECT is_updatable FROM information_schema.views
+                WHERE table_schema=current_schema() AND table_name='live_listing_search'
+                """, String.class)).isEqualTo("NO");
         assertThat(jdbc.queryForObject("""
                 SELECT count(*) FROM pg_tables
                  WHERE schemaname = current_schema() AND tablename <> 'flyway_schema_history'
@@ -47,7 +51,7 @@ class SchemaTests extends AppInfrastructure {
                 INSERT INTO upgrade.users(id,email,password_hash,display_name) VALUES (?,?,'fixture','Original')
                 """, id, id + "@example.invalid");
         var current = Flyway.configure().dataSource(source).schemas("upgrade").load();
-        assertThat(current.migrate().migrationsExecuted).isEqualTo(5);
+        assertThat(current.migrate().migrationsExecuted).isEqualTo(6);
         assertThat(current.migrate().migrationsExecuted).isZero();
         assertThat(jdbc.queryForObject("SELECT display_name FROM upgrade.users WHERE id=?", String.class, id))
                 .isEqualTo("Original");
@@ -74,7 +78,7 @@ class SchemaTests extends AppInfrastructure {
                 ORDER BY channel
                 """);
         var latest = Flyway.configure().dataSource(source).schemas("contact_upgrade").load();
-        assertThat(latest.migrate().migrationsExecuted).isEqualTo(2);
+        assertThat(latest.migrate().migrationsExecuted).isEqualTo(3);
         assertThat(latest.migrate().migrationsExecuted).isZero();
         assertThat(jdbc.queryForList("""
                 SELECT channel,ascii(contact_value),created_at,updated_at FROM contact_upgrade.user_contacts

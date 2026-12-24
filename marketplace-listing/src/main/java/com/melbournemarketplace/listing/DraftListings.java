@@ -67,10 +67,11 @@ public interface DraftListings {
     boolean ownedBy(UUID listing, UUID seller);
 
     @Select("""
-            SELECT child.id FROM categories child JOIN categories parent ON parent.id=child.parent_id
+            SELECT concat_ws(' ',parent.name_en,parent.name_zh,child.name_en,child.name_zh)
+            FROM categories child JOIN categories parent ON parent.id=child.parent_id
             WHERE child.id=#{id} AND child.enabled AND parent.enabled FOR SHARE OF child,parent
             """)
-    Optional<UUID> lockCategory(UUID id);
+    Optional<String> lockCategory(UUID id);
 
     @Select("SELECT id FROM suburbs WHERE id=#{id} FOR SHARE")
     Optional<UUID> lockSuburb(UUID id);
@@ -82,14 +83,14 @@ public interface DraftListings {
             <script>
             INSERT INTO listing_versions(listing_id,version_no,title,description,category_id,suburb_id,
                     price_mode,price_cents,appearance,function_status,function_note,delivery_modes,
-                    brand,model,original_price_cents)
+                    brand,model,original_price_cents,search_vector)
             VALUES (#{listing},#{version},#{d.title},#{d.description},#{d.categoryId},#{d.suburbId},
                     #{d.priceMode},#{d.priceCents},#{d.appearance},#{d.functionStatus},#{d.functionNote},
                     ARRAY[<foreach collection="d.deliveryModes" item="mode" separator=",">#{mode}</foreach>]::text[],
-                    #{d.brand},#{d.model},#{d.originalPriceCents})
+                    #{d.brand},#{d.model},#{d.originalPriceCents},CAST(#{vector} AS tsvector))
             </script>
             """)
-    void insertVersion(UUID listing, long version, Draft d);
+    void insertVersion(UUID listing, long version, Draft d, String vector);
 
     String PHOTO_IDS = """
             <foreach collection="ids" item="photo" open="(" close=")" separator=",">#{photo}</foreach>
