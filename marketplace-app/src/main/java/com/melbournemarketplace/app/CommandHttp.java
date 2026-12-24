@@ -16,7 +16,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestControllerAdvice(assignableTypes = {ListingController.class, PhotoController.class, CatalogController.class,
-        ListingPageController.class})
+        ListingPageController.class, PublicListingController.class})
 final class CommandHttp {
     static String requestKey(HttpServletRequest request) {
         var keys = Collections.list(request.getHeaders("Idempotency-Key"));

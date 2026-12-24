@@ -25,7 +25,7 @@ class ListingPages {
     @JsonInclude(JsonInclude.Include.NON_NULL)
     record Card(UUID listingId, String status, String title, String priceMode, Long priceCents,
                 String appearance, UUID suburbId, PhotoStore.Image cover, Long contentVersion,
-                Long readVersion, Instant publishedAt) {}
+                Long readVersion, Instant publishedAt, Integer distanceMeters) {}
 
     record StatusCard(UUID listingId, String status) {}
 
@@ -87,7 +87,7 @@ class ListingPages {
             var cover = covers.get(row.id());
             var image = cover == null ? null : photos.sign(cover.photoId(), cover.thumbKey());
             items.add(new Card(row.id(), row.status(), row.title(), row.priceMode(), row.priceCents(),
-                    row.appearance(), row.suburbId(), image, row.contentVersion(), row.readVersion(), row.publishedAt()));
+                    row.appearance(), row.suburbId(), image, row.contentVersion(), row.readVersion(), row.publishedAt(), null));
         }
         String next = null;
         if (rows.size() > limit) {

@@ -28,19 +28,26 @@ final class ListingCursors {
 
     // The signed message has its own domain and cannot be interpreted as a bearer token.
     record Scope(UUID user, boolean favorites, String status) {
-        byte[] message(String position) {
+        String domain() {
             var route = favorites ? "favorites" : "myListings";
-            return ("listing-page-v1|" + route + "|" + user + "|" + status + "|" + position)
-                    .getBytes(StandardCharsets.US_ASCII);
+            return "listing-page-v1|" + route + "|" + user + "|" + status;
         }
     }
 
     String encode(Scope scope, Position last) {
-        String position = last.time() + "/" + last.id();
+        return sign(scope.domain(), last.time() + "/" + last.id());
+    }
+
+    Position decode(Scope scope, String cursor) {
+        var fields = verify(scope.domain(), cursor).split("/");
+        return new Position(Instant.parse(fields[0]), UUID.fromString(fields[1]));
+    }
+
+    String sign(String domain, String position) {
         try {
             var signer = Signature.getInstance("SHA256withRSA");
             signer.initSign(signingKey);
-            signer.update(scope.message(position));
+            signer.update((domain + "|" + position).getBytes(StandardCharsets.UTF_8));
             return ENCODE.encodeToString(position.getBytes(StandardCharsets.US_ASCII))
                     + "." + ENCODE.encodeToString(signer.sign());
         } catch (GeneralSecurityException failure) {
@@ -48,17 +55,16 @@ final class ListingCursors {
         }
     }
 
-    Position decode(Scope scope, String cursor) {
+    String verify(String domain, String cursor) {
         int separator = cursor.indexOf('.');
         if (separator < 1 || separator > 128 || cursor.length() > 2048) throw DraftRequest.malformed();
         try {
             var position = new String(decodePart(cursor.substring(0, separator)), StandardCharsets.US_ASCII);
             var verifier = Signature.getInstance("SHA256withRSA");
             verifier.initVerify(verificationKey);
-            verifier.update(scope.message(position));
+            verifier.update((domain + "|" + position).getBytes(StandardCharsets.UTF_8));
             if (!verifier.verify(decodePart(cursor.substring(separator + 1)))) throw DraftRequest.malformed();
-            var fields = position.split("/");
-            return new Position(Instant.parse(fields[0]), UUID.fromString(fields[1]));
+            return position;
         } catch (IllegalArgumentException | SignatureException invalid) {
             throw DraftRequest.malformed();
         } catch (GeneralSecurityException failure) {

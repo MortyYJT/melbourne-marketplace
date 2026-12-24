@@ -72,7 +72,8 @@ class SecurityConfiguration {
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/register", "/api/v1/auth/login",
                                 "/api/v1/auth/refresh").permitAll()
                         .requestMatchers(HttpMethod.GET, CatalogController.CATEGORIES,
-                                CatalogController.SUBURBS, ListingController.DETAIL).permitAll()
+                                CatalogController.SUBURBS, ListingController.DETAIL, ListingController.PATH,
+                                PublicListingController.SEARCH).permitAll()
                         .anyRequest().authenticated())
                 .exceptionHandling(handler -> handler.authenticationEntryPoint(errors))
                 .oauth2ResourceServer(oauth -> oauth.authenticationEntryPoint(errors).jwt(jwt -> jwt.decoder(decoder)))
