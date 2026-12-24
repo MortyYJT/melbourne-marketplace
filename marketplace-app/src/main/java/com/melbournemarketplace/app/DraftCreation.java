@@ -80,7 +80,9 @@ final class DraftCreation {
             if (row.status().equals("COMPLETED")) {
                 return new Claim(key, null, draft, replay(seller, row));
             }
-            if (row.leaseUntil().isAfter(receipts.now()) || receipts.reclaim(key, hash, token) != 1) throw busy();
+            // Expiry is not permission to wait behind a transaction that is still writing.
+            if (row.leaseUntil().isAfter(receipts.now()) || receipts.tryLock(key).isEmpty()) throw busy();
+            if (receipts.reclaim(key, hash, token) != 1) throw busy();
             return new Claim(key, token, draft, null);
         });
     }
@@ -123,7 +125,8 @@ final class DraftCreation {
     private Result replay(UUID seller, CommandReceipts.Receipt receipt) {
         var result = new Result(receipt.resourceId());
         try {
-            if (receipt.responseCode() == 201 && listings.ownedBy(result.listingId(), seller)
+            if (receipt.responseCode() == 201 && receipt.responseBody() != null
+                    && listings.ownedBy(result.listingId(), seller)
                     && json.readTree(receipt.responseBody()).equals(json.readTree(json.writeValueAsString(result)))) {
                 return result;
             }

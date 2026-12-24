@@ -27,6 +27,9 @@ public interface CommandReceipts {
     @Select(READ + "FOR UPDATE")
     Optional<Receipt> lock(@Param("key") Key key);
 
+    @Select(READ + "FOR UPDATE SKIP LOCKED")
+    Optional<Receipt> tryLock(@Param("key") Key key);
+
     @Select("SELECT clock_timestamp()")
     Instant now();
 
