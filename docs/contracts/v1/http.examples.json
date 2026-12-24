@@ -1,0 +1,50 @@
+[
+  {
+    "operationId": "submitOffer",
+    "request": {
+      "expectedContentVersion": 3,
+      "amountCents": 120000,
+      "message": "I can pick it up today."
+    },
+    "response": {
+      "offerId": "00000000-0000-4000-8000-000000000003",
+      "status": "PENDING_SELLER",
+      "currentRound": 1,
+      "version": 1,
+      "expiresAt": "2026-12-28T00:00:00Z"
+    }
+  },
+  {
+    "operationId": "accept",
+    "request": {
+      "expectedOfferVersion": 4,
+      "expectedRound": 4,
+      "expectedContentVersion": 3,
+      "contactChannels": [
+        "WECHAT"
+      ]
+    },
+    "response": {
+      "tradeId": "00000000-0000-4000-8000-000000000004",
+      "status": "PENDING_CONFIRMATION",
+      "version": 1,
+      "reservationDueAt": "2026-12-25T12:00:00Z"
+    }
+  },
+  {
+    "operationId": "confirmReservation",
+    "request": {
+      "expectedTradeVersion": 1,
+      "contactChannels": [
+        "PHONE"
+      ]
+    },
+    "response": {
+      "tradeId": "00000000-0000-4000-8000-000000000004",
+      "status": "RESERVED",
+      "version": 2,
+      "reservationDueAt": "2026-12-25T12:00:00Z",
+      "reservedAt": "2026-12-25T01:00:00Z"
+    }
+  }
+]

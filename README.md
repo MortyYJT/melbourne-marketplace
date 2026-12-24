@@ -2,11 +2,16 @@
 
 [![CI](https://github.com/MortyYJT/melbourne-marketplace/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/MortyYJT/melbourne-marketplace/actions/workflows/ci.yml)
 
-Melbourne Marketplace is a local C2C second-hand marketplace for Melbourne residents and students, built on Java microservices. The live site at https://market.mortyyjt.site runs four Spring Boot services (gateway, user, listing, trade) with PostgreSQL, Redis and RocketMQ, and traffic governance switched on. A fifth service, search (Elasticsearch fed by Debezium CDC), and the observability stack run locally only. The site supports accounts, listings, offers and the full trade loop. The system takes no money: the buyer pays the seller directly, in person or by transfer, then confirms the payment on the site.
+Melbourne Marketplace helps people in Melbourne arrange local second-hand sales
+and free pickups. The [v1.0 requirements](docs/PRD.md) and [roadmap](docs/ROADMAP.md)
+describe the rebuild. Follow the [architecture](docs/ARCHITECTURE.md) and
+[API contracts](docs/contracts/README.md) for new work.
 
-- [Architecture](docs/ARCHITECTURE.md): what runs where, data authority, sync/async paths, deployment.
-- [Technical report](docs/REPORT.md): T1–T5 problems, designs, measured evidence and limits.
-- [ADRs](docs/adr/), [experiments](docs/experiments/), [roadmap](docs/ROADMAP.md).
+## Historical build at `9993a57`
+
+The following instructions describe the original multi-service build. Its
+[measurements](docs/REPORT.md) apply only to that implementation. Use an isolated
+environment for reproduction. The rebuild has its own database and release gates.
 
 ## Prerequisites
 

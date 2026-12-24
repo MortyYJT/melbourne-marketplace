@@ -26,8 +26,9 @@ jobs:
       - name: Fetch Maven (retried)
         # A flaky download must not fail the build before any test runs.
         run: |
-          for attempt in 1 2 3 4 5; do
+          for attempt in 1 2 3 4; do
             ./mvnw -B -q --version && exit 0
+            if [ "$attempt" -eq 4 ]; then exit 1; fi
             echo "Maven download failed (attempt $attempt); retrying"
             sleep $((attempt * 10))
           done
@@ -52,3 +53,7 @@ jobs:
           node scripts/tests/i18n-keys.mjs
           node --test scripts/tests/client.test.mjs
           node scripts/tests/photos.test.mjs
+      - name: Validate v1 HTTP and event examples
+        run: |
+          npm install --ignore-scripts --no-audit --no-save --package-lock=false --prefix target/contract-tools ajv@8.17.1 ajv-formats@3.0.1
+          node docs/contracts/tests/v1.cjs
