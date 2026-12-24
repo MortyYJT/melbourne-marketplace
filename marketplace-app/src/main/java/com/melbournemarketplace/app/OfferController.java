@@ -4,11 +4,13 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.melbournemarketplace.user.UserAccounts;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -20,10 +22,33 @@ class OfferController {
     static final String PATH = "/api/v1/offers";
     private final OfferResponses responses;
     private final UserAccounts accounts;
+    private final OfferViews views;
 
-    OfferController(OfferResponses responses, UserAccounts accounts) {
+    OfferController(OfferResponses responses, UserAccounts accounts, OfferViews views) {
         this.responses = responses;
         this.accounts = accounts;
+        this.views = views;
+    }
+
+    @GetMapping({PATH + "/mine", ListingController.PATH + "/{id}/offers"})
+    OfferViews.Page page(@AuthenticationPrincipal Jwt access, @PathVariable(required = false) String id,
+                         HttpServletRequest request, HttpServletResponse response) {
+        response.setHeader("Cache-Control", "no-store");
+        var parameters = request.getParameterMap();
+        if (!Set.of("limit", "cursor").containsAll(parameters.keySet())
+                || parameters.values().stream().anyMatch(values -> values.length != 1)) throw DraftRequest.malformed();
+        var size = request.getParameter("limit");
+        if (size != null && !size.matches("[1-9][0-9]?|100")) throw DraftRequest.malformed();
+        return views.page(UUID.fromString(access.getSubject()), id == null ? null : DraftRequest.uuid(id),
+                size == null ? 20 : Integer.parseInt(size), request.getParameter("cursor"));
+    }
+
+    @GetMapping(PATH + "/{id}")
+    OfferView detail(@AuthenticationPrincipal Jwt access, @PathVariable String id,
+                     HttpServletRequest request, HttpServletResponse response) {
+        response.setHeader("Cache-Control", "no-store");
+        if (!request.getParameterMap().isEmpty()) throw DraftRequest.malformed();
+        return views.detail(UUID.fromString(access.getSubject()), DraftRequest.uuid(id));
     }
 
     @PostMapping(PATH + "/{id}/{command:rounds|withdraw|reject}")
