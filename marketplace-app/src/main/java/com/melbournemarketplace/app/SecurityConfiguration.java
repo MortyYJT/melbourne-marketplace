@@ -45,6 +45,10 @@ class SecurityConfiguration {
     SecurityFilterChain security(HttpSecurity http, JwtDecoder decoder, RedissonClient authRedis,
                                  AuthenticationErrors errors) throws Exception {
         return http.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                // Bearer requests have no ambient credentials. Cookie operations check origin and token explicitly.
+                .csrf(csrf -> csrf.disable())
+                .requestCache(cache -> cache.disable())
+                .logout(logout -> logout.disable())
                 .authorizeHttpRequests(routes -> routes.anyRequest().authenticated())
                 .exceptionHandling(handler -> handler.authenticationEntryPoint(errors))
                 .oauth2ResourceServer(oauth -> oauth.authenticationEntryPoint(errors).jwt(jwt -> jwt.decoder(decoder)))
