@@ -73,6 +73,16 @@ class AuthenticationTests extends AppInfrastructure {
     }
 
     @Test
+    void accessIsInvalidAtExpiryAndBeforeIssuance() throws Exception {
+        var claims = claims();
+        claims.put("exp", Instant.now().getEpochSecond());
+        assertThat(request(sign(claims, KEYS)).getStatusCode().value()).isEqualTo(401);
+        claims = claims();
+        claims.put("iat", Instant.now().plusSeconds(60).getEpochSecond());
+        assertThat(request(sign(claims, KEYS)).getStatusCode().value()).isEqualTo(401);
+    }
+
+    @Test
     void missingAuthenticationReturnsTheContractError() throws Exception {
         var response = request(null);
         assertThat(response.getStatusCode().value()).isEqualTo(401);

@@ -99,4 +99,14 @@ class AccountHttpTests extends AppInfrastructure {
         }
         api.register();
     }
+
+    @Test
+    void credentialsMustBeOneUnambiguousJsonObject() throws Exception {
+        String request = """
+                {"email":"%s","password":"value","displayName":"Tester"}
+                """.formatted(api.email);
+        api.expect(api.post("register", request + "{}"), 400);
+        api.expect(api.post("register", request.replace("{", "{\"password\":\"duplicate\",")), 400);
+        api.register();
+    }
 }

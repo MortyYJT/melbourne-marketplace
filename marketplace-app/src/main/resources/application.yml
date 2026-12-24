@@ -1,6 +1,10 @@
 spring:
   application:
     name: marketplace-app
+  jackson:
+    deserialization:
+      fail-on-reading-dup-tree-key: true
+      fail-on-trailing-tokens: true
   datasource:
     hikari:
       transaction-isolation: TRANSACTION_READ_COMMITTED

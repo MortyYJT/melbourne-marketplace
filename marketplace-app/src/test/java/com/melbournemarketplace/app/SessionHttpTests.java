@@ -6,10 +6,12 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nimbusds.jwt.SignedJWT;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
+import org.awaitility.Awaitility;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -219,5 +221,44 @@ class SessionHttpTests extends AppInfrastructure {
             jdbc.execute("DROP FUNCTION reject_refresh()");
         }
         session(refresh(browser));
+    }
+
+    @Test
+    void expiryIsRecheckedAfterWaitingForTheFamilyLock() throws Exception {
+        try (var executor = Executors.newVirtualThreadPerTaskExecutor();
+             var owner = jdbc.getDataSource().getConnection()) {
+            owner.setAutoCommit(false);
+            try (var lock = owner.prepareStatement("SELECT id FROM refresh_families WHERE id=? FOR UPDATE")) {
+                lock.setObject(1, browser.family);
+                lock.executeQuery().close();
+            }
+            var pending = executor.submit(() -> refresh(browser));
+            Awaitility.await().atMost(Duration.ofSeconds(5)).until(() -> jdbc.queryForObject("""
+                    SELECT EXISTS(SELECT FROM pg_stat_activity WHERE datname=current_database()
+                        AND wait_event_type='Lock' AND query LIKE '%refresh_families%FOR UPDATE%')
+                    """, Boolean.class));
+            try (var expire = owner.prepareStatement("""
+                    UPDATE refresh_tokens SET issued_at=now()-interval '336 hours', expires_at=clock_timestamp()
+                    WHERE family_id=?
+                    """)) {
+                expire.setObject(1, browser.family);
+                assertThat(expire.executeUpdate()).isOne();
+            }
+            owner.commit();
+            api.expect(pending.get(), 401);
+        }
+    }
+
+    @Test
+    void aConsumedTokenStillSignalsReplayAfterItsOwnExpiry() throws Exception {
+        var next = session(refresh(browser));
+        jdbc.update("""
+                UPDATE refresh_tokens SET issued_at=now()-interval '15 days',
+                    consumed_at=now()-interval '2 days', expires_at=now()-interval '1 day'
+                WHERE family_id=? AND consumed_at IS NOT NULL
+                """, browser.family);
+        api.expect(logout(browser), 401);
+        assertThat(revoked(browser)).isTrue();
+        api.expect(refresh(next), 401);
     }
 }

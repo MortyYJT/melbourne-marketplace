@@ -1,6 +1,7 @@
 package com.melbournemarketplace.app;
 
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Map;
 import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
 import org.springframework.security.oauth2.core.OAuth2TokenValidator;
@@ -25,6 +26,7 @@ final class JwtValidation {
         var subject = new JwtClaimValidator<String>("sub",
                 value -> value.matches("[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}"));
         var id = new JwtClaimValidator<String>("jti", value -> !value.isBlank());
-        return new DelegatingOAuth2TokenValidator<>(new JwtTimestampValidator(Duration.ZERO), subject, id);
+        var issued = new JwtClaimValidator<Instant>("iat", value -> !value.isAfter(Instant.now()));
+        return new DelegatingOAuth2TokenValidator<>(new JwtTimestampValidator(Duration.ZERO), issued, subject, id);
     }
 }

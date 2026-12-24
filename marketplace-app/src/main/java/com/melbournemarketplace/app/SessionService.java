@@ -60,7 +60,8 @@ class SessionService {
             return false;
         }
         var token = sessions.token(family.id(), digest).orElse(null);
-        if (token == null || !token.checkedAt().isBefore(token.expiresAt())) return false;
+        if (token == null) return false;
+        if (!token.consumed() && !token.checkedAt().isBefore(token.expiresAt())) return false;
         // A rotation may have won the lock. Revoke the family and the presented bearer even then.
         sessions.revoke(family.id());
         var remaining = Duration.between(Instant.now(), access.getExpiresAt());
