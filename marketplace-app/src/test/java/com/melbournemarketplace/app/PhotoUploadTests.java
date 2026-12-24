@@ -25,6 +25,7 @@ import java.util.UUID;
 import javax.imageio.ImageIO;
 import javax.imageio.stream.MemoryCacheImageInputStream;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.awaitility.Awaitility;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -315,5 +316,64 @@ class PhotoUploadTests extends PhotoHttpSupport {
             connection.commit();
             error(response.get(), 404, "NOT_FOUND", false);
         }
+    }
+
+    @Test
+    void pagesSignOnlyTheFirstThumbnailAndDiscardAccessAfterWaitingAcrossExpiry() throws Exception {
+        var first = uploadPair(90, 45);
+        var second = uploadPair(120, 60);
+        var draft = created(json.writeValueAsString(Map.of("photoIds", List.of(second, first))), key);
+        var id = UUID.fromString(draft.get("listingId").asText());
+        var thumb = jdbc.queryForObject("SELECT thumb_key FROM photos WHERE id=?", String.class, second);
+        var calls = new AtomicInteger();
+        doAnswer(invocation -> {
+            assertThat(second.equals(invocation.getArgument(0)) && thumb.equals(invocation.getArgument(1))).isTrue();
+            calls.incrementAndGet();
+            return invocation.callRealMethod();
+        }).when(store).sign(any(), anyString());
+
+        checkSigned(firstCard("listings/mine").get("cover"), second, 60);
+        assertThat(calls.get()).isOne();
+        jdbc.update("""
+                UPDATE listings SET status='AVAILABLE',published_at=now()-interval '1 day',
+                    expires_at=now()+interval '1 day' WHERE id=?
+                """, id);
+        jdbc.update("INSERT INTO favorites(user_id,listing_id) VALUES (?,?)", owner, id);
+        jdbc.update("UPDATE photos SET image_status='DELETING' WHERE id=?", second);
+        checkSigned(firstCard("favorites").get("cover"), second, 60);
+        assertThat(calls.get()).isEqualTo(2);
+        jdbc.update("UPDATE photos SET thumb_status='DELETING' WHERE id=?", second);
+        assertThat(firstCard("favorites").has("cover")).isFalse();
+        assertThat(calls.get()).isEqualTo(2);
+        jdbc.update("UPDATE photos SET thumb_status='READY' WHERE id=?", second);
+
+        try (var pool = Executors.newVirtualThreadPerTaskExecutor();
+             var connection = jdbc.getDataSource().getConnection();
+             var lock = connection.prepareStatement("SELECT id FROM photos WHERE id=? FOR UPDATE")) {
+            connection.setAutoCommit(false);
+            lock.setObject(1, second);
+            lock.executeQuery().close();
+            jdbc.update("UPDATE listings SET expires_at=clock_timestamp()+interval '1 second' WHERE id=?", id);
+            var response = pool.submit(() -> firstCard("favorites"));
+            Awaitility.await().atMost(Duration.ofSeconds(5)).until(() -> jdbc.queryForObject("""
+                    SELECT EXISTS(SELECT FROM pg_stat_activity WHERE datname=current_database()
+                        AND wait_event_type='Lock' AND query LIKE '%JOIN photos%FOR SHARE%')
+                    """, Boolean.class));
+            Awaitility.await().atMost(Duration.ofSeconds(5)).until(() -> jdbc.queryForObject(
+                    "SELECT clock_timestamp()>=expires_at FROM listings WHERE id=?", Boolean.class, id));
+            connection.commit();
+            var restricted = response.get();
+            assertThat(restricted.size()).isEqualTo(2);
+            assertThat(restricted.get("status").asText()).isEqualTo("OFFLINE");
+            assertThat(calls.get()).isEqualTo(2);
+        }
+    }
+
+    private JsonNode firstCard(String route) throws Exception {
+        var request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/v1/" + route))
+                .header("Authorization", "Bearer " + access);
+        var response = api.send(request);
+        assertThat(response.headers().firstValue("Cache-Control")).contains("no-store");
+        return api.expect(response, 200).get("items").get(0);
     }
 }

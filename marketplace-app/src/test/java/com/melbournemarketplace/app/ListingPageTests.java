@@ -168,4 +168,21 @@ class ListingPageTests extends DraftHttpSupport {
                 """.formatted(id)));
         error(call(access, "GET", MINE + "?status=SOLD"), 503, "DEPENDENCY_UNAVAILABLE", true);
     }
+
+    @Test
+    void defaultLimitAndMaximumUseLookaheadWithoutReturningTheExtraItem() throws Exception {
+        jdbc.update("""
+                WITH drafts AS (
+                    INSERT INTO listings(id,seller_id,status)
+                    SELECT gen_random_uuid(),?,'DRAFT' FROM generate_series(1,101) RETURNING id
+                )
+                INSERT INTO listing_versions(listing_id,version_no) SELECT id,1 FROM drafts
+                """, owner);
+        assertThat(page(access, MINE).get("items").size()).isEqualTo(20);
+        var first = page(access, MINE + "?status=DRAFT&limit=100");
+        assertThat(first.get("items").size()).isEqualTo(100);
+        var last = page(access, MINE + "?limit=1&status=DRAFT&cursor=" + first.required("nextCursor").asText());
+        assertThat(last.get("items").size()).isOne();
+        assertThat(last.has("nextCursor")).isFalse();
+    }
 }
