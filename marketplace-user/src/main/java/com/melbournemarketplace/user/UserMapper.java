@@ -1,8 +1,10 @@
 package com.melbournemarketplace.user;
 
+import java.util.Optional;
 import java.util.UUID;
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Select;
 
 @Mapper
 interface UserMapper extends UserAccounts {
@@ -12,4 +14,12 @@ interface UserMapper extends UserAccounts {
             VALUES (#{id}, lower(btrim(#{email})), #{passwordHash}, #{displayName}, #{defaultSuburbId})
             """)
     void create(UUID id, String email, String passwordHash, String displayName, UUID defaultSuburbId);
+
+    @Override
+    @Select("SELECT id AS user_id, display_name, email, default_suburb_id FROM users WHERE id=#{id}")
+    Optional<Account> account(UUID id);
+
+    @Override
+    @Select("SELECT id AS user_id, password_hash FROM users WHERE lower(email)=lower(#{email})")
+    Optional<Login> login(String email);
 }

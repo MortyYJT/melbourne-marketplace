@@ -28,13 +28,22 @@ abstract class AppInfrastructure {
         REDIS.start();
     }
 
+    static void writeKey(java.nio.file.Path file, String type, byte[] data) throws IOException {
+        Files.writeString(file, "-----BEGIN " + type + " KEY-----\n"
+                + Base64.getMimeEncoder().encodeToString(data)
+                + "\n-----END " + type + " KEY-----\n");
+    }
+
     @DynamicPropertySource
     static void properties(DynamicPropertyRegistry properties) throws IOException {
         var key = Files.createTempFile("app-public-", ".pem");
         key.toFile().deleteOnExit();
-        Files.writeString(key, "-----BEGIN PUBLIC KEY-----\n"
-                + Base64.getMimeEncoder().encodeToString(KEYS.getPublic().getEncoded())
-                + "\n-----END PUBLIC KEY-----\n");
+        var privateKey = Files.createTempFile("app-private-", ".pem");
+        privateKey.toFile().deleteOnExit();
+        writeKey(key, "PUBLIC", KEYS.getPublic().getEncoded());
+        writeKey(privateKey, "PRIVATE", KEYS.getPrivate().getEncoded());
+        properties.add("marketplace.auth.private-key", () -> privateKey.toUri().toString());
+        properties.add("marketplace.auth.origin", () -> AuthHttp.ORIGIN);
         properties.add("spring.datasource.url", POSTGRES::getJdbcUrl);
         properties.add("spring.datasource.username", POSTGRES::getUsername);
         properties.add("spring.datasource.password", POSTGRES::getPassword);

@@ -7,7 +7,6 @@ import com.melbournemarketplace.user.UserAccounts;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
-import java.util.Base64;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import org.awaitility.Awaitility;
@@ -24,9 +23,8 @@ class ReplicaTests extends AppInfrastructure {
         assertThat(creation.getExitCode()).as(creation.getStderr()).isZero();
         var url = "jdbc:postgresql://" + POSTGRES.getHost() + ":" + POSTGRES.getMappedPort(5432) + "/" + database;
         var key = directory.resolve("public.pem");
-        Files.writeString(key, "-----BEGIN PUBLIC KEY-----\n"
-                + Base64.getMimeEncoder().encodeToString(KEYS.getPublic().getEncoded())
-                + "\n-----END PUBLIC KEY-----\n");
+        writeKey(key, "PUBLIC", KEYS.getPublic().getEncoded());
+        writeKey(directory.resolve("private.pem"), "PRIVATE", KEYS.getPrivate().getEncoded());
         var first = UUID.randomUUID();
         var second = UUID.randomUUID();
         var firstLog = directory.resolve("first.log");
@@ -64,6 +62,8 @@ class ReplicaTests extends AppInfrastructure {
         env.put("SPRING_DATASOURCE_USERNAME", POSTGRES.getUsername());
         env.put("SPRING_DATASOURCE_PASSWORD", POSTGRES.getPassword());
         env.put("MARKETPLACE_AUTH_PUBLIC_KEY", key.toUri().toString());
+        env.put("MARKETPLACE_AUTH_PRIVATE_KEY", key.resolveSibling("private.pem").toUri().toString());
+        env.put("MARKETPLACE_AUTH_ORIGIN", AuthHttp.ORIGIN);
         env.put("MARKETPLACE_AUTH_REDIS_ADDRESS", "redis://" + REDIS.getHost() + ":" + REDIS.getMappedPort(6379));
         return builder.redirectErrorStream(true).redirectOutput(log.toFile()).start();
     }
