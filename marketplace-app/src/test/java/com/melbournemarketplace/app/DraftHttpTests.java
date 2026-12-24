@@ -1,0 +1,217 @@
+package com.melbournemarketplace.app;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.net.URI;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.jdbc.core.JdbcTemplate;
+
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+class DraftHttpTests extends AppInfrastructure {
+    @LocalServerPort int port;
+    @Autowired ObjectMapper json;
+    @Autowired JdbcTemplate jdbc;
+    private AuthHttp api;
+    private UUID owner;
+    private String access;
+    private final String key = UUID.randomUUID().toString();
+
+    @BeforeEach
+    void signIn() throws Exception {
+        api = new AuthHttp(port, json);
+        owner = UUID.fromString(api.register().required("userId").asText());
+        access = api.expect(api.login(), 200).required("accessToken").asText();
+    }
+
+    private HttpResponse<String> post(String token, String body, String... keys) throws Exception {
+        var request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/v1/listings"))
+                .header("X-User-Id", UUID.randomUUID().toString()).header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(body));
+        if (token != null) request.header("Authorization", "Bearer " + token);
+        for (var header : keys) request.header("Idempotency-Key", header);
+        return api.send(request);
+    }
+
+    private JsonNode created(String body, String requestKey) throws Exception {
+        var response = post(access, body, requestKey);
+        var result = api.expect(response, 201);
+        assertThat(result.size()).isEqualTo(4);
+        assertThat(result.required("status").asText()).isEqualTo("DRAFT");
+        assertThat(result.required("readVersion").longValue()).isOne();
+        assertThat(result.required("contentVersion").longValue()).isOne();
+        UUID.fromString(result.required("listingId").asText());
+        return result;
+    }
+
+    private void error(HttpResponse<String> response, int status, String code, boolean retryable) throws Exception {
+        assertThat(response.statusCode()).isEqualTo(status);
+        var body = json.readTree(response.body());
+        assertThat(body.size()).isEqualTo(4);
+        assertThat(body.required("code").asText()).isEqualTo(code);
+        assertThat(body.required("message").asText()).isNotBlank();
+        assertThat(body.required("correlationId").asText()).isEqualTo("auth-test");
+        assertThat(body.required("retryable").booleanValue()).isEqualTo(retryable);
+        assertThat(response.body().contains(key)).isFalse();
+    }
+
+    @Test
+    void anEmptyDraftHasOneImmutableVersionAndAReplayableReceipt() throws Exception {
+        api.expect(post(null, "{}", key), 401);
+        var result = created("{}", key);
+        assertThat(created("{}", key)).isEqualTo(result);
+        var id = UUID.fromString(result.required("listingId").asText());
+        assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM listings l JOIN listing_versions v ON l.id=v.listing_id
+                WHERE l.id=? AND l.seller_id=? AND l.status='DRAFT' AND l.content_version=v.version_no
+                  AND v.version_no=1 AND l.read_version=1 AND l.published_at IS NULL AND l.expires_at IS NULL
+                  AND cardinality(v.delivery_modes)=0 AND v.price_cents IS NULL
+                """, Integer.class, id, owner)).isOne();
+        assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM idempotency_keys WHERE user_id=? AND request_key=? AND resource_id=?
+                    AND status='COMPLETED' AND response_code=201 AND response_body=?::jsonb
+                    AND claim_token IS NULL AND lease_until IS NULL AND expires_at-created_at >= interval '24 hours'
+                """, Integer.class, owner, key, id, result.toString())).isOne();
+        assertThat(countListings()).isOne();
+    }
+
+    @Test
+    void oneKeyIsRequiredAndOnlyTheSameNormalizedRequestReplays() throws Exception {
+        for (String[] keys : List.of(new String[0], new String[]{""}, new String[]{"   "},
+                new String[]{"a", "b"}, new String[]{"k".repeat(129)})) {
+            error(post(access, "{}", keys), 400, "BAD_REQUEST", false);
+        }
+        var first = created("{\"title\":\"Desk\",\"priceCents\":100}", key);
+        assertThat(created("{\"priceCents\":100, \"title\":\"Desk\"}", key)).isEqualTo(first);
+        error(post(access, "{\"title\":\"Other\"}", key), 409, "IDEMPOTENCY_KEY_REUSED", false);
+        var other = new AuthHttp(port, json);
+        other.register();
+        var second = other.expect(other.login(), 200).required("accessToken").asText();
+        assertThat(api.expect(post(second, "{}", key), 201).required("listingId"))
+                .isNotEqualTo(first.required("listingId"));
+        assertThat(countListings()).isOne();
+        created("{}", "k".repeat(128));
+    }
+
+    @Test
+    void malformedOrInvalidFieldsDoNotAllocateReceiptsOrListings() throws Exception {
+        for (var body : List.of("[]", "{", "{\"title\":null}", "{\"title\":false}", "{\"priceCents\":1.5}",
+                "{\"priceCents\":\"10\"}", "{\"sellerId\":\"mine\"}", "{\"expectedContentVersion\":1}",
+                "{\"title\":\"a\",\"title\":\"b\"}", "{\"categoryId\":\"1-2-3-4-5\"}",
+                "{\"photoIds\":[null]}", "{\"deliveryModes\":\"PICKUP\"}")) {
+            error(post(access, body, key), 400, "BAD_REQUEST", false);
+        }
+        for (var body : List.of("{\"priceCents\":-1}", "{\"originalPriceCents\":9007199254740992}",
+                "{\"priceMode\":\"FREE\",\"priceCents\":1}", "{\"priceMode\":\"NEGOTIABLE\",\"priceCents\":0}",
+                "{\"title\":\"\\u00a0\"}", "{\"priceMode\":\"OTHER\"}", "{\"appearance\":\"OLD\"}",
+                "{\"functionStatus\":\"NONE\"}", "{\"deliveryModes\":[\"PICKUP\",\"PICKUP\"]}")) {
+            error(post(access, body, key), 422, "VALIDATION_FAILED", false);
+        }
+        assertThat(countListings()).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM idempotency_keys WHERE user_id=?",
+                Integer.class, owner)).isZero();
+    }
+
+    private int countListings() {
+        return jdbc.queryForObject("SELECT count(*) FROM listings WHERE seller_id=?", Integer.class, owner);
+    }
+
+    private UUID photo(UUID actor) {
+        var id = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO photos(id,owner_id,request_key,request_hash,object_key,thumb_key,image_status,
+                    thumb_status,bytes,width,height,ready_at,image_cleanup_at,thumb_cleanup_at)
+                VALUES (?, ?, ?, 'fixture', ?, ?, 'READY','READY',100,10,10,clock_timestamp(),
+                    now()+interval '1 day',now()+interval '1 day')
+                """, id, actor, id.toString(), "large/" + id, "small/" + id);
+        return id;
+    }
+
+    private UUID category(UUID parent, boolean enabled) {
+        var id = UUID.randomUUID();
+        jdbc.update("INSERT INTO categories(id,parent_id,code,name_zh,name_en,enabled) VALUES (?,?,?,'T','T',?)",
+                id, parent, id.toString(), enabled);
+        return id;
+    }
+
+    @Test
+    void completeDraftPersistsTheTypedFieldsAndAllNinePositionsButOnlyReturnsSafeMetadata() throws Exception {
+        var suburb = UUID.randomUUID();
+        jdbc.update("INSERT INTO suburbs VALUES (?,?,'Test','0300','1',0,0)", suburb, suburb.toString());
+        var leaf = category(category(null, true), true);
+        var photos = java.util.stream.IntStream.range(0, 9).mapToObj(i -> photo(owner)).toList();
+        var draft = json.createObjectNode().put("title", "  Desk  ").put("description", "Private draft")
+                .put("categoryId", leaf.toString()).put("suburbId", suburb.toString())
+                .put("priceMode", "FIXED").put("priceCents", 9007199254740991L).put("originalPriceCents", 0)
+                .put("appearance", "LIGHT_WEAR").put("functionStatus", "PARTIAL")
+                .put("functionNote", "Test note").put("brand", "Example").put("model", "A1");
+        draft.putArray("deliveryModes").add("PICKUP").add("PUBLIC_MEETUP");
+        draft.set("photoIds", json.valueToTree(photos));
+        var first = created(draft.toString(), key);
+        var id = UUID.fromString(first.required("listingId").asText());
+        assertThat(jdbc.queryForObject("""
+                SELECT category_id=? AND suburb_id=? AND title='Desk' AND description='Private draft'
+                    AND price_mode='FIXED' AND price_cents=9007199254740991 AND original_price_cents=0
+                    AND appearance='LIGHT_WEAR' AND function_status='PARTIAL' AND function_note='Test note'
+                    AND brand='Example' AND model='A1' AND delivery_modes=ARRAY['PICKUP','PUBLIC_MEETUP']
+                FROM listing_versions WHERE listing_id=? AND version_no=1
+                """, Boolean.class, leaf, suburb, id)).isTrue();
+        assertThat(jdbc.queryForList("""
+                SELECT photo_id FROM listing_version_images WHERE listing_id=? AND version_no=1
+                AND superseded_at IS NULL ORDER BY position
+                """, UUID.class, id)).containsExactlyElementsOf(photos);
+        assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM photos p JOIN listing_version_images i ON p.id=i.photo_id
+                WHERE i.listing_id=? AND p.image_cleanup_at IS NULL AND p.thumb_cleanup_at IS NULL
+                """, Integer.class, id)).isEqualTo(9);
+        assertThat(jdbc.queryForObject("""
+                SELECT response_body=?::jsonb AND length(request_hash)=64 FROM idempotency_keys
+                    WHERE user_id=? AND request_key=?
+                """, Boolean.class, first.toString(), owner, key)).isTrue();
+        draft.put("title", "Desk");
+        assertThat(created(draft.toString(), key)).isEqualTo(first);
+        draft.set("photoIds", json.valueToTree(photos.reversed()));
+        error(post(access, draft.toString(), key), 409, "IDEMPOTENCY_KEY_REUSED", false);
+        assertThat(countListings()).isOne();
+    }
+
+    @Test
+    void suppliedReferencesAreCheckedEvenForIncompleteDrafts() throws Exception {
+        var parent = category(null, true);
+        var disabled = category(parent, false);
+        for (var id : List.of(UUID.randomUUID(), parent, disabled, category(category(null, false), true))) {
+            var body = json.writeValueAsString(Map.of("categoryId", id));
+            error(post(access, body, UUID.randomUUID().toString()), 422, "VALIDATION_FAILED", false);
+        }
+        error(post(access, json.writeValueAsString(Map.of("suburbId", UUID.randomUUID())), key),
+                422, "VALIDATION_FAILED", false);
+        var other = UUID.randomUUID();
+        jdbc.update("INSERT INTO users(id,email,password_hash,display_name) VALUES (?,?,'test','Other')",
+                other, other + "@example.invalid");
+        var mine = photo(owner);
+        var unavailable = photo(owner);
+        var pending = photo(owner);
+        jdbc.update("UPDATE photos SET image_status='DELETING' WHERE id=?", unavailable);
+        jdbc.update("UPDATE photos SET thumb_status='UPLOADING' WHERE id=?", pending);
+        for (var id : List.of(UUID.randomUUID(), photo(other), unavailable, pending)) {
+            var body = json.writeValueAsString(Map.of("photoIds", List.of(mine, id)));
+            error(post(access, body, UUID.randomUUID().toString()), 422, "VALIDATION_FAILED", false);
+        }
+        for (var ids : List.of(List.of(mine, mine),
+                java.util.stream.Stream.generate(UUID::randomUUID).limit(10).toList())) {
+            error(post(access, json.writeValueAsString(Map.of("photoIds", ids)), UUID.randomUUID().toString()),
+                    422, "VALIDATION_FAILED", false);
+        }
+        assertThat(countListings()).isZero();
+    }
+}
