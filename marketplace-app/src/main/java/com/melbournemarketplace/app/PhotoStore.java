@@ -1,5 +1,6 @@
 package com.melbournemarketplace.app;
 
+import java.io.IOException;
 import java.net.URI;
 import java.time.Duration;
 import java.util.Arrays;
@@ -63,9 +64,11 @@ final class PhotoStore {
                 // A previous attempt may have written this object and lost the acknowledgement.
                 if (conflict.statusCode() != 412) throw conflict;
             }
-            var stored = storage.getObjectAsBytes(b -> b.bucket(bucket).key(key));
-            if (!Arrays.equals(bytes, stored.asByteArrayUnsafe())) throw unavailable();
-        } catch (SdkException failure) {
+            try (var stored = storage.getObject(b -> b.bucket(bucket).key(key))) {
+                if (!"image/jpeg".equals(stored.response().contentType())
+                        || !Arrays.equals(bytes, stored.readNBytes(bytes.length + 1))) throw unavailable();
+            }
+        } catch (SdkException | IOException failure) {
             throw unavailable();
         }
     }

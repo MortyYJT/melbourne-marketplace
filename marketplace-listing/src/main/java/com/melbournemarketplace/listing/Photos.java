@@ -9,11 +9,13 @@ import org.apache.ibatis.annotations.Update;
 
 @Mapper
 public interface Photos {
-    record Upload(UUID id, String objectKey, String thumbKey, String requestHash,
-                  String imageStatus, String thumbStatus) {}
+    record Upload(UUID id, String objectKey, String thumbKey, String requestHash, String status) {}
 
     @Select("""
-            SELECT id,object_key,thumb_key,request_hash,image_status,thumb_status
+            SELECT id,object_key,thumb_key,request_hash,
+                CASE WHEN image_status='READY' AND thumb_status='READY' AND ready_at<=clock_timestamp() THEN 'READY'
+                     WHEN image_status='UPLOADING' AND thumb_status='UPLOADING' AND ready_at IS NULL THEN 'UPLOADING'
+                     ELSE 'UNAVAILABLE' END AS status
             FROM photos WHERE owner_id=#{owner} AND request_key=#{key} FOR UPDATE
             """)
     Optional<Upload> lock(UUID owner, String key);

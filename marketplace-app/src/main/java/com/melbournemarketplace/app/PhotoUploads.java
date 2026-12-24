@@ -79,7 +79,7 @@ final class PhotoUploads {
         if (existing.isEmpty()) {
             if (grant.completed() != null) throw PhotoStore.unavailable();
             var photo = new Upload(Ids.newId(), "images/" + UUID.randomUUID(), "thumbs/" + UUID.randomUUID(),
-                    hash, "UPLOADING", "UPLOADING");
+                    hash, "UPLOADING");
             photos.register(key.userId(), key.requestKey(), photo, image.bytes().length, image.width(), image.height());
             return new Attempt(photo, grant.token());
         }
@@ -87,7 +87,7 @@ final class PhotoUploads {
         if (!photo.requestHash().equals(hash)) {
             throw new CommandClaims.Conflict("IDEMPOTENCY_KEY_REUSED", "Use a new key for a different request.", false);
         }
-        if (photo.imageStatus().equals("READY") && photo.thumbStatus().equals("READY")) {
+        if (photo.status().equals("READY")) {
             var result = new Result(photo.id(), "READY");
             if (grant.completed() == null) {
                 // The unique photo registration may outlive the completed command receipt.
@@ -97,8 +97,7 @@ final class PhotoUploads {
             }
             return new Attempt(photo, null);
         }
-        if (grant.completed() != null || !photo.imageStatus().equals("UPLOADING")
-                || !photo.thumbStatus().equals("UPLOADING")) throw PhotoStore.unavailable();
+        if (grant.completed() != null || !photo.status().equals("UPLOADING")) throw PhotoStore.unavailable();
         return new Attempt(photo, grant.token());
     }
 

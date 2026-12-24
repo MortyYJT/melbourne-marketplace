@@ -6,6 +6,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.Part;
 import java.io.IOException;
 import java.util.HashMap;
+import java.util.Map;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -37,8 +38,8 @@ final class PhotoController {
         return uploads.upload(owner, key, bytes(parts.get("image")), bytes(parts.get("thumb")));
     }
 
-    private HashMap<String, Part> parts(HttpServletRequest request) {
-        if (request.getContentType() == null || !MediaType.MULTIPART_FORM_DATA.isCompatibleWith(
+    private Map<String, Part> parts(HttpServletRequest request) {
+        if (request.getContentType() == null || !MediaType.MULTIPART_FORM_DATA.includes(
                 MediaType.parseMediaType(request.getContentType()))) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         }

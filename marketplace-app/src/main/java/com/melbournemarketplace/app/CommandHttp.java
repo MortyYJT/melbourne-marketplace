@@ -25,8 +25,8 @@ final class CommandHttp {
         return keys.getFirst();
     }
 
-    @ExceptionHandler({HttpMessageNotReadableException.class, InvalidMediaTypeException.class, Jpeg.Invalid.class, ResponseStatusException.class,
-            DataAccessException.class, TransactionException.class, CommandClaims.Conflict.class})
+    @ExceptionHandler({HttpMessageNotReadableException.class, InvalidMediaTypeException.class, Jpeg.Invalid.class,
+            ResponseStatusException.class, DataAccessException.class, TransactionException.class, CommandClaims.Conflict.class})
     ResponseEntity<?> failure(Exception failure, HttpServletResponse response) {
         if (failure instanceof CommandClaims.Conflict conflict) {
             return error(response, 409, conflict.code, conflict.getMessage(), conflict.retryable);

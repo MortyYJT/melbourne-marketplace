@@ -1,6 +1,10 @@
 package com.melbournemarketplace.app;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doAnswer;
 
 import com.github.dockerjava.api.model.ExposedPort;
 import com.github.dockerjava.api.model.PortBinding;
@@ -23,6 +27,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -34,7 +39,8 @@ class PhotoUploadTests extends PhotoHttpSupport {
     private static final String BUCKET = "mp-fixture-" + UUID.randomUUID();
     private static final String ACCESS = randomHex(10);
     private static final String SECRET = randomHex(24);
-    @Autowired(required = false) S3Client storage;
+    @Autowired S3Client storage;
+    @MockitoSpyBean PhotoStore store;
 
     @Container
     static final GenericContainer<?> STORE = new GenericContainer<>("chrislusf/seaweedfs:4.59")
@@ -117,5 +123,107 @@ class PhotoUploadTests extends PhotoHttpSupport {
             assertThat(client.send(request, HttpResponse.BodyHandlers.discarding()).statusCode()).isEqualTo(403);
         }
         return bytes.length;
+    }
+
+    @Test
+    void aPartialWriteCannotBindAndRetryRecoversTheSameRegistration() throws Exception {
+        var file = jpeg(2048, 12);
+        var thumb = jpeg(12, 12);
+        var failed = new java.util.concurrent.atomic.AtomicBoolean();
+        doAnswer(call -> {
+            String object = call.getArgument(0);
+            if (object.startsWith("thumbs/") && failed.compareAndSet(false, true)) throw PhotoStore.unavailable();
+            return call.callRealMethod();
+        }).when(store).put(anyString(), any(byte[].class));
+
+        error(upload(access, file, thumb, key), 503, "DEPENDENCY_UNAVAILABLE", true);
+        var row = jdbc.queryForMap("""
+                SELECT p.id, p.object_key, p.thumb_key FROM photos p JOIN idempotency_keys k
+                  ON p.owner_id=k.user_id AND p.request_key=k.request_key
+                WHERE p.owner_id=? AND p.request_key=? AND p.image_status='UPLOADING' AND p.thumb_status='UPLOADING'
+                  AND p.ready_at IS NULL AND k.operation='uploadPhoto' AND k.status='IN_PROGRESS'
+                  AND k.lease_until<=clock_timestamp() AND k.resource_id IS NULL AND k.response_body IS NULL
+                """, owner, key);
+        var id = row.get("id").toString();
+        String body = json.writeValueAsString(Map.of("photoIds", List.of(id)));
+        error(post(access, body, key), 422, "VALIDATION_FAILED", false);
+        var objects = storage.listObjectsV2(b -> b.bucket(BUCKET)).contents();
+        assertThat(objects.stream().anyMatch(o -> o.key().equals(row.get("object_key")))).isTrue();
+        assertThat(objects.stream().anyMatch(o -> o.key().equals(row.get("thumb_key")))).isFalse();
+        error(upload(access, file, jpeg(10, 10), key), 409, "IDEMPOTENCY_KEY_REUSED", false);
+        var result = api.expect(upload(access, file, thumb, key), 201);
+        assertThat(result.required("photoId").asText()).isEqualTo(id);
+        assertThat(api.expect(upload(access, file, thumb, key), 201)).isEqualTo(result);
+        created(body, key);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM photos WHERE owner_id=?", Integer.class, owner)).isOne();
+    }
+
+    @Test
+    void aLateCommitFailureLeavesBothObjectsPrivateAndThePhotoUnbindableUntilRetry() throws Exception {
+        var file = jpeg(17, 21);
+        jdbc.execute("""
+                CREATE FUNCTION reject_photo() RETURNS trigger LANGUAGE plpgsql AS $$
+                BEGIN RAISE EXCEPTION 'deferred photo failure' USING ERRCODE='23514'; END; $$
+                """);
+        jdbc.execute("""
+                CREATE CONSTRAINT TRIGGER reject_photo AFTER UPDATE ON idempotency_keys
+                DEFERRABLE INITIALLY DEFERRED FOR EACH ROW
+                WHEN (NEW.operation='uploadPhoto' AND NEW.status='COMPLETED') EXECUTE FUNCTION reject_photo()
+                """);
+        try {
+            error(upload(access, file, file, key), 503, "DEPENDENCY_UNAVAILABLE", true);
+        } finally {
+            jdbc.execute("DROP TRIGGER reject_photo ON idempotency_keys");
+            jdbc.execute("DROP FUNCTION reject_photo()");
+        }
+        var id = jdbc.queryForObject("""
+                SELECT id FROM photos WHERE owner_id=? AND request_key=? AND ready_at IS NULL
+                    AND image_status='UPLOADING' AND thumb_status='UPLOADING'
+                """, UUID.class, owner, key);
+        String body = json.writeValueAsString(Map.of("photoIds", List.of(id)));
+        error(post(access, body, key), 422, "VALIDATION_FAILED", false);
+        assertThat(api.expect(upload(access, file, file, key), 201).get("photoId").asText()).isEqualTo(id.toString());
+        created(body, key);
+    }
+
+    @Test
+    void aLateWriterCannotOverwriteAnExistingPrivateObject() throws Exception {
+        var object = "images/" + UUID.randomUUID();
+        var original = jpeg(100, 80);
+        store.put(object, original);
+        assertThatThrownBy(() -> store.put(object, jpeg(90, 60)))
+                .isInstanceOf(org.springframework.dao.DataAccessResourceFailureException.class);
+        var actual = storage.getObjectAsBytes(b -> b.bucket(BUCKET).key(object));
+        assertThat(java.util.Arrays.equals(actual.asByteArray(), original)).isTrue();
+    }
+
+    @Test
+    void aReceiptCannotPretendThatAnIncompleteRegistrationIsReady() throws Exception {
+        var file = jpeg(22, 21);
+        var result = api.expect(upload(access, file, file, key), 201);
+        var id = UUID.fromString(result.get("photoId").asText());
+        jdbc.update("UPDATE photos SET ready_at=NULL WHERE id=?", id);
+        error(upload(access, file, file, key), 503, "DEPENDENCY_UNAVAILABLE", true);
+        var body = json.writeValueAsString(Map.of("photoIds", List.of(id)));
+        error(post(access, body, key), 422, "VALIDATION_FAILED", false);
+    }
+
+    @Test
+    void stripsExifFromBothVariantsAndHashesTheOriginalBytes() throws Exception {
+        var marker = UUID.randomUUID().toString();
+        var plain = jpeg(32, 32);
+        var exif = ("Exif\0\0II*\0\b\0\0\0\0\0\0\0\0\0" + marker).getBytes(StandardCharsets.US_ASCII);
+        var stream = new java.io.ByteArrayOutputStream();
+        int start = 4 + ((plain[4] & 255) << 8) + (plain[5] & 255);
+        stream.write(plain, 0, start);
+        stream.write(new byte[]{(byte) 255, (byte) 225, 0, (byte) (exif.length + 2)});
+        stream.write(exif);
+        stream.write(plain, start, plain.length - start);
+        var tagged = stream.toByteArray();
+        api.expect(upload(access, tagged, tagged, key), 201);
+        error(upload(access, tagged, plain, key), 409, "IDEMPOTENCY_KEY_REUSED", false);
+        var row = jdbc.queryForMap("SELECT object_key,thumb_key FROM photos WHERE owner_id=?", owner);
+        checkObject(row.get("object_key").toString(), 32, marker);
+        checkObject(row.get("thumb_key").toString(), 32, marker);
     }
 }
