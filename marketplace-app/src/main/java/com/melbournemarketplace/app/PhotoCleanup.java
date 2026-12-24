@@ -29,6 +29,8 @@ public class PhotoCleanup {
     private final TransactionTemplate transaction;
     private final Duration unbound;
     private final Duration replaced;
+    // Local progress hint only. A failed commit cannot move its retry time in the database.
+    private volatile Candidate resumeAfter;
 
     PhotoCleanup(CleanupPhotos photos, DraftListings clock, PhotoHistory history, PhotoStore store,
                  PlatformTransactionManager manager, @Value("${marketplace.photos.unbound-hours:24}") int hours,
@@ -46,7 +48,9 @@ public class PhotoCleanup {
     public Batch run(int limit) {
         if (limit < 1 || limit > 100) throw new IllegalArgumentException("Inspect 1 to 100 files per batch.");
         store.requireConfigured();
-        var candidates = photos.candidates(limit);
+        var after = resumeAfter;
+        var candidates = photos.candidates(limit, after);
+        if (candidates.isEmpty() && after != null) candidates = photos.candidates(limit, null);
         int deleted = 0;
         int failed = 0;
         for (var file : candidates) {
@@ -60,6 +64,7 @@ public class PhotoCleanup {
                 failed++;
             }
         }
+        resumeAfter = failed == 0 ? null : candidates.getLast();
         return new Batch(candidates.size(), deleted, failed);
     }
 
