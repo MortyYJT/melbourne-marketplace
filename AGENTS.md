@@ -4,15 +4,14 @@ This repository is a Java backend for a local second-hand marketplace. The owner
 to read and explain every line. Write code a strong junior engineer can follow.
 
 ## Active agent routing
-- Lead: Claude Code session (Cindy Orca lead).
-- Developer workers `dev1..devN`: Claude Code (Opus 5.5) since 2026-12-03, each in its own
-  worktree (owner decision; earlier work was done by Codex).
-- Reviewer: Claude Code worker in a separate session from the implementer.
-  Recovery/replacement sessions follow the same role assignments.
-- A 5-hour quota limit in any role waits for reset; do not use a reset card for it.
-  Only when Codex's weekly quota is nearly exhausted may Codex itself apply an existing,
-  authorized official reset card through a supported official action. Otherwise wait.
-  No purchases or invented capability.
+- Cindy Orca runs a persistent Codex lead, one Codex developer and one independent
+  Codex reviewer. Each uses a separate worktree. Recovery keeps these roles.
+- The lead owns contracts, dispatch, local verification, severity decisions and PRs.
+  The developer implements, tests and fixes. The reviewer independently tests the
+  named commit, builds counterexamples and may add acceptance tests only.
+- P0 and P1 findings block merge until fixed and independently retested or disproved
+  with evidence. The lead records a disposition for P2 and P3.
+- Wait for quota recovery. Do not buy capacity or change providers.
 - Apply quota pauses only to affected nonterminal tasks doing or awaiting work.
   MERGED stays terminal. For eligible work, record a known reset time with
   `tb wait-quota --until ... --kind ...`; an unknown time uses
@@ -22,14 +21,13 @@ to read and explain every line. Write code a strong junior engineer can follow.
   append quota context separately using `tb set ... progress=...`. Do not use
   `wait-quota` or `resume` to release it. Resume a quota-only pause only after quota
   is available and no other blocker remains; consult `tb show` and `tb log` first.
-- Follow `docs/DEVELOPMENT_WORKFLOW.md` for dispatch and recovery. The GPT-only period
-  (2026-12-01) is historical; the mixed-engine assignments above are active again.
+- Follow [the development workflow](docs/DEVELOPMENT_WORKFLOW.md) for dispatch and recovery.
 
 ## Source of truth
-- Product requirements: `docs/PRD.md`
-- Architecture and decisions: `docs/ARCHITECTURE.md`, `docs/adr/`
-- Contracts: `docs/contracts/` (OpenAPI, event schemas, error codes)
-- Task roadmap: `docs/ROADMAP.md`
+- Product rules and the explicit P6 assumption are in [the PRD](docs/PRD.md).
+- Use [the architecture](docs/ARCHITECTURE.md) and [roadmap](docs/ROADMAP.md).
+- [Versioned contracts](docs/contracts/v1/) define the new HTTP and event shapes.
+  Earlier service contracts cover the baseline at `9993a57` only.
 - Your task message defines scope. Do not widen it. If the contract is wrong, stop and say so in
   your final report instead of silently changing it.
 
@@ -48,7 +46,7 @@ to read and explain every line. Write code a strong junior engineer can follow.
 
 ## Process (TDD)
 - Write the failing test first, watch it fail, then implement (red → green → refactor).
-- Core paths (DB, Redis, MQ, ES) are tested against real components with Testcontainers,
+- Core paths (PostgreSQL, Redis, RocketMQ) are tested against real components with Testcontainers,
   not mocks only.
 - Before you report done, run the verification command(s) given in the task and paste the real
   result. Never claim a test passed that you did not run. Never delete or weaken tests to pass.
@@ -57,7 +55,10 @@ to read and explain every line. Write code a strong junior engineer can follow.
 - Work only on your task branch / worktree. Small, focused commits with clear messages.
 - Commit author must be `MortyYJT <MortyYJT@users.noreply.github.com>`. Never write a real name.
 - Never commit secrets, `.env` files, or absolute local paths.
-- Do not merge to `main`; the lead merges after review.
+- Only the lead pushes task branches and opens, updates or merges their PRs into
+  `main`. Never push directly to `main`, force push or bypass branch rules.
+- Keep local evidence and design handoffs private. This work excludes deployment,
+  live data changes, external email, purchases and resume changes.
 
 ## Final report format (required)
 End every task with:
