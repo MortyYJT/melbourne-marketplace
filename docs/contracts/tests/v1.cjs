@@ -13,23 +13,93 @@ assert.equal(api.servers[0].url, '/api/v1');
 assert.equal(byId.size, operations.length);
 assert.equal(operations.length, 44);
 assert.deepEqual(api.security, [{Bearer: []}]);
+// Pin the client-facing identity independently of the OpenAPI operation count.
+const routes = {
+  register: 'POST /auth/register',
+  login: 'POST /auth/login',
+  refresh: 'POST /auth/refresh',
+  logout: 'POST /auth/logout',
+  me: 'GET /users/me',
+  updateMe: 'PATCH /users/me',
+  myRisk: 'GET /users/me/risk',
+  myContacts: 'GET /users/me/contacts',
+  setContact: 'PUT /users/me/contacts/{channel}',
+  deleteContact: 'DELETE /users/me/contacts/{channel}',
+  categories: 'GET /categories',
+  suburbs: 'GET /suburbs',
+  uploadPhoto: 'POST /photos',
+  listListings: 'GET /listings',
+  createListing: 'POST /listings',
+  searchListings: 'GET /search/listings',
+  myListings: 'GET /listings/mine',
+  listing: 'GET /listings/{id}',
+  editListing: 'PATCH /listings/{id}',
+  publish: 'POST /listings/{id}/publish',
+  unpublish: 'POST /listings/{id}/unpublish',
+  renew: 'POST /listings/{id}/renew',
+  markSold: 'POST /listings/{id}/mark-sold',
+  favorites: 'GET /favorites',
+  favorite: 'PUT /favorites/{listingId}',
+  unfavorite: 'DELETE /favorites/{listingId}',
+  submitOffer: 'POST /listings/{id}/offers',
+  listingOffers: 'GET /listings/{id}/offers',
+  myOffers: 'GET /offers/mine',
+  offer: 'GET /offers/{id}',
+  addRound: 'POST /offers/{id}/rounds',
+  withdraw: 'POST /offers/{id}/withdraw',
+  reject: 'POST /offers/{id}/reject',
+  accept: 'POST /offers/{id}/accept',
+  myTrades: 'GET /trades/mine',
+  trade: 'GET /trades/{id}',
+  confirmReservation: 'POST /trades/{id}/confirm-reservation',
+  decline: 'POST /trades/{id}/decline',
+  cancel: 'POST /trades/{id}/cancel',
+  complete: 'POST /trades/{id}/confirm-completion',
+  tradeContacts: 'GET /trades/{id}/contacts',
+  replaceGrants: 'PUT /trades/{id}/contacts',
+  notifications: 'GET /notifications',
+  readNotification: 'PUT /notifications/{id}/read',
+};
+const guestReads = new Set(['categories', 'suburbs', 'listListings', 'searchListings', 'listing']);
+function securityFor(id) {
+  if (guestReads.has(id)) return [{}, {Bearer: []}];
+  if (id === 'register' || id === 'login') return [];
+  if (id === 'refresh') return [{Refresh: [], CSRF: []}];
+  if (id === 'logout') return [{Bearer: [], Refresh: [], CSRF: []}];
+  return [{Bearer: []}];
+}
+
+assert.equal(Object.keys(routes).length, operations.length);
 for (const [url, methods] of Object.entries(api.paths)) {
-  if (methods.post && !url.startsWith('/auth/')) {
-    const key = methods.post.parameters.find(p => p.name === 'Idempotency-Key');
-    assert.ok(key?.required && key.in === 'header', url);
+  for (const [verb, op] of Object.entries(methods)) {
+    const id = op.operationId;
+    assert.equal(routes[id], verb.toUpperCase() + ' ' + url);
+    assert.deepEqual(op.security === undefined ? api.security : op.security, securityFor(id), id);
+    if ((verb === 'post' && !url.startsWith('/auth/')) || id === 'editListing') {
+      const key = op.parameters?.find(p => p.name === 'Idempotency-Key');
+      assert.ok(key?.required === true && key.in === 'header', id);
+    }
   }
 }
+
 function checkBody(document, body) {
   const schema = document.content['application/json'].schema;
   const validate = ajv.compile({components: api.components, ...schema});
   assert.ok(validate(body), ajv.errorsText(validate.errors));
 }
 const examples = require('../v1/http.examples.json');
+assert.deepEqual(examples.map(e => e.operationId).sort(), ['accept', 'confirmReservation', 'submitOffer']);
 for (const example of examples) {
   const op = byId.get(example.operationId);
   checkBody(op.requestBody, example.request);
   checkBody(op.responses[201] ?? op.responses[200], example.response);
 }
+
+// A stale screen must identify the round it displayed, even if its amount still matches.
+const accept = examples.find(e => e.operationId === 'accept');
+const withoutRound = {...accept.request};
+delete withoutRound.expectedRound;
+assert.throws(() => checkBody(byId.get('accept').requestBody, withoutRound), /expectedRound/);
 
 const schema = require('../v1/events.schema.json');
 const events = require('../v1/events.examples.json');

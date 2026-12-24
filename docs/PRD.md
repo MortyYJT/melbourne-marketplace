@@ -101,7 +101,7 @@ Flag the sixth in a rolling 30-day window and clear at five or fewer. Show count
 reasons and recovery criteria to the owner. Show only a factual indicator to the
 counterparty. Never block or demote the user for this flag.
 
-Deliver 25 notification categories in-app. Sixteen also qualify for email to the
+Deliver all [25 notification categories](testing/v1-notifications.md) in-app. Sixteen also qualify for email to the
 account address. Only initial offers and counteroffers may be batched. Deduplicate
 by recipient and business node. Retain first read time, check current authorization
 on deep links and suppress stale reminders. Mail failures cannot undo a trade.
@@ -109,6 +109,9 @@ on deep links and suppress stale reminders. Mail failures cannot undo a trade.
 ## P7 and P8. Acceptance
 
 Use the [release gates](ROADMAP.md) for the 34 scenarios and nine experiments.
-Treat 100,000 registered accounts, 30,000 monthly active users and a daily peak
-of 30,000 active users as capacity assumptions. The long-term availability target
+Treat 100,000 registered accounts, 30,000 monthly active users, 10,000 daily
+active users and 5,000 additional daily guests as capacity assumptions. Model up
+to 30,000 active users on a peak day. A normal day includes 455,000 reads and
+7,330 writes, totaling 462,330 core API requests excluding images, static
+resources and internal jobs. The long-term availability target
 is 99.5%. Short load tests cannot establish long-term availability.

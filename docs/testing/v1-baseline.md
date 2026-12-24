@@ -1,8 +1,8 @@
 # Original build and migration inventory
 
 Inspect the sources at `9993a57` in a clean worktree. Use JDK 21, the Maven
-wrapper, Docker and Node.js 22 or later. The compatibility profile and extra
-broker tests have separate entry points. Isolate fixed test ports and use only
+wrapper, Docker and Node.js 22 or later. Ordinary verification includes `OutboxMqIT`. The
+extended lost-acknowledgment scenario requires the `concurrency-mq` profile. Isolate fixed test ports and use only
 disposable stores. Keep this reference even when the original files are retired.
 
 ```sh
@@ -18,7 +18,7 @@ node docs/contracts/tests/trade-cases.cjs
 ```
 
 The 92 trade contract assertions cover schema and structure. Default verification
-does not run every experiment. The separate `OutboxMqIT` test stops its own broker,
+does not run every experiment. The default `OutboxMqIT` test stops its own broker,
 checks the pending row, restarts the broker and advances a retry. Its assertions
 cover delivery and trace propagation through the old projection. The accelerated
 retry cannot establish a recovery percentile.
@@ -56,3 +56,12 @@ The original deployment and data stay untouched. Recreate the old build from
 its commit for comparison. Keep replacement coverage for each retained invariant
 before removing its old tests. Use synthetic data and separate namespaces for
 new installations, broker groups, caches and private storage.
+
+## T09 retirement audit
+
+Trace the final disposition of each fixture, sample dataset, Flyway migration,
+environment variable, workflow, API, error code and event definition. Compare
+the dependency tree with the packaged application. Distinguish direct use from
+a library retained transitively by an active component. Keep required third-party
+notices. Check startup entry points, monitoring, credentials, object keys,
+consumer groups, cache namespaces and public routing on an isolated installation.

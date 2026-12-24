@@ -23,6 +23,8 @@ a reproducible test record, independent counterexamples and a rollback note.
 - T03 crosses deadlines while waiting for locks, injects failed commits, replays
   old messages and reconciles simultaneous cleanup and acceptance.
 - T04 sustains 300 mixed requests per second for ten minutes on two replicas.
+  Within that total, target about 123 detail requests, 39 searches and five
+  business writes per second. Seed scheduled expiry work separately.
   P95 limits are 200 ms for detail, 300 ms for search and 500 ms for trade writes.
   Unexpected errors must stay at or below 0.5%.
 - T05 cuts MQ immediately after a scan and expires 1,000 reservations together.
