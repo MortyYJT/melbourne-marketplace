@@ -24,11 +24,13 @@ class ListingController {
     private final ListingDetails details;
     private final ListingCommands commands;
     private final UserAccounts accounts;
+    private final OfferSubmission offers;
 
-    ListingController(ListingCommands commands, UserAccounts accounts, ListingDetails details) {
+    ListingController(ListingCommands commands, UserAccounts accounts, ListingDetails details, OfferSubmission offers) {
         this.details = details;
         this.commands = commands;
         this.accounts = accounts;
+        this.offers = offers;
     }
 
     @GetMapping(DETAIL)
@@ -42,13 +44,13 @@ class ListingController {
     @ResponseStatus(HttpStatus.CREATED)
     ListingCommands.Result create(@AuthenticationPrincipal Jwt access, HttpServletRequest request,
                                 @RequestBody JsonNode body) {
-        return commands.create(seller(access), CommandHttp.requestKey(request), DraftRequest.parse(body));
+        return commands.create(actor(access), CommandHttp.requestKey(request), DraftRequest.parse(body));
     }
 
     @PatchMapping(PATH + "/{id}")
     ListingCommands.Result edit(@AuthenticationPrincipal Jwt access, @PathVariable String id,
                               HttpServletRequest request, HttpServletResponse response, @RequestBody JsonNode body) {
-        return commands.edit(seller(access), CommandHttp.requestKey(request), DraftRequest.uuid(id), DraftRequest.patch(body),
+        return commands.edit(actor(access), CommandHttp.requestKey(request), DraftRequest.uuid(id), DraftRequest.patch(body),
                 response.getHeader(CorrelationIdFilter.HEADER));
     }
 
@@ -58,12 +60,20 @@ class ListingController {
                                        HttpServletResponse response, @RequestBody JsonNode body) {
         var target = new ListingCommands.Target(DraftRequest.uuid(id), DraftRequest.expectedReadVersion(body),
                 response.getHeader(CorrelationIdFilter.HEADER));
-        return commands.transition(seller(access), CommandHttp.requestKey(request), action, target);
+        return commands.transition(actor(access), CommandHttp.requestKey(request), action, target);
     }
 
-    private UUID seller(Jwt access) {
-        var seller = UUID.fromString(access.getSubject());
-        if (accounts.account(seller).isEmpty()) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
-        return seller;
+    @PostMapping(PATH + "/{id}/offers")
+    @ResponseStatus(HttpStatus.CREATED)
+    OfferSubmission.Result submit(@AuthenticationPrincipal Jwt access, @PathVariable String id,
+                                  HttpServletRequest request, HttpServletResponse response, @RequestBody JsonNode body) {
+        return offers.submit(actor(access), CommandHttp.requestKey(request), DraftRequest.uuid(id),
+                OfferRequest.parse(body), response.getHeader(CorrelationIdFilter.HEADER));
+    }
+
+    private UUID actor(Jwt access) {
+        var subject = UUID.fromString(access.getSubject());
+        if (accounts.account(subject).isEmpty()) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
+        return subject;
     }
 }

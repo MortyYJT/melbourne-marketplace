@@ -38,7 +38,7 @@ final class DraftRequest {
         return version(body.get("expectedReadVersion"));
     }
 
-    private static long version(JsonNode value) {
+    static long version(JsonNode value) {
         if (value == null || !value.isIntegralNumber()) throw malformed();
         if (!value.canConvertToLong() || value.longValue() < 1) throw invalid();
         return value.longValue();
@@ -100,7 +100,7 @@ final class DraftRequest {
         return UUID.fromString(value);
     }
 
-    private static Long cents(JsonNode node) {
+    static Long cents(JsonNode node) {
         if (node == null) return null;
         if (!node.isIntegralNumber()) throw malformed();
         if (!node.canConvertToLong() || node.longValue() < 0 || node.longValue() > 9007199254740991L) {
