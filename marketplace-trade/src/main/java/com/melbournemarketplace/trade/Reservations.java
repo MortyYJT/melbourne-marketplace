@@ -57,7 +57,7 @@ public interface Reservations {
     List<String> granted(UUID trade, UUID owner);
 
     record Active(UUID id, UUID offerId, UUID buyerId, UUID sellerId, long listingVersionNo,
-                  long version, int acceptedRound, String status, Instant reservationDueAt) {}
+                  long version, int acceptedRound, String status, Instant reservationDueAt, Instant reservedAt) {}
 
     // The listing pointer is locked. Acquire the old selection and proposed offer in one ordered query.
     @Select("""
@@ -70,7 +70,7 @@ public interface Reservations {
 
     @Select("""
             SELECT t.id,t.offer_id,t.buyer_id,t.seller_id,t.listing_version_no,t.version,t.accepted_round,
-                   t.status,t.reservation_due_at
+                   t.status,t.reservation_due_at,t.reserved_at
             FROM trades t JOIN offer_rounds r ON r.offer_id=t.offer_id AND r.round_no=t.accepted_round
             WHERE t.listing_id=#{listing} AND t.id=#{trade} AND t.amount_cents=r.amount_cents AND r.actor_id=t.buyer_id
             FOR UPDATE OF t
@@ -107,4 +107,20 @@ public interface Reservations {
                     #{source},'RESERVATION_TIMEOUT',#{trace},#{now})
             """)
     void expired(UUID trade, long version, String source, String trace, Instant now);
+
+    @Update("""
+            UPDATE trades SET status='CANCELLED',version=version+1,ended_at=#{now},updated_at=#{now},
+                              end_actor_id=#{actor},end_reason=#{code}
+            WHERE id=#{active.id} AND version=#{active.version} AND status=#{active.status}
+              AND (status='RESERVED' OR (status='PENDING_CONFIRMATION' AND reservation_due_at>#{now}))
+            """)
+    int cancel(Active active, UUID actor, String code, Instant now);
+
+    @Insert("""
+            INSERT INTO trade_status_history(trade_id,trade_version,from_status,to_status,action,actor_type,
+                                             actor_id,trigger_source,reason,correlation_id,occurred_at)
+            VALUES (#{active.id},#{active.version}+1,#{active.status},'CANCELLED',#{action},#{role},
+                    #{actor},'HTTP',#{reason},#{trace},#{now})
+            """)
+    void cancelled(Active active, String action, String role, UUID actor, String reason, String trace, Instant now);
 }

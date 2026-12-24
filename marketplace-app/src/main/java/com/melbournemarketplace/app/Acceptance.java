@@ -129,7 +129,7 @@ final class Acceptance {
         reminders.retireThrough(stock.id(), stock.expiryGeneration());
         outbox.listingEventAt(Ids.newId(), stock.id(), stock.contentVersion(), stock.readVersion() + 1,
                 stock.expiryGeneration() + 1, "ListingChanged", "RESERVED", trace, now);
-        events.transition(Ids.newId(), trade, stock.id(), 1, "ReservationCreated", "PENDING_CONFIRMATION", trace, now);
+        events.transition(Ids.newId(), trade, stock.id(), 1, "ReservationCreated", "PENDING_CONFIRMATION", null, trace, now);
         events.check(Ids.newId(), trade, stock.id(), due, trace, now);
         var job = Ids.newId();
         events.reminder(job, trade, due.minus(lead), due, now);

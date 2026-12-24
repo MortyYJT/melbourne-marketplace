@@ -90,17 +90,22 @@ public class ReservationExpiry {
         var version = active.version() + 1;
         trades.expired(active.id(), version, source, trace, now);
         events.retire(active.id());
-        events.transition(Ids.newId(), active.id(), stock.id(), version, "ReservationEnded", "EXPIRED", trace, now);
+        events.transition(Ids.newId(), active.id(), stock.id(), version, "ReservationEnded", "EXPIRED",
+                "RESERVATION_TIMEOUT", trace, now);
         return true;
     }
 
     void resume(Stock stock, Instant now, String trace) {
+        resume(stock, now, trace, "RESERVATION_EXPIRED");
+    }
+
+    void resume(Stock stock, Instant now, String trace, String reason) {
         var expires = now.plus(stock.remainingUs(), ChronoUnit.MICROS);
         if (listings.resume(stock, expires, now) != 1) throw inconsistent();
         long generation = stock.expiryGeneration() + 1;
         long read = stock.readVersion() + 1;
         outbox.listingEventAt(Ids.newId(), stock.id(), stock.contentVersion(), read, generation,
-                "ListingChanged", "RESERVATION_EXPIRED", trace, now);
+                "ListingChanged", reason, trace, now);
         var at = expires.minus(lead);
         if (at.isBefore(now)) return;
         var job = Ids.newId();

@@ -14,10 +14,12 @@ public interface ReservationEvents {
             INSERT INTO outbox(event_id,aggregate_id,aggregate_type,aggregate_version,event_type,payload,
                                correlation_id,status,occurred_at,next_attempt_at)
             VALUES(#{event},#{trade},'TRADE',#{version},#{type},
-                   jsonb_build_object('tradeId',#{trade},'listingId',#{listing},'status',#{status},'version',#{version}),
+                   jsonb_strip_nulls(jsonb_build_object('tradeId',#{trade},'listingId',#{listing},'status',#{status},
+                       'version',#{version},'reason',#{reason}::text)),
                    #{trace},'PENDING',#{now},#{now})
             """)
-    void transition(UUID event, UUID trade, UUID listing, long version, String type, String status, String trace, Instant now);
+    void transition(UUID event, UUID trade, UUID listing, long version, String type, String status,
+                    String reason, String trace, Instant now);
 
     @Insert("""
             INSERT INTO outbox(event_id,aggregate_id,aggregate_type,aggregate_version,event_type,payload,
@@ -45,14 +47,14 @@ public interface ReservationEvents {
     @Select("""
             SELECT id FROM reminder_jobs WHERE status IN ('PENDING','PROCESSING','FAILED') AND
                 ((subject_type='LISTING' AND subject_id=#{listing} AND node='LISTING_LAST_3D' AND generation<=#{generation})
-                 OR (subject_type='TRADE' AND subject_id=#{trade} AND node='RESERVATION_LAST_2H'))
+                 OR (subject_type='TRADE' AND subject_id=#{trade} AND node IN ('RESERVATION_LAST_2H','RESERVED_DAY_3','RESERVED_DAY_7')))
             ORDER BY id FOR UPDATE
             """)
     List<UUID> lockJobs(UUID listing, long generation, UUID trade);
 
     @Update("""
             UPDATE reminder_jobs SET status='SKIPPED',lease_owner=NULL,lease_until=NULL,next_attempt_at=NULL
-            WHERE subject_type='TRADE' AND subject_id=#{trade} AND node='RESERVATION_LAST_2H'
+            WHERE subject_type='TRADE' AND subject_id=#{trade} AND node IN ('RESERVATION_LAST_2H','RESERVED_DAY_3','RESERVED_DAY_7')
               AND status IN ('PENDING','PROCESSING','FAILED')
             """)
     void retire(UUID trade);

@@ -87,7 +87,7 @@ final class ReservationConfirmation {
         trades.grant(trade, active.buyerId(), request.contactChannels(), now);
         trades.confirmed(trade, version, active.buyerId(), trace, now);
         events.retire(trade);
-        events.transition(Ids.newId(), trade, stock.id(), version, "ReservationConfirmed", "RESERVED", trace, now);
+        events.transition(Ids.newId(), trade, stock.id(), version, "ReservationConfirmed", "RESERVED", null, trace, now);
         schedule(trade, version, "RESERVED_DAY_3", now.plus(dayThree), trace, now);
         schedule(trade, version, "RESERVED_DAY_7", now.plus(daySeven), trace, now);
         return new Decision(new Result(trade, "RESERVED", version, active.reservationDueAt(), now), null);
