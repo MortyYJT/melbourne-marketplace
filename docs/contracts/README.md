@@ -19,7 +19,17 @@ The checks cover operation identity, idempotency headers, sample payloads and
 scheduled envelope consistency. Runtime tests must independently verify access
 control, database constraints and the effect of replays.
 
+### Cutover boundary
+
+The rebuild reuses `/api/v1` in a fresh environment. The older compatibility
+policy below applies only to the service contracts at `9993a57`. Even where a
+route has the same name, authorization, fields and effects may have changed.
+Keep old clients, sessions, cache keys, databases, broker groups and image
+paths isolated. Switch the browser and API together in any cutover rehearsal.
+
 ## Earlier service contracts at `9993a57`
+
+Everything below records the historical build for regression comparison.
 
 | File | Purpose |
 | --- | --- |
@@ -39,7 +49,7 @@ Auth and revocation decisions come from ADR-004; keyed-idempotency scope comes f
 The JWKS operation is marked `x-internal: true` and must be excluded from public gateway
 routing even though it appears in the same source contract.
 
-## Versioning
+### Versioning
 
 - Within `/api/v1`, make additive, backward-compatible changes only. New optional response
   fields, optional request fields, and new endpoints are examples. Clients should tolerate
@@ -61,7 +71,7 @@ routing even though it appears in the same source contract.
   properties even where the current schema lists a closed view. This preserves additive
   response evolution without permitting clients to modify protected profile fields.
 
-## Validation
+### Validation
 
 Run from the repository root:
 
@@ -73,7 +83,7 @@ The password schema counts characters, while BCrypt's limit counts UTF-8 bytes. 
 validation must enforce both the 8–72 character policy and the 72-byte maximum, rejecting
 oversized passwords rather than truncating them.
 
-## M2-01 contract decisions approved by lead (2026-12-01)
+### M2-01 contract decisions approved by lead (2026-12-01)
 
 The eight decisions below are lead-approved, including revised decision 6. Independent contract
 review is still required before implementation. These contracts are not a deployment claim.
@@ -144,7 +154,7 @@ summary. The following fill gaps in the PRD/ADRs with the approved P0 choices:
    consumers do not reject unknown additive fields solely because this current producer schema
    lists a closed object. No price or address data is carried by this event.
 
-### Trade eligibility response to public outcome
+#### Trade eligibility response to public outcome
 
 | Trade result | Public result | Existing Listing row |
 | --- | --- | --- |
@@ -167,7 +177,7 @@ to that same 409 code. After Trade's 24h result retention, the same frozen retry
 final VERSION_CONFLICT even if originally applied. That conflict does not prove the original
 command had no effect: expectedVersion prevents a second apply and the event repairs projection.
 
-### Implementation notes for M2-02 and M2-03
+#### Implementation notes for M2-02 and M2-03
 
 - **M2-02:** public listing GET and browse authenticate a supplied bearer token, including the
   gateway denylist check; otherwise treat the request as anonymous. Invalid/revoked bearers
@@ -179,7 +189,7 @@ command had no effect: expectedVersion prevents a second apply and the event rep
   in the same row; no extra journal. A lapsed lease permits only same-key reclaim, not a competing
   mutation or 24h cleanup. Trade inserts its internal idempotency row in its business transaction.
 
-### State mapping and races
+#### State mapping and races
 
 | Trade authority | Listing public projection |
 | --- | --- |
@@ -211,7 +221,7 @@ lease-lapsed IN_PROGRESS rows, clear them from projections, or allow another int
 expiry. Trade rolls back its idempotency row with the business transaction on crash. Metadata price edits never rewrite Trade's monetary
 snapshots (INV-08). No cross-service transaction or database access.
 
-### Contract validation
+#### Contract validation
 
 ```sh
 npx --yes @redocly/cli lint docs/contracts/user-api.yaml docs/contracts/listing-api.yaml docs/contracts/tradable-listings-api.yaml
@@ -222,7 +232,7 @@ Independent review must verify the approved decisions above before M2-02/M2-03 o
 implementation. The M2 Trade stub must implement the same authority/error/version/command
 contract; it must not turn every publish/unpublish into an unconditional success.
 
-## M3-00 — decisions approved by lead (2026-12-02)
+### M3-00 — decisions approved by lead (2026-12-02)
 
 The M3 files extend the accepted M2 authority protocol without changing it and
 gate M3 implementation. ADR-003 supplies the four Trade states; the following
@@ -253,7 +263,7 @@ without a simulation while the expiry worker converges to CANCELLED. These are
 not new asynchronous trade states. The expiry signal is deliberately a guarded
 trigger rather than a full progress snapshot; its minimal fields follow ADR-003.
 
-### M3 handoff and checks
+#### M3 handoff and checks
 
 All public trade routes authenticate bearer tokens and return no-store. Scope
 reads by the JWT participant before filters; wrong-role participants receive 403,
