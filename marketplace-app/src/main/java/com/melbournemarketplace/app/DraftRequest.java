@@ -1,6 +1,7 @@
 package com.melbournemarketplace.app;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.melbournemarketplace.listing.Draft;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -23,13 +24,32 @@ final class DraftRequest {
 
     private DraftRequest() {}
 
+    record Patch(long expectedVersion, Draft fields) {}
+
+    static Patch patch(JsonNode body) {
+        if (!(body instanceof ObjectNode object)) throw malformed();
+        var fields = object.deepCopy();
+        var version = fields.remove("expectedContentVersion");
+        if (version == null || !version.isIntegralNumber()) throw malformed();
+        if (!version.canConvertToLong() || version.longValue() < 1) throw invalid();
+        return new Patch(version.longValue(), parse(fields, true));
+    }
+
     static Draft parse(JsonNode body) {
+        return parse(body, false);
+    }
+
+    static void validatePrice(String mode, Long price) {
+        if (mode != null && price != null && mode.equals("FREE") != (price == 0)) throw invalid();
+    }
+
+    private static Draft parse(JsonNode body, boolean sparse) {
         if (!body.isObject() || body.properties().stream().anyMatch(f -> !FIELDS.contains(f.getKey()))) {
             throw malformed();
         }
         var mode = option(body.get("priceMode"), PRICES);
         var price = cents(body.get("priceCents"));
-        if (mode != null && price != null && mode.equals("FREE") != (price == 0)) throw invalid();
+        validatePrice(mode, price);
 
         var modes = new ArrayList<String>();
         for (var item : array(body.get("deliveryModes"), 3)) {
@@ -45,9 +65,10 @@ final class DraftRequest {
         }
         return new Draft(text(body.get("title")), text(body.get("description")), uuid(body.get("categoryId")),
                 uuid(body.get("suburbId")), mode, price, option(body.get("appearance"), APPEARANCES),
-                option(body.get("functionStatus"), FUNCTIONS), text(body.get("functionNote")), List.copyOf(modes),
+                option(body.get("functionStatus"), FUNCTIONS), text(body.get("functionNote")),
+                sparse && !body.has("deliveryModes") ? null : List.copyOf(modes),
                 text(body.get("brand")), text(body.get("model")), cents(body.get("originalPriceCents")),
-                List.copyOf(photos));
+                sparse && !body.has("photoIds") ? null : List.copyOf(photos));
     }
 
     private static Iterable<JsonNode> array(JsonNode node, int limit) {
@@ -59,10 +80,15 @@ final class DraftRequest {
 
     private static UUID uuid(JsonNode node) {
         if (node == null) return null;
-        if (!node.isTextual() || !node.textValue().matches("[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}")) {
+        if (!node.isTextual()) throw malformed();
+        return uuid(node.textValue());
+    }
+
+    static UUID uuid(String value) {
+        if (!value.matches("[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}")) {
             throw malformed();
         }
-        return UUID.fromString(node.textValue());
+        return UUID.fromString(value);
     }
 
     private static Long cents(JsonNode node) {

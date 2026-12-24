@@ -10,6 +10,32 @@ import org.apache.ibatis.annotations.Update;
 
 @Mapper
 public interface DraftListings {
+    record State(String status, long contentVersion, long readVersion, long expiryGeneration) {}
+
+    @Select("""
+            SELECT status, content_version, read_version, expiry_generation FROM listings
+            WHERE id=#{listing} AND seller_id=#{seller} FOR UPDATE
+            """)
+    Optional<State> lockOwned(UUID listing, UUID seller);
+
+    @Select("""
+            SELECT json_build_object(
+                'title', title, 'description', description, 'categoryId', category_id, 'suburbId', suburb_id,
+                'priceMode', price_mode, 'priceCents', price_cents, 'appearance', appearance,
+                'functionStatus', function_status, 'functionNote', function_note, 'deliveryModes', delivery_modes,
+                'brand', brand, 'model', model, 'originalPriceCents', original_price_cents,
+                'photoIds', ARRAY(SELECT photo_id FROM listing_version_images
+                    WHERE listing_id=#{listing} AND version_no=#{version} ORDER BY position))::text
+            FROM listing_versions WHERE listing_id=#{listing} AND version_no=#{version}
+            """)
+    String content(UUID listing, long version);
+
+    @Update("""
+            UPDATE listings SET content_version=content_version+1, read_version=read_version+1,
+                updated_at=clock_timestamp() WHERE id=#{listing}
+            """)
+    void advance(UUID listing);
+
     @Select("SELECT EXISTS(SELECT FROM listings WHERE id=#{listing} AND seller_id=#{seller})")
     boolean ownedBy(UUID listing, UUID seller);
 
@@ -30,13 +56,13 @@ public interface DraftListings {
             INSERT INTO listing_versions(listing_id,version_no,title,description,category_id,suburb_id,
                     price_mode,price_cents,appearance,function_status,function_note,delivery_modes,
                     brand,model,original_price_cents)
-            VALUES (#{listing},1,#{d.title},#{d.description},#{d.categoryId},#{d.suburbId},
+            VALUES (#{listing},#{version},#{d.title},#{d.description},#{d.categoryId},#{d.suburbId},
                     #{d.priceMode},#{d.priceCents},#{d.appearance},#{d.functionStatus},#{d.functionNote},
                     ARRAY[<foreach collection="d.deliveryModes" item="mode" separator=",">#{mode}</foreach>]::text[],
                     #{d.brand},#{d.model},#{d.originalPriceCents})
             </script>
             """)
-    void firstVersion(UUID listing, Draft d);
+    void insertVersion(UUID listing, long version, Draft d);
 
     String PHOTO_IDS = """
             <foreach collection="ids" item="photo" open="(" close=")" separator=",">#{photo}</foreach>
@@ -48,17 +74,42 @@ public interface DraftListings {
             """ + PHOTO_IDS + " ORDER BY id FOR UPDATE</script>")
     List<UUID> lockPhotos(UUID seller, List<UUID> ids);
 
-    @Update("""
+    @Select("""
             <script>
-            UPDATE photos SET image_cleanup_at=NULL,thumb_cleanup_at=NULL
+            SELECT count(*) FROM photos
             WHERE owner_id=#{seller} AND image_status='READY' AND thumb_status='READY'
               AND ready_at &lt;= clock_timestamp() AND id IN
             """ + PHOTO_IDS + "</script>")
-    int retainReadyPhotos(UUID seller, List<UUID> ids);
+    int readyCount(UUID seller, List<UUID> ids);
+
+    @Update("""
+            <script>
+            UPDATE photos SET image_cleanup_at=NULL,thumb_cleanup_at=NULL
+            WHERE owner_id=#{seller} AND (image_cleanup_at IS NOT NULL OR thumb_cleanup_at IS NOT NULL)
+              AND id IN
+            """ + PHOTO_IDS + "</script>")
+    void retainPhotos(UUID seller, List<UUID> ids);
 
     @Insert("""
             INSERT INTO listing_version_images(listing_id,version_no,photo_id,position)
-            VALUES (#{listing},1,#{photo},#{position})
+            VALUES (#{listing},#{version},#{photo},#{position})
             """)
-    void bind(UUID listing, UUID photo, int position);
+    void bind(UUID listing, long version, UUID photo, int position);
+
+    @Update("""
+            UPDATE listing_version_images SET superseded_at=statement_timestamp()
+            WHERE listing_id=#{listing} AND version_no=#{version} AND superseded_at IS NULL
+            """)
+    void supersede(UUID listing, long version);
+
+    // Candidate times only. Cleanup must recheck all uses, including sales and historical offer covers.
+    @Update("""
+            UPDATE photos p SET image_cleanup_at=greatest(p.image_cleanup_at, i.superseded_at+interval '60 days'),
+                                 thumb_cleanup_at=greatest(p.thumb_cleanup_at, i.superseded_at+interval '60 days')
+            FROM listing_version_images i
+            WHERE i.listing_id=#{listing} AND i.version_no=#{version} AND p.id=i.photo_id
+              AND NOT EXISTS (SELECT FROM listing_version_images active
+                              WHERE active.photo_id=p.id AND active.superseded_at IS NULL)
+            """)
+    void markHistoricalCandidates(UUID listing, long version);
 }
