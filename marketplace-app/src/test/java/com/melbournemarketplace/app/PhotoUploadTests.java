@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.github.dockerjava.api.model.ExposedPort;
 import com.github.dockerjava.api.model.PortBinding;
 import com.github.dockerjava.api.model.Ports;
@@ -16,12 +17,15 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
+import java.time.Duration;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import javax.imageio.ImageIO;
 import javax.imageio.stream.MemoryCacheImageInputStream;
+import java.util.concurrent.Executors;
+import org.awaitility.Awaitility;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -225,5 +229,91 @@ class PhotoUploadTests extends PhotoHttpSupport {
         var row = jdbc.queryForMap("SELECT object_key,thumb_key FROM photos WHERE owner_id=?", owner);
         checkObject(row.get("object_key").toString(), 32, marker);
         checkObject(row.get("thumb_key").toString(), 32, marker);
+    }
+
+    @Test
+    void signsOnlyReadyVariantsOfCurrentPhotosInDisplayOrder() throws Exception {
+        var first = uploadPair(90, 45);
+        var second = uploadPair(120, 60);
+        var draft = created(json.writeValueAsString(Map.of("photoIds", List.of(second, first))), key);
+        var listing = draft.get("listingId").asText();
+        var detail = detail(listing);
+        assertThat(detail.get("images").size()).isEqualTo(2);
+        checkSigned(detail.get("cover"), second, 60);
+        checkSigned(detail.get("images").get(0), second, 120);
+        checkSigned(detail.get("images").get(1), first, 90);
+        jdbc.update("UPDATE photos SET image_status='DELETING' WHERE id=?", second);
+        var thumbOnly = detail(listing);
+        checkSigned(thumbOnly.get("cover"), second, 60);
+        assertThat(thumbOnly.get("images").size()).isOne();
+        checkSigned(thumbOnly.get("images").get(0), first, 90);
+        jdbc.update("UPDATE photos SET image_status='READY',thumb_status='DELETING' WHERE id=?", second);
+        var noCover = detail(listing);
+        assertThat(noCover.has("cover")).isFalse();
+        checkSigned(noCover.get("images").get(0), second, 120);
+        jdbc.update("UPDATE listing_version_images SET superseded_at=now() WHERE photo_id=?", first);
+        assertThat(detail(listing).get("images").size()).isOne();
+    }
+
+    private UUID uploadPair(int width, int thumb) throws Exception {
+        var response = upload(access, jpeg(width, width), jpeg(thumb, thumb), UUID.randomUUID().toString());
+        return UUID.fromString(api.expect(response, 201).get("photoId").asText());
+    }
+
+    private JsonNode detail(String listing) throws Exception {
+        var request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/v1/listings/" + listing))
+                .header("Authorization", "Bearer " + access);
+        var response = api.send(request);
+        var body = api.expect(response, 200);
+        assertThat(response.headers().firstValue("Cache-Control")).contains("no-store");
+        assertThat(response.body().contains(SECRET)).isFalse();
+        return body;
+    }
+
+    private void checkSigned(JsonNode image, UUID id, int width) throws Exception {
+        assertThat(image.size()).isEqualTo(3);
+        assertThat(image.get("photoId").asText()).isEqualTo(id.toString());
+        var url = URI.create(image.get("url").asText());
+        assertThat(url.toString().startsWith(endpoint() + "/")).isTrue();
+        assertThat(url.getRawQuery().contains("X-Amz-Expires=300")).isTrue();
+        var stamp = java.util.Arrays.stream(url.getRawQuery().split("&"))
+                .filter(q -> q.startsWith("X-Amz-Date=")).findFirst().orElseThrow().substring(11);
+        var signed = java.time.OffsetDateTime.parse(stamp,
+                java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmssX")).toInstant();
+        assertThat(java.time.Instant.parse(image.get("expiresAt").asText())).isEqualTo(signed.plusSeconds(300));
+        try (var client = HttpClient.newBuilder().proxy(HttpClient.Builder.NO_PROXY).build()) {
+            var response = client.send(HttpRequest.newBuilder(url).GET().build(), HttpResponse.BodyHandlers.ofByteArray());
+            assertThat(response.statusCode()).isEqualTo(200);
+            var stream = new MemoryCacheImageInputStream(new ByteArrayInputStream(response.body()));
+            assertThat(ImageIO.read(stream).getWidth()).isEqualTo(width);
+        }
+    }
+
+    @Test
+    void aPhotoLockCanCarryTheGuestPastTheListingDeadline() throws Exception {
+        var photo = uploadPair(90, 45);
+        var draft = created(json.writeValueAsString(Map.of("photoIds", List.of(photo))), key);
+        var listing = UUID.fromString(draft.get("listingId").asText());
+        try (var pool = Executors.newVirtualThreadPerTaskExecutor();
+             var connection = jdbc.getDataSource().getConnection();
+             var lock = connection.prepareStatement("SELECT id FROM photos WHERE id=? FOR UPDATE")) {
+            connection.setAutoCommit(false);
+            lock.setObject(1, photo);
+            lock.executeQuery().close();
+            jdbc.update("""
+                    UPDATE listings SET status='AVAILABLE',published_at=now()-interval '1 day',
+                        expires_at=clock_timestamp()+interval '1 second' WHERE id=?
+                    """, listing);
+            var request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/v1/listings/" + listing));
+            var response = pool.submit(() -> api.send(request));
+            Awaitility.await().atMost(Duration.ofSeconds(5)).until(() -> jdbc.queryForObject("""
+                    SELECT EXISTS(SELECT FROM pg_stat_activity WHERE datname=current_database()
+                        AND wait_event_type='Lock' AND query LIKE '%JOIN photos%FOR SHARE%')
+                    """, Boolean.class));
+            Awaitility.await().atMost(Duration.ofSeconds(5)).until(() -> jdbc.queryForObject(
+                    "SELECT clock_timestamp()>=expires_at FROM listings WHERE id=?", Boolean.class, listing));
+            connection.commit();
+            error(response.get(), 404, "NOT_FOUND", false);
+        }
     }
 }

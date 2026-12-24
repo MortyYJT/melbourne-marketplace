@@ -87,7 +87,7 @@ final class DraftVersions {
         listings.retainPhotos(seller, draft.photoIds());
     }
 
-    private Draft content(UUID id, long version) {
+    Draft content(UUID id, long version) {
         try {
             return json.readValue(listings.content(id, version), Draft.class);
         } catch (JsonProcessingException failure) {

@@ -8,6 +8,7 @@ import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -19,12 +20,22 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 class ListingController {
     static final String PATH = "/api/v1/listings";
+    static final String DETAIL = PATH + "/{id:[0-9a-fA-F-]{36}}";
+    private final ListingDetails details;
     private final ListingCommands commands;
     private final UserAccounts accounts;
 
-    ListingController(ListingCommands commands, UserAccounts accounts) {
+    ListingController(ListingCommands commands, UserAccounts accounts, ListingDetails details) {
+        this.details = details;
         this.commands = commands;
         this.accounts = accounts;
+    }
+
+    @GetMapping(DETAIL)
+    JsonNode detail(@AuthenticationPrincipal Jwt access, @PathVariable String id, HttpServletResponse response) {
+        response.setHeader("Cache-Control", "no-store");
+        var viewer = access == null ? null : UUID.fromString(access.getSubject());
+        return details.read(DraftRequest.uuid(id), viewer);
     }
 
     @PostMapping(PATH)
