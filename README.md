@@ -19,7 +19,7 @@ java -version
 ```
 
 The root reactor builds seven modules. Only `marketplace-app` produces a Spring
-Boot executable. Four Flyway migrations create 26 tables on a fresh database.
+Boot executable. Flyway migrations create 26 tables on a fresh database.
 The tests cover concurrent startup, cross-module rollback, account sessions
 and changes to contact channels. See the [roadmap](docs/ROADMAP.md) for the
 remaining browser and release checks.
@@ -52,6 +52,13 @@ java -jar marketplace-app/target/marketplace-app-*.jar --server.address=127.0.0.
 A direct HTTP smoke test can verify that an anonymous request to
 `GET /api/v1/users/me` returns 401 without a session cookie. Browser testing
 of secure refresh cookies requires HTTPS at the configured origin.
+
+### Existing contact rows
+
+Migration V5 adds `contact_value_not_blank` with `NOT VALID`. PostgreSQL
+checks new and updated values immediately. Earlier rows are left intact.
+An existing blank value does not count toward a trade's contact coverage.
+The owner can replace or remove it without changing the original grant.
 
 ## Reproducing the earlier implementation
 
