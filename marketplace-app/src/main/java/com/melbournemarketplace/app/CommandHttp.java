@@ -15,7 +15,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestControllerAdvice(assignableTypes = {ListingController.class, PhotoController.class})
+@RestControllerAdvice(assignableTypes = {ListingController.class, PhotoController.class, CatalogController.class})
 final class CommandHttp {
     static String requestKey(HttpServletRequest request) {
         var keys = Collections.list(request.getHeaders("Idempotency-Key"));
@@ -27,12 +27,14 @@ final class CommandHttp {
 
     @ExceptionHandler({HttpMessageNotReadableException.class, InvalidMediaTypeException.class, Jpeg.Invalid.class,
             ResponseStatusException.class, DataAccessException.class, TransactionException.class, CommandClaims.Conflict.class})
-    ResponseEntity<?> failure(Exception failure, HttpServletResponse response) {
+    ResponseEntity<?> failure(Exception failure, HttpServletRequest request, HttpServletResponse response) {
         if (failure instanceof CommandClaims.Conflict conflict) {
             return error(response, 409, conflict.code, conflict.getMessage(), conflict.retryable);
         }
         if (failure instanceof DataAccessException || failure instanceof TransactionException) {
-            return error(response, 503, "DEPENDENCY_UNAVAILABLE", "Retry with the original request key.", true);
+            var message = request.getMethod().equals("GET")
+                    ? "Please retry later." : "Retry with the original request key.";
+            return error(response, 503, "DEPENDENCY_UNAVAILABLE", message, true);
         }
         if (failure instanceof Jpeg.Invalid) {
             return error(response, 422, "VALIDATION_FAILED", "Invalid JPEG or image limits.", false);
