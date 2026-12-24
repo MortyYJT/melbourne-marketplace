@@ -35,15 +35,18 @@ final class OfferSubmission {
     private final DraftListings listings;
     private final OfferSubmissions offers;
     private final Outbox outbox;
+    private final OfferExpiry expiry;
     private final ObjectMapper json;
     private final TransactionTemplate transaction;
 
     OfferSubmission(CommandClaims claims, CommandReceipts receipts, DraftListings listings,
-                    OfferSubmissions offers, Outbox outbox, ObjectMapper json, PlatformTransactionManager manager) {
+                    OfferSubmissions offers, Outbox outbox, OfferExpiry expiry, ObjectMapper json,
+                    PlatformTransactionManager manager) {
         this.claims = claims;
         this.receipts = receipts;
         this.listings = listings;
         this.offers = offers;
+        this.expiry = expiry;
         this.outbox = outbox;
         this.json = json;
         this.transaction = new TransactionTemplate(manager);
@@ -91,11 +94,8 @@ final class OfferSubmission {
         if (price.mode().equals("NEGOTIABLE") ? request.amountCents() <= 0 : request.amountCents() != price.cents()) {
             throw DraftRequest.invalid();
         }
-        if (waiting.isPresent()) {
-            var ended = offers.expire(waiting.get(), now).orElseThrow(() ->
-                    new Conflict("ACTIVE_OFFER_EXISTS", "An offer is already pending.", false));
-            outbox.offerExpired(ended.id(), ended.version(), ended.currentRound(), buyer, item.sellerId(),
-                    correlationId, now);
+        if (waiting.isPresent() && !expiry.expireLocked(waiting.get(), item.sellerId(), now, correlationId)) {
+            throw new Conflict("ACTIVE_OFFER_EXISTS", "An offer is already pending.", false);
         }
 
         var id = Ids.newId();
