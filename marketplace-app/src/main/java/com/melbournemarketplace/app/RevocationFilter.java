@@ -12,6 +12,7 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
 import org.springframework.web.filter.OncePerRequestFilter;
 
 final class RevocationFilter extends OncePerRequestFilter {
+    static final String PREFIX = "v1:auth:deny:";
     private final RedissonClient redis;
     private final AuthenticationErrors errors;
 
@@ -24,16 +25,19 @@ final class RevocationFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws IOException, ServletException {
         var authentication = SecurityContextHolder.getContext().getAuthentication();
-        if (authentication instanceof JwtAuthenticationToken token) {
-            try {
-                if (redis.getBucket("v1:auth:deny:" + token.getToken().getId()).isExists()) {
+        try {
+            if (authentication instanceof JwtAuthenticationToken token) {
+                if (redis.getBucket(PREFIX + token.getToken().getId()).isExists()) {
                     errors.unauthorized(response);
                     return;
                 }
-            } catch (RedisException unavailable) {
-                errors.unavailable(response);
-                return;
+            } else if (request.getServletPath().startsWith("/api/v1/auth/")) {
+                // Do not issue credentials when the deny list cannot be checked.
+                redis.getBucket(PREFIX + "probe").isExists();
             }
+        } catch (RedisException unavailable) {
+            errors.unavailable(response);
+            return;
         }
         chain.doFilter(request, response);
     }

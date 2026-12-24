@@ -3,13 +3,13 @@ package com.melbournemarketplace.app;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.melbournemarketplace.common.Ids;
-import com.melbournemarketplace.user.RefreshSessions;
 import com.melbournemarketplace.user.UserAccounts;
 import jakarta.validation.Validator;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import java.nio.charset.StandardCharsets;
 import java.util.UUID;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -31,18 +31,18 @@ class AuthController {
     private final UserAccounts users;
     private final PasswordEncoder passwords;
     private final Validator validator;
-    private final SessionTokens tokens;
-    private final RefreshSessions families;
+    private final SessionService sessions;
+    private final RefreshProof proof;
     private final TransactionTemplate transactions;
     private final String dummyHash;
 
-    AuthController(UserAccounts users, PasswordEncoder passwords, Validator validator, SessionTokens tokens,
-                   RefreshSessions families, TransactionTemplate transactions) {
+    AuthController(UserAccounts users, PasswordEncoder passwords, Validator validator, SessionService sessions,
+                   RefreshProof proof, TransactionTemplate transactions) {
         this.users = users;
         this.passwords = passwords;
         this.validator = validator;
-        this.tokens = tokens;
-        this.families = families;
+        this.sessions = sessions;
+        this.proof = proof;
         this.transactions = transactions;
         // Unknown accounts still pay the cost of a BCrypt comparison.
         this.dummyHash = passwords.encode(UUID.randomUUID().toString());
@@ -98,18 +98,26 @@ class AuthController {
         if (!passwords.matches(credentials.password(), hash) || login.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
         }
-        var user = login.get().userId();
-        var family = Ids.newId();
-        var refresh = SessionTokens.randomRefresh();
-        return transactions.execute(status -> {
-            families.create(family, user);
-            families.issue(family, SessionTokens.digest(refresh));
-            return session(user, family, refresh);
-        });
+        return session(sessions.open(login.get().userId()));
     }
 
-    private ResponseEntity<SessionTokens.Session> session(UUID user, UUID family, String refresh) {
-        return ResponseEntity.ok().header(HttpHeaders.SET_COOKIE, SessionTokens.cookie(refresh).toString())
-                .body(tokens.sign(user, family, refresh));
+    @PostMapping("/auth/refresh")
+    ResponseEntity<SessionTokens.Session> refresh(HttpServletRequest request) {
+        var issued = sessions.rotate(proof.verify(request))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
+        return session(issued);
+    }
+
+    @PostMapping("/auth/logout")
+    ResponseEntity<Void> logout(HttpServletRequest request, @AuthenticationPrincipal Jwt access) {
+        if (!sessions.logout(proof.verify(request), access)) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
+        }
+        return ResponseEntity.noContent().header(HttpHeaders.SET_COOKIE, SessionTokens.cookie("").toString()).build();
+    }
+
+    private ResponseEntity<SessionTokens.Session> session(SessionService.Issued issued) {
+        return ResponseEntity.ok().header(HttpHeaders.SET_COOKIE, SessionTokens.cookie(issued.refresh()).toString())
+                .body(issued.session());
     }
 }
