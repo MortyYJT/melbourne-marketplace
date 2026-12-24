@@ -16,7 +16,7 @@ record OfferRequest(long expectedContentVersion, long amountCents, String messag
         return new OfferRequest(version, amount, message(body.get("message")));
     }
 
-    private static String message(JsonNode node) {
+    static String message(JsonNode node) {
         if (node == null) return null;
         if (!node.isTextual()) throw DraftRequest.malformed();
         var text = node.textValue();

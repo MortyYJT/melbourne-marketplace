@@ -39,7 +39,7 @@ public class OfferExpiry {
         return current.get().due(now) && expireLocked(id, item.get().sellerId(), now, correlationId);
     }
 
-    // Both entry points already own the listing and offer locks. A reservation never pauses this clock.
+    // Callers already own the listing and offer locks. A reservation never pauses this clock.
     boolean expireLocked(UUID id, UUID seller, Instant now, String correlationId) {
         var ended = offers.expire(id, now);
         if (ended.isEmpty()) return false;
