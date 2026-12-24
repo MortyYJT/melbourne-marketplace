@@ -19,18 +19,39 @@ java -version
 ```
 
 The root reactor builds seven modules. Only `marketplace-app` produces a Spring
-Boot executable. The first migration creates the suburb and account tables.
-The application tests check the shared authentication context, successful
-writes across both modules and rollback on failure. The remaining schema and
-browser journeys have separate [acceptance gates](docs/ROADMAP.md).
+Boot executable. Four Flyway migrations create 26 tables on a fresh database.
+The tests cover concurrent startup, cross-module rollback, account sessions
+and changes to contact channels. See the [roadmap](docs/ROADMAP.md) for the
+remaining browser and release checks.
 
-For a standalone process, provide a private, isolated PostgreSQL database through
-`spring.datasource.url`, `spring.datasource.username` and
-`spring.datasource.password`. Configure `marketplace.auth.public-key` with the
-public key resource and `marketplace.auth.redis-address` with the authentication
-Redis URI. Use `marketplace.auth.redis-password` if required. Keep credentials
-outside the repository. Flyway runs on startup. Do not point this build at an
-existing installation.
+## Run the application locally
+
+Use an isolated PostgreSQL 17 database and a dedicated Redis 7.4 instance for
+authentication. Flyway runs at startup. Keep test credentials and key files
+outside the checkout. Do not connect to an existing installation.
+
+| Environment variable | Value |
+| --- | --- |
+| `SPRING_DATASOURCE_URL` | PostgreSQL JDBC URL for the disposable database |
+| `SPRING_DATASOURCE_USERNAME` | Database role with permission to apply migrations |
+| `SPRING_DATASOURCE_PASSWORD` | Password for that role |
+| `MARKETPLACE_AUTH_PUBLIC_KEY` | File URI for the RSA public key in X.509 PEM format |
+| `MARKETPLACE_AUTH_PRIVATE_KEY` | File URI for the matching PKCS#8 PEM private key |
+| `MARKETPLACE_AUTH_ORIGIN` | Exact trusted HTTPS origin, including any non-default port, with no path or trailing slash |
+| `MARKETPLACE_AUTH_REDIS_ADDRESS` | URI of the authentication Redis instance |
+| `MARKETPLACE_AUTH_REDIS_PASSWORD` | Redis password if the instance requires one |
+
+Use a key pair of at least 2048 bits. Replicas must share the same key pair,
+trusted origin, database and authentication Redis. After the build, supply
+the settings above and start the packaged application on loopback.
+
+```sh
+java -jar marketplace-app/target/marketplace-app-*.jar --server.address=127.0.0.1
+```
+
+A direct HTTP smoke test can verify that an anonymous request to
+`GET /api/v1/users/me` returns 401 without a session cookie. Browser testing
+of secure refresh cookies requires HTTPS at the configured origin.
 
 ## Reproducing the earlier implementation
 
