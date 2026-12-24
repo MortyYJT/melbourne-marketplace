@@ -20,6 +20,22 @@ public interface DraftListings {
             FROM listings WHERE id=#{listing}
             """;
 
+    record OfferTarget(UUID sellerId, String status, UUID activeTradeId, long contentVersion, Instant expiresAt) {}
+    record Price(String mode, long cents) {}
+
+    @Select("""
+            SELECT seller_id,status,active_trade_id,content_version,expires_at
+            FROM listings WHERE id=#{listing} FOR UPDATE
+            """)
+    Optional<OfferTarget> lockForOffer(UUID listing);
+
+    // Read the version in a fresh statement after any wait for the mutable listing.
+    @Select("""
+            SELECT price_mode,price_cents FROM listing_versions
+            WHERE listing_id=#{listing} AND version_no=#{version}
+            """)
+    Price price(UUID listing, long version);
+
     @Select(STATE + " AND seller_id=#{seller} FOR UPDATE")
     Optional<State> lockOwned(UUID listing, UUID seller);
 

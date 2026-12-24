@@ -7,10 +7,7 @@ import com.melbournemarketplace.common.CommandReceipts;
 import com.melbournemarketplace.common.CommandReceipts.Key;
 import com.melbournemarketplace.listing.Draft;
 import com.melbournemarketplace.listing.DraftListings;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.dao.DataRetrievalFailureException;
@@ -173,11 +170,6 @@ final class ListingCommands {
             }
             default -> throw new IllegalStateException("Unknown listing operation.");
         };
-        try {
-            byte[] bytes = json.writeValueAsBytes(parts);
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
-        } catch (JsonProcessingException | NoSuchAlgorithmException failure) {
-            throw new IllegalStateException(failure);
-        }
+        return CommandClaims.digest(json, parts);
     }
 }

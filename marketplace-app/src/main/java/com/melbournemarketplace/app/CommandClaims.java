@@ -1,8 +1,14 @@
 package com.melbournemarketplace.app;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.melbournemarketplace.common.CommandReceipts;
 import com.melbournemarketplace.common.CommandReceipts.Key;
 import com.melbournemarketplace.common.CommandReceipts.Receipt;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
+import java.util.List;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
 
@@ -24,6 +30,15 @@ final class CommandClaims {
             super(message);
             this.code = code;
             this.retryable = retryable;
+        }
+    }
+
+    static String digest(ObjectMapper json, List<?> parts) {
+        try {
+            byte[] bytes = json.writeValueAsBytes(parts);
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
+        } catch (JsonProcessingException | NoSuchAlgorithmException failure) {
+            throw new IllegalStateException(failure);
         }
     }
 

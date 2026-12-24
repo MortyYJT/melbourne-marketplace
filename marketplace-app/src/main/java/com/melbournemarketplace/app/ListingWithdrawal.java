@@ -55,10 +55,8 @@ public class ListingWithdrawal {
         if (dueOnly && !expired) return false;
 
         for (var offer : negotiations.endWaiting(id, "EXPIRED", now)) {
-            for (var recipient : java.util.List.of(offer.buyerId(), state.sellerId())) {
-                outbox.offerEnded(Ids.newId(), offer.id(), offer.version(), offer.currentRound(), "EXPIRED",
-                        recipient, "OFFER_EXPIRED", correlationId, now);
-            }
+            outbox.offerExpired(offer.id(), offer.version(), offer.currentRound(), offer.buyerId(),
+                    state.sellerId(), correlationId, now);
         }
         for (var offer : negotiations.endWaiting(id, "CLOSED", now)) {
             outbox.offerEnded(Ids.newId(), offer.id(), offer.version(), offer.currentRound(), "CLOSED",

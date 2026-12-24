@@ -21,6 +21,22 @@ public interface Outbox {
     @Insert("""
             INSERT INTO outbox(event_id,aggregate_id,aggregate_type,aggregate_version,event_type,
                                payload,correlation_id,status,occurred_at,next_attempt_at)
+            VALUES (#{event},#{offer},'OFFER',1,'OfferSubmitted',
+                    jsonb_build_object('offerId',#{offer},'round',1,'action','SUBMIT','recipientId',#{seller}),
+                    #{correlationId},'PENDING',#{now},#{now})
+            """)
+    void offerSubmitted(UUID event, UUID offer, UUID seller, String correlationId, Instant now);
+
+    default void offerExpired(UUID offer, long version, int round, UUID buyer, UUID seller,
+                              String correlationId, Instant now) {
+        for (var recipient : java.util.List.of(buyer, seller)) {
+            offerEnded(Ids.newId(), offer, version, round, "EXPIRED", recipient, "OFFER_EXPIRED", correlationId, now);
+        }
+    }
+
+    @Insert("""
+            INSERT INTO outbox(event_id,aggregate_id,aggregate_type,aggregate_version,event_type,
+                               payload,correlation_id,status,occurred_at,next_attempt_at)
             VALUES (#{event},#{offer},'OFFER',#{version},'OfferEnded',
                     jsonb_build_object('offerId',#{offer},'round',#{round},'action',#{action},
                         'recipientId',#{recipient},'reason',#{reason}),
