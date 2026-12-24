@@ -53,7 +53,9 @@ class SecurityConfiguration {
     RedissonClient authRedis(@Value("${marketplace.auth.redis-address}") String address,
                              @Value("${marketplace.auth.redis-password:}") String password) {
         var config = new Config();
-        var server = config.useSingleServer().setAddress(address);
+        // Logout holds the family lock. Do not retry an ambiguous deny-list write under that lock.
+        var server = config.useSingleServer().setAddress(address)
+                .setConnectTimeout(1500).setTimeout(1500).setRetryAttempts(0);
         if (!password.isEmpty()) server.setPassword(password);
         return Redisson.create(config);
     }

@@ -179,6 +179,18 @@ class SessionHttpTests extends AppInfrastructure {
     }
 
     @Test
+    void aTimedOutDenyListReadIsRejectedWithoutWaitingForRedisRecovery() throws Exception {
+        var paused = REDIS.execInContainer("redis-cli", "CLIENT", "PAUSE", "5000", "ALL");
+        assertThat(paused.getStdout().trim()).isEqualTo("OK");
+        try {
+            api.expect(api.me(browser.access), 503);
+        } finally {
+            REDIS.execInContainer("redis-cli", "CLIENT", "UNPAUSE");
+        }
+        api.expect(api.me(browser.access), 200);
+    }
+
+    @Test
     void failedRedisReadsStopSessionIssuanceAndFailedWritesCannotReportLogoutSuccess() throws Exception {
         try {
             acl("-exists");
