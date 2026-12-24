@@ -228,14 +228,14 @@ class DraftEditHttpTests extends DraftHttpSupport {
         error(patch(access, id, EDIT, key), 409, "REQUEST_IN_PROGRESS", true);
         jdbc.update("UPDATE idempotency_keys SET lease_until=clock_timestamp() WHERE claim_token=?", old.token());
         var next = commands.claim(owner, key, patch.fields(), new DraftCommands.Edit(id, 1, "second"));
-        assertThatThrownBy(() -> commands.execute(old)).isInstanceOf(DraftCommands.Conflict.class);
+        assertThatThrownBy(() -> commands.execute(old)).isInstanceOf(CommandClaims.Conflict.class);
         assertThat(jdbc.queryForObject("""
                 SELECT count(*) FROM idempotency_keys WHERE user_id=? AND operation='editListing'
                     AND request_key=? AND claim_token=? AND lease_until>clock_timestamp()
                 """, Integer.class, owner, key, next.token())).isOne();
         counts(id, 1, 0);
         commands.execute(next);
-        assertThatThrownBy(() -> commands.execute(old)).isInstanceOf(DraftCommands.Conflict.class);
+        assertThatThrownBy(() -> commands.execute(old)).isInstanceOf(CommandClaims.Conflict.class);
         assertThat(edit(id, EDIT, key).get("contentVersion").longValue()).isEqualTo(2);
         assertThat(jdbc.queryForObject("SELECT correlation_id FROM outbox WHERE aggregate_id=?",
                 String.class, id)).isEqualTo("second");

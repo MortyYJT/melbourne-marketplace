@@ -1,6 +1,12 @@
 spring:
   application:
     name: marketplace-app
+  servlet:
+    multipart:
+      resolve-lazily: true
+      max-file-size: 512KB
+      max-request-size: 640KB
+      file-size-threshold: 640KB
   jackson:
     deserialization:
       fail-on-reading-dup-tree-key: true

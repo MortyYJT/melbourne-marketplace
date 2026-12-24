@@ -1,0 +1,121 @@
+package com.melbournemarketplace.app;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.github.dockerjava.api.model.ExposedPort;
+import com.github.dockerjava.api.model.PortBinding;
+import com.github.dockerjava.api.model.Ports;
+import java.io.ByteArrayInputStream;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.security.SecureRandom;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import javax.imageio.ImageIO;
+import javax.imageio.stream.MemoryCacheImageInputStream;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.testcontainers.containers.GenericContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import software.amazon.awssdk.services.s3.S3Client;
+
+@Testcontainers
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+class PhotoUploadTests extends PhotoHttpSupport {
+    private static final String BUCKET = "mp-fixture-" + UUID.randomUUID();
+    private static final String ACCESS = randomHex(10);
+    private static final String SECRET = randomHex(24);
+    @Autowired(required = false) S3Client storage;
+
+    @Container
+    static final GenericContainer<?> STORE = new GenericContainer<>("chrislusf/seaweedfs:4.59")
+            .withEnv("AWS_ACCESS_KEY_ID", ACCESS).withEnv("AWS_SECRET_ACCESS_KEY", SECRET)
+            .withEnv("S3_BUCKET", BUCKET).withEnv("WEED_ADMIN_PASSWORD", randomHex(20))
+            .withExposedPorts(8333)
+            .withCreateContainerCmdModifier(cmd -> cmd.getHostConfig().withPublishAllPorts(false)
+                    .withPortBindings(new PortBinding(Ports.Binding.bindIp("127.0.0.1"), ExposedPort.tcp(8333))));
+
+    private static String randomHex(int length) {
+        var bytes = new byte[length];
+        new SecureRandom().nextBytes(bytes);
+        return HexFormat.of().formatHex(bytes);
+    }
+
+    private static String endpoint() {
+        return "http://127.0.0.1:" + STORE.getMappedPort(8333);
+    }
+
+    @DynamicPropertySource
+    static void storage(DynamicPropertyRegistry registry) {
+        registry.add("marketplace.storage.endpoint", PhotoUploadTests::endpoint);
+        registry.add("marketplace.storage.bucket", () -> BUCKET);
+        registry.add("marketplace.storage.access-key", () -> ACCESS);
+        registry.add("marketplace.storage.secret-key", () -> SECRET);
+    }
+
+    @Test
+    void storesTwoPrivateSanitizedJpegsAtTheLimitsAndBindsOnlyForTheOwner() throws Exception {
+        var marker = UUID.randomUUID().toString();
+        var image = padded(jpeg(2000, 2000), 512 * 1024, marker);
+        var thumb = padded(jpeg(512, 512), 64 * 1024, marker);
+        var result = api.expect(upload(access, image, thumb, key), 201);
+        assertThat(result.size()).isEqualTo(2);
+        assertThat(result.required("status").asText()).isEqualTo("READY");
+        var id = UUID.fromString(result.required("photoId").asText());
+        var row = jdbc.queryForMap("""
+                SELECT p.object_key, p.thumb_key, p.bytes FROM photos p JOIN idempotency_keys k
+                  ON p.owner_id=k.user_id AND p.request_key=k.request_key AND p.request_hash=k.request_hash
+                WHERE p.id=? AND p.owner_id=? AND p.request_key=? AND p.image_status='READY' AND p.thumb_status='READY'
+                  AND p.width=2000 AND p.height=2000 AND p.ready_at<=clock_timestamp()
+                  AND p.image_cleanup_at=p.ready_at+interval '24 hours' AND p.thumb_cleanup_at=p.image_cleanup_at
+                  AND k.operation='uploadPhoto' AND k.resource_id=p.id AND k.status='COMPLETED'
+                  AND k.response_code=201 AND k.response_body=?::jsonb AND length(k.request_hash)=64
+                """, id, owner, key, result.toString());
+        var mainKey = row.get("object_key").toString();
+        var thumbKey = row.get("thumb_key").toString();
+        assertThat(mainKey.equals(thumbKey)).isFalse();
+        assertThat((long) checkObject(mainKey, 2000, marker)).isEqualTo(row.get("bytes"));
+        checkObject(thumbKey, 512, marker);
+
+        var swapped = multipart(access, List.of(new FilePart("thumb", thumb), new FilePart("image", image)), key);
+        assertThat(api.expect(swapped, 201)).isEqualTo(result);
+        error(upload(access, image, jpeg(10, 10), key), 409, "IDEMPOTENCY_KEY_REUSED", false);
+        error(upload(access, jpeg(10, 10), thumb, key), 409, "IDEMPOTENCY_KEY_REUSED", false);
+
+        var peer = new AuthHttp(port, json);
+        peer.register();
+        var token = peer.expect(peer.login(), 200).get("accessToken").asText();
+        String body = json.writeValueAsString(Map.of("photoIds", List.of(id)));
+        error(post(token, body, key), 422, "VALIDATION_FAILED", false);
+        created(body, key);
+        assertThat(jdbc.queryForObject("""
+                SELECT image_cleanup_at IS NULL AND thumb_cleanup_at IS NULL FROM photos WHERE id=?
+                """, Boolean.class, id)).isTrue();
+        assertThat(api.expect(upload(token, image, thumb, key), 201).get("photoId")).isNotEqualTo(result.get("photoId"));
+    }
+
+    private int checkObject(String object, int side, String marker) throws Exception {
+        assertThat(object.contains("untrusted") || object.contains(key)).isFalse();
+        var response = storage.getObjectAsBytes(b -> b.bucket(BUCKET).key(object));
+        assertThat(response.response().contentType()).isEqualTo("image/jpeg");
+        var bytes = response.asByteArray();
+        assertThat(new String(bytes, StandardCharsets.ISO_8859_1).contains(marker)).isFalse();
+        var decoded = ImageIO.read(new MemoryCacheImageInputStream(new ByteArrayInputStream(bytes)));
+        assertThat(decoded.getWidth()).isEqualTo(side);
+        assertThat(decoded.getHeight()).isEqualTo(side);
+        var request = HttpRequest.newBuilder(URI.create(endpoint() + "/" + BUCKET + "/" + object)).GET().build();
+        try (var client = HttpClient.newBuilder().proxy(HttpClient.Builder.NO_PROXY).build()) {
+            assertThat(client.send(request, HttpResponse.BodyHandlers.discarding()).statusCode()).isEqualTo(403);
+        }
+        return bytes.length;
+    }
+}

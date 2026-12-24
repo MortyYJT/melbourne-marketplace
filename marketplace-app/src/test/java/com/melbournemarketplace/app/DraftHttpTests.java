@@ -178,14 +178,14 @@ class DraftHttpTests extends DraftHttpSupport {
         error(post(access, "{\"title\":\"Other\"}", key), 409, "IDEMPOTENCY_KEY_REUSED", false);
         var fresh = commands.claim(owner, key, draft);
         assertThat(fresh.token().equals(old.token())).isFalse();
-        assertThatThrownBy(() -> commands.execute(old)).isInstanceOf(DraftCommands.Conflict.class);
+        assertThatThrownBy(() -> commands.execute(old)).isInstanceOf(CommandClaims.Conflict.class);
         assertThat(countListings()).isZero();
         assertThat(jdbc.queryForObject("""
                 SELECT claim_token=? AND lease_until>clock_timestamp() FROM idempotency_keys
                 WHERE user_id=? AND request_key=?
                 """, Boolean.class, fresh.token(), owner, key)).isTrue();
         var result = commands.execute(fresh);
-        assertThatThrownBy(() -> commands.execute(old)).isInstanceOf(DraftCommands.Conflict.class);
+        assertThatThrownBy(() -> commands.execute(old)).isInstanceOf(CommandClaims.Conflict.class);
         assertThat(created("{}", key).required("listingId").asText()).isEqualTo(result.listingId().toString());
         assertThat(countListings()).isOne();
     }
@@ -201,7 +201,7 @@ class DraftHttpTests extends DraftHttpSupport {
     void expiryAloneStopsAnOldHolderEvenWithoutAReplacement() throws Exception {
         var claim = commands.claim(owner, key, DraftRequest.parse(json.readTree("{}")));
         expire();
-        assertThatThrownBy(() -> commands.execute(claim)).isInstanceOf(DraftCommands.Conflict.class);
+        assertThatThrownBy(() -> commands.execute(claim)).isInstanceOf(CommandClaims.Conflict.class);
         assertThat(countListings()).isZero();
         created("{}", key);
         assertThat(countListings()).isOne();

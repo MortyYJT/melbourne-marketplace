@@ -22,14 +22,16 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 final class DraftCommands {
     private final CommandReceipts receipts;
+    private final CommandClaims claims;
     private final DraftListings listings;
     private final DraftVersions versions;
     private final ObjectMapper json;
     private final TransactionTemplate transaction;
 
-    DraftCommands(CommandReceipts receipts, DraftListings listings, DraftVersions versions,
+    DraftCommands(CommandReceipts receipts, CommandClaims claims, DraftListings listings, DraftVersions versions,
                   ObjectMapper json, PlatformTransactionManager manager) {
         this.receipts = receipts;
+        this.claims = claims;
         this.listings = listings;
         this.versions = versions;
         this.json = json;
@@ -45,21 +47,6 @@ final class DraftCommands {
 
     record Edit(UUID id, long expectedVersion, String correlationId) {}
     record Claim(Key key, UUID token, Draft draft, Edit edit, Result replay) {}
-
-    static final class Conflict extends RuntimeException {
-        final String code;
-        final boolean retryable;
-
-        Conflict(String code, String message, boolean retryable) {
-            super(message);
-            this.code = code;
-            this.retryable = retryable;
-        }
-    }
-
-    private Conflict busy() {
-        return new Conflict("REQUEST_IN_PROGRESS", "Retry the same request later.", true);
-    }
 
     Result create(UUID seller, String requestKey, Draft draft) {
         return execute(claim(seller, requestKey, draft));
@@ -77,28 +64,13 @@ final class DraftCommands {
     Claim claim(UUID seller, String requestKey, Draft draft, Edit edit) {
         var key = new Key(seller, edit == null ? "createListing" : "editListing", requestKey);
         var hash = digest(key, draft, edit);
-        var token = UUID.randomUUID();
         return transaction.execute(tx -> {
             if (edit != null && !listings.ownedBy(edit.id(), seller)) {
                 throw new ResponseStatusException(HttpStatus.NOT_FOUND);
             }
-            // Read the committed lease without waiting on a running business transaction.
-            var found = receipts.find(key);
-            if (found.isEmpty()) {
-                if (receipts.insert(key, hash, token) == 1) return new Claim(key, token, draft, edit, null);
-                found = receipts.find(key);
-            }
-            var row = found.orElseThrow(this::busy);
-            if (!hash.equals(row.requestHash())) {
-                throw new Conflict("IDEMPOTENCY_KEY_REUSED", "Use a new key for a different request.", false);
-            }
-            if (row.status().equals("COMPLETED")) {
-                return new Claim(key, null, draft, edit, replay(seller, row, edit));
-            }
-            // Expiry is not permission to wait behind a transaction that is still writing.
-            if (row.leaseUntil().isAfter(receipts.now()) || receipts.tryLock(key).isEmpty()) throw busy();
-            if (receipts.reclaim(key, hash, token) != 1) throw busy();
-            return new Claim(key, token, draft, edit, null);
+            var grant = claims.acquire(key, hash);
+            var replay = grant.completed() == null ? null : replay(seller, grant.completed(), edit);
+            return new Claim(key, grant.token(), draft, edit, replay);
         });
     }
 
@@ -117,15 +89,13 @@ final class DraftCommands {
         var key = claim.key();
         var draft = claim.draft();
         var hash = digest(key, draft, claim.edit());
-        var row = receipts.lock(key).orElseThrow(this::busy);
-        if (!"IN_PROGRESS".equals(row.status()) || !row.claimToken().equals(claim.token())
-                || !hash.equals(row.requestHash()) || !row.leaseUntil().isAfter(receipts.now())) throw busy();
+        claims.verify(key, hash, claim.token());
 
         var result = claim.edit() == null ? versions.create(key.userId(), draft)
                 : versions.edit(key.userId(), claim.edit(), draft);
         int code = claim.edit() == null ? 201 : 200;
         if (receipts.complete(key, hash, claim.token(), result.listingId(), code,
-                json.valueToTree(result).toString()) != 1) throw busy();
+                json.valueToTree(result).toString()) != 1) throw CommandClaims.busy();
         return result;
     }
 

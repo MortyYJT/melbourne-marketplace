@@ -2,7 +2,7 @@ package com.melbournemarketplace.app;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.melbournemarketplace.app.DraftCommands.Conflict;
+import com.melbournemarketplace.app.CommandClaims.Conflict;
 import com.melbournemarketplace.app.DraftCommands.Edit;
 import com.melbournemarketplace.app.DraftCommands.Result;
 import com.melbournemarketplace.common.Ids;
