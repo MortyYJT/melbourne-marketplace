@@ -1,0 +1,266 @@
+[
+  {
+    "eventId": "00000000-0000-4000-8000-000000000100",
+    "eventType": "ListingChanged",
+    "schemaVersion": 1,
+    "aggregateId": "00000000-0000-4000-8000-000000000001",
+    "aggregateType": "LISTING",
+    "aggregateVersion": 1,
+    "occurredAt": "2026-12-25T00:00:00Z",
+    "correlationId": "example-1",
+    "payload": {
+      "listingId": "00000000-0000-4000-8000-000000000001",
+      "contentVersion": 1,
+      "readVersion": 1,
+      "expiryGeneration": 1,
+      "reason": "example"
+    }
+  },
+  {
+    "eventId": "00000000-0000-4000-8000-000000000101",
+    "eventType": "ListingOfflined",
+    "schemaVersion": 1,
+    "aggregateId": "00000000-0000-4000-8000-000000000001",
+    "aggregateType": "LISTING",
+    "aggregateVersion": 1,
+    "occurredAt": "2026-12-25T00:00:00Z",
+    "correlationId": "example-2",
+    "payload": {
+      "listingId": "00000000-0000-4000-8000-000000000001",
+      "contentVersion": 1,
+      "readVersion": 1,
+      "expiryGeneration": 1,
+      "reason": "example"
+    }
+  },
+  {
+    "eventId": "00000000-0000-4000-8000-000000000102",
+    "eventType": "ListingRenewed",
+    "schemaVersion": 1,
+    "aggregateId": "00000000-0000-4000-8000-000000000001",
+    "aggregateType": "LISTING",
+    "aggregateVersion": 1,
+    "occurredAt": "2026-12-25T00:00:00Z",
+    "correlationId": "example-3",
+    "payload": {
+      "listingId": "00000000-0000-4000-8000-000000000001",
+      "contentVersion": 1,
+      "readVersion": 1,
+      "expiryGeneration": 1,
+      "reason": "example"
+    }
+  },
+  {
+    "eventId": "00000000-0000-4000-8000-000000000103",
+    "eventType": "OfferSubmitted",
+    "schemaVersion": 1,
+    "aggregateId": "00000000-0000-4000-8000-000000000001",
+    "aggregateType": "OFFER",
+    "aggregateVersion": 1,
+    "occurredAt": "2026-12-25T00:00:00Z",
+    "correlationId": "example-4",
+    "payload": {
+      "offerId": "00000000-0000-4000-8000-000000000001",
+      "round": 1,
+      "action": "SUBMIT",
+      "recipientId": "00000000-0000-4000-8000-000000000003"
+    }
+  },
+  {
+    "eventId": "00000000-0000-4000-8000-000000000104",
+    "eventType": "OfferRoundAdded",
+    "schemaVersion": 1,
+    "aggregateId": "00000000-0000-4000-8000-000000000001",
+    "aggregateType": "OFFER",
+    "aggregateVersion": 2,
+    "occurredAt": "2026-12-25T00:00:00Z",
+    "correlationId": "example-5",
+    "payload": {
+      "offerId": "00000000-0000-4000-8000-000000000001",
+      "round": 2,
+      "action": "COUNTER",
+      "recipientId": "00000000-0000-4000-8000-000000000003"
+    }
+  },
+  {
+    "eventId": "00000000-0000-4000-8000-000000000105",
+    "eventType": "OfferEnded",
+    "schemaVersion": 1,
+    "aggregateId": "00000000-0000-4000-8000-000000000001",
+    "aggregateType": "OFFER",
+    "aggregateVersion": 1,
+    "occurredAt": "2026-12-25T00:00:00Z",
+    "correlationId": "example-6",
+    "payload": {
+      "offerId": "00000000-0000-4000-8000-000000000001",
+      "round": 1,
+      "action": "WITHDRAWN",
+      "recipientId": "00000000-0000-4000-8000-000000000003"
+    }
+  },
+  {
+    "eventId": "00000000-0000-4000-8000-000000000106",
+    "eventType": "ReservationCreated",
+    "schemaVersion": 1,
+    "aggregateId": "00000000-0000-4000-8000-000000000001",
+    "aggregateType": "TRADE",
+    "aggregateVersion": 1,
+    "occurredAt": "2026-12-25T00:00:00Z",
+    "correlationId": "example-7",
+    "payload": {
+      "tradeId": "00000000-0000-4000-8000-000000000001",
+      "version": 1,
+      "status": "PENDING_CONFIRMATION",
+      "listingId": "00000000-0000-4000-8000-000000000002"
+    }
+  },
+  {
+    "eventId": "00000000-0000-4000-8000-000000000107",
+    "eventType": "ReservationConfirmed",
+    "schemaVersion": 1,
+    "aggregateId": "00000000-0000-4000-8000-000000000001",
+    "aggregateType": "TRADE",
+    "aggregateVersion": 1,
+    "occurredAt": "2026-12-25T00:00:00Z",
+    "correlationId": "example-8",
+    "payload": {
+      "tradeId": "00000000-0000-4000-8000-000000000001",
+      "version": 1,
+      "status": "RESERVED",
+      "listingId": "00000000-0000-4000-8000-000000000002"
+    }
+  },
+  {
+    "eventId": "00000000-0000-4000-8000-000000000108",
+    "eventType": "ReservationEnded",
+    "schemaVersion": 1,
+    "aggregateId": "00000000-0000-4000-8000-000000000001",
+    "aggregateType": "TRADE",
+    "aggregateVersion": 1,
+    "occurredAt": "2026-12-25T00:00:00Z",
+    "correlationId": "example-9",
+    "payload": {
+      "tradeId": "00000000-0000-4000-8000-000000000001",
+      "version": 1,
+      "status": "CANCELLED",
+      "listingId": "00000000-0000-4000-8000-000000000002",
+      "reason": "BUYER_DECLINED"
+    }
+  },
+  {
+    "eventId": "00000000-0000-4000-8000-000000000109",
+    "eventType": "ReservationExpiryCheck",
+    "schemaVersion": 1,
+    "aggregateId": "00000000-0000-4000-8000-000000000001",
+    "aggregateType": "TRADE",
+    "aggregateVersion": 1,
+    "occurredAt": "2026-12-25T00:00:00Z",
+    "correlationId": "example-10",
+    "payload": {
+      "tradeId": "00000000-0000-4000-8000-000000000001",
+      "listingId": "00000000-0000-4000-8000-000000000002",
+      "expectedVersion": 1,
+      "dueAt": "2026-12-25T12:00:00Z"
+    },
+    "dueAt": "2026-12-25T12:00:00Z",
+    "node": "RESERVATION_EXPIRE",
+    "generation": 1
+  },
+  {
+    "eventId": "00000000-0000-4000-8000-000000000110",
+    "eventType": "CompletionReported",
+    "schemaVersion": 1,
+    "aggregateId": "00000000-0000-4000-8000-000000000001",
+    "aggregateType": "TRADE",
+    "aggregateVersion": 1,
+    "occurredAt": "2026-12-25T00:00:00Z",
+    "correlationId": "example-11",
+    "payload": {
+      "tradeId": "00000000-0000-4000-8000-000000000001",
+      "version": 1,
+      "actorRole": "BUYER",
+      "completionDueAt": "2027-01-01T00:00:00Z"
+    }
+  },
+  {
+    "eventId": "00000000-0000-4000-8000-000000000111",
+    "eventType": "TradeCompleted",
+    "schemaVersion": 1,
+    "aggregateId": "00000000-0000-4000-8000-000000000001",
+    "aggregateType": "TRADE",
+    "aggregateVersion": 1,
+    "occurredAt": "2026-12-25T00:00:00Z",
+    "correlationId": "example-12",
+    "payload": {
+      "tradeId": "00000000-0000-4000-8000-000000000001",
+      "version": 1,
+      "actorRole": "SELLER"
+    }
+  },
+  {
+    "eventId": "00000000-0000-4000-8000-000000000112",
+    "eventType": "CompletionClosed",
+    "schemaVersion": 1,
+    "aggregateId": "00000000-0000-4000-8000-000000000001",
+    "aggregateType": "TRADE",
+    "aggregateVersion": 1,
+    "occurredAt": "2026-12-25T00:00:00Z",
+    "correlationId": "example-13",
+    "payload": {
+      "tradeId": "00000000-0000-4000-8000-000000000001",
+      "version": 1,
+      "actorRole": "SYSTEM"
+    }
+  },
+  {
+    "eventId": "00000000-0000-4000-8000-000000000113",
+    "eventType": "ReminderDue",
+    "schemaVersion": 1,
+    "aggregateId": "00000000-0000-4000-8000-000000000001",
+    "aggregateType": "TRADE",
+    "aggregateVersion": 1,
+    "occurredAt": "2026-12-25T00:00:00Z",
+    "correlationId": "example-14",
+    "payload": {
+      "subjectType": "TRADE",
+      "subjectId": "00000000-0000-4000-8000-000000000001",
+      "generation": 1,
+      "node": "RESERVATION_LAST_2H",
+      "dueAt": "2026-12-25T12:00:00Z",
+      "validUntil": "2026-12-25T14:00:00Z"
+    },
+    "dueAt": "2026-12-25T12:00:00Z",
+    "node": "RESERVATION_LAST_2H",
+    "generation": 1
+  },
+  {
+    "eventId": "00000000-0000-4000-8000-000000000114",
+    "eventType": "RiskFlagStarted",
+    "schemaVersion": 1,
+    "aggregateId": "00000000-0000-4000-8000-000000000001",
+    "aggregateType": "RISK",
+    "aggregateVersion": 1,
+    "occurredAt": "2026-12-25T00:00:00Z",
+    "correlationId": "example-15",
+    "payload": {
+      "userId": "00000000-0000-4000-8000-000000000001",
+      "periodId": "00000000-0000-4000-8000-000000000004",
+      "action": "START"
+    }
+  },
+  {
+    "eventId": "00000000-0000-4000-8000-000000000115",
+    "eventType": "RiskFlagEnded",
+    "schemaVersion": 1,
+    "aggregateId": "00000000-0000-4000-8000-000000000001",
+    "aggregateType": "RISK",
+    "aggregateVersion": 1,
+    "occurredAt": "2026-12-25T00:00:00Z",
+    "correlationId": "example-16",
+    "payload": {
+      "userId": "00000000-0000-4000-8000-000000000001",
+      "periodId": "00000000-0000-4000-8000-000000000004",
+      "action": "END"
+    }
+  }
+]

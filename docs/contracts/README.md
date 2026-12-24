@@ -1,5 +1,26 @@
 # API contracts
 
+## Marketplace v1.0
+
+The [HTTP contract](v1/openapi.json) covers 44 operations under `/api/v1`.
+The [event schema](v1/events.schema.json) defines 16 payloads. The
+[HTTP examples](v1/http.examples.json) and [event examples](v1/events.examples.json)
+are independent fixtures. Use the [product rules](../PRD.md) for authorization,
+state transitions, deadlines and replay semantics.
+
+Run from the repository root with Node.js 22 or later.
+
+```sh
+npm install --ignore-scripts --no-audit --no-save --package-lock=false --prefix target/contract-tools ajv@8.17.1 ajv-formats@3.0.1 yaml@2.8.1
+node docs/contracts/tests/v1.cjs
+```
+
+The checks cover operation identity, idempotency headers, sample payloads and
+scheduled envelope consistency. Runtime tests must independently verify access
+control, database constraints and the effect of replays.
+
+## Earlier service contracts at `9993a57`
+
 | File | Purpose |
 | --- | --- |
 | [user-api.yaml](user-api.yaml) | OpenAPI 3.1 user registration, login, refresh, logout, profiles and internal JWKS |

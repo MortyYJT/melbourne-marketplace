@@ -1,0 +1,1341 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Marketplace domain event, version 1",
+  "oneOf": [
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "eventId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "eventType": {
+          "const": "ListingChanged"
+        },
+        "schemaVersion": {
+          "const": 1
+        },
+        "aggregateId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "aggregateType": {
+          "const": "LISTING"
+        },
+        "aggregateVersion": {
+          "type": "integer",
+          "format": "int64",
+          "minimum": 1
+        },
+        "occurredAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "correlationId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "listingId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "contentVersion": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            },
+            "readVersion": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            },
+            "expiryGeneration": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            },
+            "reason": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "listingId",
+            "contentVersion",
+            "readVersion",
+            "expiryGeneration",
+            "reason"
+          ]
+        }
+      },
+      "required": [
+        "eventId",
+        "eventType",
+        "schemaVersion",
+        "aggregateId",
+        "aggregateType",
+        "aggregateVersion",
+        "occurredAt",
+        "correlationId",
+        "payload"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "eventId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "eventType": {
+          "const": "ListingOfflined"
+        },
+        "schemaVersion": {
+          "const": 1
+        },
+        "aggregateId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "aggregateType": {
+          "const": "LISTING"
+        },
+        "aggregateVersion": {
+          "type": "integer",
+          "format": "int64",
+          "minimum": 1
+        },
+        "occurredAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "correlationId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "listingId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "contentVersion": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            },
+            "readVersion": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            },
+            "expiryGeneration": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            },
+            "reason": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "listingId",
+            "contentVersion",
+            "readVersion",
+            "expiryGeneration",
+            "reason"
+          ]
+        }
+      },
+      "required": [
+        "eventId",
+        "eventType",
+        "schemaVersion",
+        "aggregateId",
+        "aggregateType",
+        "aggregateVersion",
+        "occurredAt",
+        "correlationId",
+        "payload"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "eventId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "eventType": {
+          "const": "ListingRenewed"
+        },
+        "schemaVersion": {
+          "const": 1
+        },
+        "aggregateId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "aggregateType": {
+          "const": "LISTING"
+        },
+        "aggregateVersion": {
+          "type": "integer",
+          "format": "int64",
+          "minimum": 1
+        },
+        "occurredAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "correlationId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "listingId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "contentVersion": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            },
+            "readVersion": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            },
+            "expiryGeneration": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            },
+            "reason": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "listingId",
+            "contentVersion",
+            "readVersion",
+            "expiryGeneration",
+            "reason"
+          ]
+        }
+      },
+      "required": [
+        "eventId",
+        "eventType",
+        "schemaVersion",
+        "aggregateId",
+        "aggregateType",
+        "aggregateVersion",
+        "occurredAt",
+        "correlationId",
+        "payload"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "eventId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "eventType": {
+          "const": "OfferSubmitted"
+        },
+        "schemaVersion": {
+          "const": 1
+        },
+        "aggregateId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "aggregateType": {
+          "const": "OFFER"
+        },
+        "aggregateVersion": {
+          "type": "integer",
+          "format": "int64",
+          "minimum": 1
+        },
+        "occurredAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "correlationId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "offerId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "round": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            },
+            "action": {
+              "type": "string",
+              "minLength": 1
+            },
+            "recipientId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "reason": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "offerId",
+            "round",
+            "action",
+            "recipientId"
+          ]
+        }
+      },
+      "required": [
+        "eventId",
+        "eventType",
+        "schemaVersion",
+        "aggregateId",
+        "aggregateType",
+        "aggregateVersion",
+        "occurredAt",
+        "correlationId",
+        "payload"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "eventId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "eventType": {
+          "const": "OfferRoundAdded"
+        },
+        "schemaVersion": {
+          "const": 1
+        },
+        "aggregateId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "aggregateType": {
+          "const": "OFFER"
+        },
+        "aggregateVersion": {
+          "type": "integer",
+          "format": "int64",
+          "minimum": 1
+        },
+        "occurredAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "correlationId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "offerId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "round": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            },
+            "action": {
+              "type": "string",
+              "minLength": 1
+            },
+            "recipientId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "reason": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "offerId",
+            "round",
+            "action",
+            "recipientId"
+          ]
+        }
+      },
+      "required": [
+        "eventId",
+        "eventType",
+        "schemaVersion",
+        "aggregateId",
+        "aggregateType",
+        "aggregateVersion",
+        "occurredAt",
+        "correlationId",
+        "payload"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "eventId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "eventType": {
+          "const": "OfferEnded"
+        },
+        "schemaVersion": {
+          "const": 1
+        },
+        "aggregateId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "aggregateType": {
+          "const": "OFFER"
+        },
+        "aggregateVersion": {
+          "type": "integer",
+          "format": "int64",
+          "minimum": 1
+        },
+        "occurredAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "correlationId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "offerId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "round": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            },
+            "action": {
+              "type": "string",
+              "minLength": 1
+            },
+            "recipientId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "reason": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "offerId",
+            "round",
+            "action",
+            "recipientId"
+          ]
+        }
+      },
+      "required": [
+        "eventId",
+        "eventType",
+        "schemaVersion",
+        "aggregateId",
+        "aggregateType",
+        "aggregateVersion",
+        "occurredAt",
+        "correlationId",
+        "payload"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "eventId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "eventType": {
+          "const": "ReservationCreated"
+        },
+        "schemaVersion": {
+          "const": 1
+        },
+        "aggregateId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "aggregateType": {
+          "const": "TRADE"
+        },
+        "aggregateVersion": {
+          "type": "integer",
+          "format": "int64",
+          "minimum": 1
+        },
+        "occurredAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "correlationId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "tradeId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "version": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "PENDING_CONFIRMATION"
+              ]
+            },
+            "reason": {
+              "type": "string",
+              "minLength": 1
+            },
+            "listingId": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "required": [
+            "tradeId",
+            "version",
+            "status",
+            "listingId"
+          ]
+        }
+      },
+      "required": [
+        "eventId",
+        "eventType",
+        "schemaVersion",
+        "aggregateId",
+        "aggregateType",
+        "aggregateVersion",
+        "occurredAt",
+        "correlationId",
+        "payload"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "eventId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "eventType": {
+          "const": "ReservationConfirmed"
+        },
+        "schemaVersion": {
+          "const": 1
+        },
+        "aggregateId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "aggregateType": {
+          "const": "TRADE"
+        },
+        "aggregateVersion": {
+          "type": "integer",
+          "format": "int64",
+          "minimum": 1
+        },
+        "occurredAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "correlationId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "tradeId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "version": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "RESERVED"
+              ]
+            },
+            "reason": {
+              "type": "string",
+              "minLength": 1
+            },
+            "listingId": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "required": [
+            "tradeId",
+            "version",
+            "status",
+            "listingId"
+          ]
+        }
+      },
+      "required": [
+        "eventId",
+        "eventType",
+        "schemaVersion",
+        "aggregateId",
+        "aggregateType",
+        "aggregateVersion",
+        "occurredAt",
+        "correlationId",
+        "payload"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "eventId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "eventType": {
+          "const": "ReservationEnded"
+        },
+        "schemaVersion": {
+          "const": 1
+        },
+        "aggregateId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "aggregateType": {
+          "const": "TRADE"
+        },
+        "aggregateVersion": {
+          "type": "integer",
+          "format": "int64",
+          "minimum": 1
+        },
+        "occurredAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "correlationId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "tradeId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "version": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "CANCELLED",
+                "EXPIRED"
+              ]
+            },
+            "reason": {
+              "type": "string",
+              "minLength": 1
+            },
+            "listingId": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "required": [
+            "tradeId",
+            "version",
+            "status",
+            "listingId"
+          ]
+        }
+      },
+      "required": [
+        "eventId",
+        "eventType",
+        "schemaVersion",
+        "aggregateId",
+        "aggregateType",
+        "aggregateVersion",
+        "occurredAt",
+        "correlationId",
+        "payload"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "eventId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "eventType": {
+          "const": "ReservationExpiryCheck"
+        },
+        "schemaVersion": {
+          "const": 1
+        },
+        "aggregateId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "aggregateType": {
+          "const": "TRADE"
+        },
+        "aggregateVersion": {
+          "type": "integer",
+          "format": "int64",
+          "minimum": 1
+        },
+        "occurredAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "correlationId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "tradeId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "listingId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "expectedVersion": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            },
+            "dueAt": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          "required": [
+            "tradeId",
+            "listingId",
+            "expectedVersion",
+            "dueAt"
+          ]
+        },
+        "dueAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "node": {
+          "type": "string",
+          "enum": [
+            "RESERVATION_EXPIRE"
+          ]
+        },
+        "generation": {
+          "type": "integer",
+          "format": "int64",
+          "minimum": 1
+        }
+      },
+      "required": [
+        "eventId",
+        "eventType",
+        "schemaVersion",
+        "aggregateId",
+        "aggregateType",
+        "aggregateVersion",
+        "occurredAt",
+        "correlationId",
+        "payload",
+        "dueAt",
+        "node",
+        "generation"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "eventId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "eventType": {
+          "const": "CompletionReported"
+        },
+        "schemaVersion": {
+          "const": 1
+        },
+        "aggregateId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "aggregateType": {
+          "const": "TRADE"
+        },
+        "aggregateVersion": {
+          "type": "integer",
+          "format": "int64",
+          "minimum": 1
+        },
+        "occurredAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "correlationId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "tradeId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "version": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            },
+            "actorRole": {
+              "type": "string",
+              "enum": [
+                "BUYER",
+                "SELLER",
+                "SYSTEM"
+              ]
+            },
+            "completionDueAt": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          "required": [
+            "tradeId",
+            "version",
+            "actorRole"
+          ]
+        }
+      },
+      "required": [
+        "eventId",
+        "eventType",
+        "schemaVersion",
+        "aggregateId",
+        "aggregateType",
+        "aggregateVersion",
+        "occurredAt",
+        "correlationId",
+        "payload"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "eventId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "eventType": {
+          "const": "TradeCompleted"
+        },
+        "schemaVersion": {
+          "const": 1
+        },
+        "aggregateId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "aggregateType": {
+          "const": "TRADE"
+        },
+        "aggregateVersion": {
+          "type": "integer",
+          "format": "int64",
+          "minimum": 1
+        },
+        "occurredAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "correlationId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "tradeId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "version": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            },
+            "actorRole": {
+              "type": "string",
+              "enum": [
+                "BUYER",
+                "SELLER",
+                "SYSTEM"
+              ]
+            },
+            "completionDueAt": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          "required": [
+            "tradeId",
+            "version",
+            "actorRole"
+          ]
+        }
+      },
+      "required": [
+        "eventId",
+        "eventType",
+        "schemaVersion",
+        "aggregateId",
+        "aggregateType",
+        "aggregateVersion",
+        "occurredAt",
+        "correlationId",
+        "payload"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "eventId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "eventType": {
+          "const": "CompletionClosed"
+        },
+        "schemaVersion": {
+          "const": 1
+        },
+        "aggregateId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "aggregateType": {
+          "const": "TRADE"
+        },
+        "aggregateVersion": {
+          "type": "integer",
+          "format": "int64",
+          "minimum": 1
+        },
+        "occurredAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "correlationId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "tradeId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "version": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            },
+            "actorRole": {
+              "type": "string",
+              "enum": [
+                "BUYER",
+                "SELLER",
+                "SYSTEM"
+              ]
+            },
+            "completionDueAt": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          "required": [
+            "tradeId",
+            "version",
+            "actorRole"
+          ]
+        }
+      },
+      "required": [
+        "eventId",
+        "eventType",
+        "schemaVersion",
+        "aggregateId",
+        "aggregateType",
+        "aggregateVersion",
+        "occurredAt",
+        "correlationId",
+        "payload"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "eventId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "eventType": {
+          "const": "ReminderDue"
+        },
+        "schemaVersion": {
+          "const": 1
+        },
+        "aggregateId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "aggregateType": {
+          "type": "string",
+          "enum": [
+            "LISTING",
+            "OFFER",
+            "TRADE",
+            "RISK"
+          ]
+        },
+        "aggregateVersion": {
+          "type": "integer",
+          "format": "int64",
+          "minimum": 1
+        },
+        "occurredAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "correlationId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "subjectType": {
+              "type": "string",
+              "enum": [
+                "LISTING",
+                "TRADE"
+              ]
+            },
+            "subjectId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "generation": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            },
+            "node": {
+              "type": "string",
+              "enum": [
+                "RESERVATION_LAST_2H",
+                "RESERVED_DAY_3",
+                "RESERVED_DAY_7",
+                "COMPLETION_LAST_24H",
+                "LISTING_LAST_3D"
+              ]
+            },
+            "dueAt": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "validUntil": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          "required": [
+            "subjectType",
+            "subjectId",
+            "generation",
+            "node",
+            "dueAt"
+          ]
+        },
+        "dueAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "node": {
+          "type": "string",
+          "enum": [
+            "RESERVATION_LAST_2H",
+            "RESERVED_DAY_3",
+            "RESERVED_DAY_7",
+            "COMPLETION_LAST_24H",
+            "LISTING_LAST_3D"
+          ]
+        },
+        "generation": {
+          "type": "integer",
+          "format": "int64",
+          "minimum": 1
+        }
+      },
+      "required": [
+        "eventId",
+        "eventType",
+        "schemaVersion",
+        "aggregateId",
+        "aggregateType",
+        "aggregateVersion",
+        "occurredAt",
+        "correlationId",
+        "payload",
+        "dueAt",
+        "node",
+        "generation"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "eventId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "eventType": {
+          "const": "RiskFlagStarted"
+        },
+        "schemaVersion": {
+          "const": 1
+        },
+        "aggregateId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "aggregateType": {
+          "const": "RISK"
+        },
+        "aggregateVersion": {
+          "type": "integer",
+          "format": "int64",
+          "minimum": 1
+        },
+        "occurredAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "correlationId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "userId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "periodId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "action": {
+              "type": "string",
+              "enum": [
+                "START",
+                "END"
+              ]
+            }
+          },
+          "required": [
+            "userId",
+            "periodId",
+            "action"
+          ]
+        }
+      },
+      "required": [
+        "eventId",
+        "eventType",
+        "schemaVersion",
+        "aggregateId",
+        "aggregateType",
+        "aggregateVersion",
+        "occurredAt",
+        "correlationId",
+        "payload"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "eventId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "eventType": {
+          "const": "RiskFlagEnded"
+        },
+        "schemaVersion": {
+          "const": 1
+        },
+        "aggregateId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "aggregateType": {
+          "const": "RISK"
+        },
+        "aggregateVersion": {
+          "type": "integer",
+          "format": "int64",
+          "minimum": 1
+        },
+        "occurredAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "correlationId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "userId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "periodId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "action": {
+              "type": "string",
+              "enum": [
+                "START",
+                "END"
+              ]
+            }
+          },
+          "required": [
+            "userId",
+            "periodId",
+            "action"
+          ]
+        }
+      },
+      "required": [
+        "eventId",
+        "eventType",
+        "schemaVersion",
+        "aggregateId",
+        "aggregateType",
+        "aggregateVersion",
+        "occurredAt",
+        "correlationId",
+        "payload"
+      ]
+    }
+  ]
+}
