@@ -92,6 +92,14 @@ final class PhotoStore {
         }
     }
 
+    void delete(String key) {
+        try {
+            client.orElseThrow(PhotoStore::unavailable).deleteObject(b -> b.bucket(bucket).key(key));
+        } catch (SdkException failure) {
+            throw unavailable();
+        }
+    }
+
     void put(String key, byte[] bytes) {
         var storage = client.orElseThrow(PhotoStore::unavailable);
         try {
