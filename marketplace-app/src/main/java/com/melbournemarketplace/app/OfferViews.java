@@ -15,7 +15,6 @@ import com.melbournemarketplace.trade.OfferHistory.Reference;
 import com.melbournemarketplace.trade.OfferHistory.Selection;
 import com.melbournemarketplace.user.CancellationRisk;
 import com.melbournemarketplace.user.UserContacts;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -117,7 +116,7 @@ class OfferViews {
         // Historical access is independent of expiry. Evaluate live actions after lock waits and local signing.
         var now = clock.decisionTime();
         var flagged = sellerPage ? risks.flagged(offers.values().stream().map(Offer::buyerId).distinct().toList(),
-                now.minus(Duration.ofDays(30)), now) : Set.<UUID>of();
+                now.minus(CancellationRisk.WINDOW), now) : Set.<UUID>of();
         var result = new ArrayList<OfferView>();
         for (var ref : refs) {
             var offer = offers.get(ref.id());

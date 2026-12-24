@@ -16,6 +16,7 @@ import com.melbournemarketplace.listing.CurrentListings.Media;
 import com.melbournemarketplace.listing.Draft;
 import com.melbournemarketplace.listing.DraftListings;
 import com.melbournemarketplace.trade.ListingAccess;
+import com.melbournemarketplace.user.CancellationRisk;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -39,8 +40,9 @@ class ListingDetailTimingTests {
     private final ListingAccess access = mock(ListingAccess.class);
     private final DraftVersions versions = mock(DraftVersions.class);
     private final PhotoStore photos = mock(PhotoStore.class);
+    private final CancellationRisk risk = mock(CancellationRisk.class);
     private final ListingDetails details = new ListingDetails(listings, clock, access, versions, photos,
-            new ObjectMapper().registerModule(new JavaTimeModule()));
+            new ObjectMapper().registerModule(new JavaTimeModule()), risk);
     private final List<String> signed = new ArrayList<>();
     private Instant now = DEADLINE.minusNanos(1000);
     private boolean expireDuringContent;
@@ -48,6 +50,7 @@ class ListingDetailTimingTests {
 
     @BeforeEach
     void liveListing() {
+        when(risk.countAt(any(), any())).thenReturn(new CancellationRisk.Count(0, null));
         when(clock.decisionTime()).thenAnswer(call -> now);
         when(listings.lock(listing)).thenReturn(Optional.of(new Current(seller, "AVAILABLE", 2, 5,
                 null, null, DEADLINE.minusSeconds(3600), DEADLINE)));

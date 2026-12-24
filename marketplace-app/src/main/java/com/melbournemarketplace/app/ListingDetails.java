@@ -6,6 +6,7 @@ import com.melbournemarketplace.listing.CurrentListings;
 import com.melbournemarketplace.listing.CurrentListings.Current;
 import com.melbournemarketplace.listing.DraftListings;
 import com.melbournemarketplace.trade.ListingAccess;
+import com.melbournemarketplace.user.CancellationRisk;
 import java.time.Instant;
 import java.util.UUID;
 import java.util.function.Predicate;
@@ -22,15 +23,17 @@ class ListingDetails {
     private final DraftVersions versions;
     private final PhotoStore photos;
     private final ObjectMapper json;
+    private final CancellationRisk risk;
 
     ListingDetails(CurrentListings listings, DraftListings clock, ListingAccess access, DraftVersions versions,
-                   PhotoStore photos, ObjectMapper json) {
+                   PhotoStore photos, ObjectMapper json, CancellationRisk risk) {
         this.listings = listings;
         this.clock = clock;
         this.access = access;
         this.versions = versions;
         this.photos = photos;
         this.json = json;
+        this.risk = risk;
     }
 
     @Transactional
@@ -56,6 +59,8 @@ class ListingDetails {
                 images.add(json.valueToTree(sign(permitted, photo.photoId(), photo.imageKey())));
             }
         }
+
+        if (!seller) body.put("sellerRisk", risk.countAt(current.sellerId(), clock.decisionTime()).active());
 
         // Shared locks prevent a state switch until signing finishes. Time can still cross a deadline.
         var finished = clock.decisionTime();
