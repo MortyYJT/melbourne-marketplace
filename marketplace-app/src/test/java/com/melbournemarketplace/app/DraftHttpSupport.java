@@ -17,7 +17,7 @@ abstract class DraftHttpSupport extends AppInfrastructure {
     @LocalServerPort int port;
     @Autowired ObjectMapper json;
     @Autowired JdbcTemplate jdbc;
-    @Autowired DraftCommands commands;
+    @Autowired ListingCommands commands;
     AuthHttp api;
     UUID owner;
     String access;

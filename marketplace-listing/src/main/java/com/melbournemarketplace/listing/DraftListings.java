@@ -1,10 +1,12 @@
 package com.melbournemarketplace.listing;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Options;
 import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
 
@@ -113,4 +115,31 @@ public interface DraftListings {
                               WHERE active.photo_id=p.id AND active.superseded_at IS NULL)
             """)
     void markHistoricalCandidates(UUID listing, long version, int historyDays);
+
+    @Select("""
+            SELECT count(*) BETWEEN 1 AND 9 AND min(position)=1 AND max(position)=count(*)
+                   AND bool_and(superseded_at IS NULL)
+            FROM listing_version_images WHERE listing_id=#{listing} AND version_no=#{version}
+            """)
+    boolean currentImages(UUID listing, long version);
+
+    // An offline listing must have finished closing its negotiations before it becomes visible again.
+    @Select("""
+            SELECT EXISTS(SELECT FROM offers WHERE listing_id=#{listing}
+                AND status IN ('PENDING_SELLER','PENDING_BUYER'))
+            """)
+    boolean hasOpenOffers(UUID listing);
+
+    // Sample the database clock once, after the listing and all dependent rows have been locked.
+    @Select(value = """
+            UPDATE listings l SET status='AVAILABLE', offline_reason=NULL,
+                published_at=CASE WHEN #{renew} THEN published_at ELSE stamp.now END,
+                expires_at=stamp.now + #{seconds} * interval '1 second', updated_at=stamp.now,
+                read_version=read_version+1, expiry_generation=expiry_generation+1
+            FROM (SELECT clock_timestamp() AS now) stamp
+            WHERE l.id=#{listing} AND (NOT #{renew} OR l.expires_at>stamp.now)
+            RETURNING l.expires_at
+            """, affectData = true)
+    @Options(flushCache = Options.FlushCachePolicy.TRUE)
+    Optional<Instant> resetClock(UUID listing, boolean renew, long seconds);
 }

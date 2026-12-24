@@ -3,8 +3,8 @@ package com.melbournemarketplace.app;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.melbournemarketplace.app.CommandClaims.Conflict;
-import com.melbournemarketplace.app.DraftCommands.Edit;
-import com.melbournemarketplace.app.DraftCommands.Result;
+import com.melbournemarketplace.app.ListingCommands.Target;
+import com.melbournemarketplace.app.ListingCommands.Result;
 import com.melbournemarketplace.common.Ids;
 import com.melbournemarketplace.common.Outbox;
 import com.melbournemarketplace.listing.Draft;
@@ -42,7 +42,7 @@ final class DraftVersions {
         return new Result(id);
     }
 
-    Result edit(UUID seller, Edit edit, Draft changes) {
+    Result edit(UUID seller, Target edit, Draft changes) {
         var id = edit.id();
         var state = listings.lockOwned(id, seller).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
         if (state.contentVersion() != edit.expectedVersion()) {
@@ -68,8 +68,23 @@ final class DraftVersions {
             listings.supersede(id, state.contentVersion());
             listings.markHistoricalCandidates(id, state.contentVersion(), historyDays);
         }
-        outbox.listingChanged(Ids.newId(), id, version, readVersion, state.expiryGeneration(), edit.correlationId());
+        outbox.listingEvent(Ids.newId(), id, version, readVersion, state.expiryGeneration(),
+                "ListingChanged", "CONTENT_EDITED", edit.correlationId());
         return new Result(id, state.status(), version, readVersion);
+    }
+
+    void validatePublication(UUID seller, UUID id, long version) {
+        var draft = content(id, version);
+        if (DraftRequest.blank(draft.title()) || DraftRequest.blank(draft.description())
+                || draft.categoryId() == null || draft.suburbId() == null || draft.appearance() == null
+                || draft.functionStatus() == null || draft.deliveryModes().isEmpty()
+                || draft.priceMode() == null || draft.priceCents() == null) throw DraftRequest.invalid();
+        if (("PARTIAL".equals(draft.functionStatus()) || "NOT_WORKING".equals(draft.functionStatus()))
+                && DraftRequest.blank(draft.functionNote())) throw DraftRequest.invalid();
+        DraftRequest.validatePrice(draft.priceMode(), draft.priceCents());
+        if (!listings.currentImages(id, version)) throw DraftRequest.invalid();
+        lockReferences(seller, draft, List.of());
+        listings.retainPhotos(seller, draft.photoIds());
     }
 
     private Draft content(UUID id, long version) {

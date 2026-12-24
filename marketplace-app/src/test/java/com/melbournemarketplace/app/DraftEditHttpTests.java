@@ -223,11 +223,11 @@ class DraftEditHttpTests extends DraftHttpSupport {
     void anExpiredOrReplacedClaimCannotWriteOrReleaseAnotherHoldersLease() throws Exception {
         var id = listing("{}");
         var patch = DraftRequest.patch(json.readTree(EDIT));
-        var target = new DraftCommands.Edit(id, 1, "first");
+        var target = new ListingCommands.Target(id, 1, "first");
         var old = commands.claim(owner, key, patch.fields(), target);
         error(patch(access, id, EDIT, key), 409, "REQUEST_IN_PROGRESS", true);
         jdbc.update("UPDATE idempotency_keys SET lease_until=clock_timestamp() WHERE claim_token=?", old.token());
-        var next = commands.claim(owner, key, patch.fields(), new DraftCommands.Edit(id, 1, "second"));
+        var next = commands.claim(owner, key, patch.fields(), new ListingCommands.Target(id, 1, "second"));
         assertThatThrownBy(() -> commands.execute(old)).isInstanceOf(CommandClaims.Conflict.class);
         assertThat(jdbc.queryForObject("""
                 SELECT count(*) FROM idempotency_keys WHERE user_id=? AND operation='editListing'
@@ -247,7 +247,7 @@ class DraftEditHttpTests extends DraftHttpSupport {
         var id = listing("{}");
         var peer = UUID.fromString(new AuthHttp(port, json).register().get("userId").asText());
         var patch = DraftRequest.patch(json.readTree(EDIT));
-        var claim = commands.claim(owner, key, patch.fields(), new DraftCommands.Edit(id, 1, "first"));
+        var claim = commands.claim(owner, key, patch.fields(), new ListingCommands.Target(id, 1, "first"));
         jdbc.update("UPDATE listings SET seller_id=? WHERE id=?", peer, id);
         assertThatThrownBy(() -> commands.execute(claim))
                 .isInstanceOf(org.springframework.web.server.ResponseStatusException.class)

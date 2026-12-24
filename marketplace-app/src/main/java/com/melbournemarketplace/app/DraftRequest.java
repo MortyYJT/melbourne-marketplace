@@ -30,9 +30,18 @@ final class DraftRequest {
         if (!(body instanceof ObjectNode object)) throw malformed();
         var fields = object.deepCopy();
         var version = fields.remove("expectedContentVersion");
-        if (version == null || !version.isIntegralNumber()) throw malformed();
-        if (!version.canConvertToLong() || version.longValue() < 1) throw invalid();
-        return new Patch(version.longValue(), parse(fields, true));
+        return new Patch(version(version), parse(fields, true));
+    }
+
+    static long expectedReadVersion(JsonNode body) {
+        if (!body.isObject() || body.size() != 1) throw malformed();
+        return version(body.get("expectedReadVersion"));
+    }
+
+    private static long version(JsonNode value) {
+        if (value == null || !value.isIntegralNumber()) throw malformed();
+        if (!value.canConvertToLong() || value.longValue() < 1) throw invalid();
+        return value.longValue();
     }
 
     static Draft parse(JsonNode body) {
@@ -120,6 +129,10 @@ final class DraftRequest {
             throw invalid();
         }
         return value.substring(start, end);
+    }
+
+    static boolean blank(String text) {
+        return text == null || text.chars().allMatch(c -> space((char) c));
     }
 
     private static boolean space(char c) {

@@ -17,28 +17,37 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-class DraftController {
+class ListingController {
     static final String PATH = "/api/v1/listings";
-    private final DraftCommands commands;
+    private final ListingCommands commands;
     private final UserAccounts accounts;
 
-    DraftController(DraftCommands commands, UserAccounts accounts) {
+    ListingController(ListingCommands commands, UserAccounts accounts) {
         this.commands = commands;
         this.accounts = accounts;
     }
 
     @PostMapping(PATH)
     @ResponseStatus(HttpStatus.CREATED)
-    DraftCommands.Result create(@AuthenticationPrincipal Jwt access, HttpServletRequest request,
+    ListingCommands.Result create(@AuthenticationPrincipal Jwt access, HttpServletRequest request,
                                 @RequestBody JsonNode body) {
         return commands.create(seller(access), CommandHttp.requestKey(request), DraftRequest.parse(body));
     }
 
     @PatchMapping(PATH + "/{id}")
-    DraftCommands.Result edit(@AuthenticationPrincipal Jwt access, @PathVariable String id,
+    ListingCommands.Result edit(@AuthenticationPrincipal Jwt access, @PathVariable String id,
                               HttpServletRequest request, HttpServletResponse response, @RequestBody JsonNode body) {
         return commands.edit(seller(access), CommandHttp.requestKey(request), DraftRequest.uuid(id), DraftRequest.patch(body),
                 response.getHeader(CorrelationIdFilter.HEADER));
+    }
+
+    @PostMapping(PATH + "/{id}/{action:publish|renew}")
+    ListingCommands.Result changeClock(@AuthenticationPrincipal Jwt access, @PathVariable String id,
+                                       @PathVariable String action, HttpServletRequest request,
+                                       HttpServletResponse response, @RequestBody JsonNode body) {
+        var target = new ListingCommands.Target(DraftRequest.uuid(id), DraftRequest.expectedReadVersion(body),
+                response.getHeader(CorrelationIdFilter.HEADER));
+        return commands.changeClock(seller(access), CommandHttp.requestKey(request), action, target);
     }
 
     private UUID seller(Jwt access) {
