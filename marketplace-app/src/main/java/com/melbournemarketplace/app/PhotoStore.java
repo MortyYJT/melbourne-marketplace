@@ -3,8 +3,11 @@ package com.melbournemarketplace.app;
 import java.io.IOException;
 import java.net.URI;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.Arrays;
 import java.util.Optional;
+import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
@@ -19,7 +22,9 @@ import software.amazon.awssdk.http.urlconnection.UrlConnectionHttpClient;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.retries.StandardRetryStrategy;
 import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.S3Configuration;
 import software.amazon.awssdk.services.s3.model.S3Exception;
+import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 
 @Component
 final class PhotoStore {
@@ -40,18 +45,51 @@ final class PhotoStore {
                             .retryStrategy(StandardRetryStrategy.builder().maxAttempts(1).build()))
                     .build();
         }
+
+        @Bean(destroyMethod = "close")
+        S3Presigner privateReads(S3Client client) {
+            var config = client.serviceClientConfiguration();
+            return S3Presigner.builder().region(config.region()).credentialsProvider(config.credentialsProvider())
+                    .endpointOverride(config.endpointOverride().orElseThrow())
+                    .serviceConfiguration(S3Configuration.builder().pathStyleAccessEnabled(true).build())
+                    .disableS3ExpressSessionAuth(true).build();
+        }
     }
 
+    private final Optional<S3Presigner> signer;
+    private final Duration lifetime;
     private final Optional<S3Client> client;
     private final String bucket;
 
-    PhotoStore(Optional<S3Client> client, @Value("${marketplace.storage.bucket:}") String bucket) {
+    PhotoStore(Optional<S3Client> client, Optional<S3Presigner> signer,
+               @Value("${marketplace.storage.bucket:}") String bucket,
+               @Value("${marketplace.storage.signed-url-ttl:5m}") Duration lifetime) {
+        if (lifetime.getSeconds() < 1 || lifetime.getNano() != 0 || lifetime.compareTo(Duration.ofDays(7)) > 0) {
+            throw new IllegalArgumentException("Use whole seconds within the S3 signature lifetime.");
+        }
+        this.signer = signer;
+        this.lifetime = lifetime;
         this.client = client;
         this.bucket = bucket;
     }
 
     void requireConfigured() {
         if (client.isEmpty() || bucket.isBlank()) throw unavailable();
+    }
+
+    record Image(UUID photoId, String url, Instant expiresAt) {}
+
+    // Signing uses the same explicit static credentials as upload and makes no storage request.
+    Image sign(UUID photo, String key) {
+        requireConfigured();
+        var presigner = signer.orElseThrow(PhotoStore::unavailable);
+        try {
+            var signed = presigner.presignGetObject(b -> b.signatureDuration(lifetime)
+                    .getObjectRequest(r -> r.bucket(bucket).key(key)));
+            return new Image(photo, signed.url().toExternalForm(), signed.expiration().truncatedTo(ChronoUnit.SECONDS));
+        } catch (SdkException | IllegalArgumentException failure) {
+            throw unavailable();
+        }
     }
 
     void put(String key, byte[] bytes) {
