@@ -36,6 +36,12 @@ public interface ReservationEvents {
             """)
     void reminder(UUID id, UUID trade, Instant at, Instant due, Instant now);
 
+    @Insert("""
+            INSERT INTO reminder_jobs(id,subject_type,subject_id,node,generation,status,due_at,next_attempt_at,created_at)
+            VALUES(#{id},'TRADE',#{trade},#{node},#{generation},'PENDING',#{at},#{at},#{now})
+            """)
+    void followUp(UUID id, UUID trade, String node, long generation, Instant at, Instant now);
+
     @Select("""
             SELECT id FROM reminder_jobs WHERE status IN ('PENDING','PROCESSING','FAILED') AND
                 ((subject_type='LISTING' AND subject_id=#{listing} AND node='LISTING_LAST_3D' AND generation<=#{generation})

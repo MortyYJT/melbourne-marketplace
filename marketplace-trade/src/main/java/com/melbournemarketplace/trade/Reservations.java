@@ -31,11 +31,11 @@ public interface Reservations {
             <script>
             INSERT INTO trade_contact_grants(trade_id,owner_id,channel,granted_at) VALUES
             <foreach collection="channels" item="channel" separator=",">
-                (#{trade},#{seller},#{channel},#{now})
+                (#{trade},#{owner},#{channel},#{now})
             </foreach>
             </script>
             """)
-    void grant(UUID trade, UUID seller, List<String> channels, Instant now);
+    void grant(UUID trade, UUID owner, List<String> channels, Instant now);
 
     @Insert("""
             INSERT INTO trade_status_history(trade_id,trade_version,to_status,action,actor_type,actor_id,
@@ -50,6 +50,12 @@ public interface Reservations {
             """)
     boolean belongsTo(UUID trade, UUID offer, UUID seller, long round, long version);
 
+    @Select("SELECT listing_id,buyer_id,seller_id FROM trades WHERE id=#{id}")
+    Optional<OfferNegotiations.Parties> locate(UUID id);
+
+    @Select("SELECT channel FROM trade_contact_grants WHERE trade_id=#{trade} AND owner_id=#{owner}")
+    List<String> granted(UUID trade, UUID owner);
+
     record Active(UUID id, UUID offerId, UUID buyerId, UUID sellerId, long listingVersionNo,
                   long version, int acceptedRound, String status, Instant reservationDueAt) {}
 
@@ -63,10 +69,28 @@ public interface Reservations {
     List<OfferNegotiations.State> lockOffers(UUID listing, UUID target, UUID active);
 
     @Select("""
-            SELECT id,offer_id,buyer_id,seller_id,listing_version_no,version,accepted_round,status,reservation_due_at
-            FROM trades WHERE listing_id=#{listing} AND id=#{trade} FOR UPDATE
+            SELECT t.id,t.offer_id,t.buyer_id,t.seller_id,t.listing_version_no,t.version,t.accepted_round,
+                   t.status,t.reservation_due_at
+            FROM trades t JOIN offer_rounds r ON r.offer_id=t.offer_id AND r.round_no=t.accepted_round
+            WHERE t.listing_id=#{listing} AND t.id=#{trade} AND t.amount_cents=r.amount_cents AND r.actor_id=t.buyer_id
+            FOR UPDATE OF t
             """)
     Optional<Active> lockTrade(UUID listing, UUID trade);
+
+    @Update("""
+            UPDATE trades SET status='RESERVED',version=version+1,reserved_at=#{now},updated_at=#{now}
+            WHERE id=#{active.id} AND version=#{active.version} AND status='PENDING_CONFIRMATION'
+              AND reservation_due_at=#{active.reservationDueAt} AND reservation_due_at>#{now}
+            """)
+    int confirm(Active active, Instant now);
+
+    @Insert("""
+            INSERT INTO trade_status_history(trade_id,trade_version,from_status,to_status,action,actor_type,actor_id,
+                                             trigger_source,correlation_id,occurred_at)
+            VALUES (#{trade},#{version},'PENDING_CONFIRMATION','RESERVED','CONFIRM_RESERVATION','BUYER',#{buyer},
+                    'HTTP',#{trace},#{now})
+            """)
+    void confirmed(UUID trade, long version, UUID buyer, String trace, Instant now);
 
     @Update("""
             UPDATE trades SET status='EXPIRED',version=version+1,ended_at=#{now},updated_at=#{now},

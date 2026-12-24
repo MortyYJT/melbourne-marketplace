@@ -69,8 +69,8 @@ public interface Outbox {
             INSERT INTO outbox(event_id,aggregate_id,aggregate_type,aggregate_version,event_type,
                                payload,correlation_id,status,occurred_at,deliver_at,next_attempt_at)
             SELECT #{event},subject_id,subject_type,#{readVersion},'ReminderDue',
-                   jsonb_build_object('subjectId',subject_id,'subjectType',subject_type,'node',node,
-                       'generation',generation,'dueAt',due_at,'validUntil',valid_until),
+                   jsonb_strip_nulls(jsonb_build_object('subjectId',subject_id,'subjectType',subject_type,'node',node,
+                       'generation',generation,'dueAt',due_at,'validUntil',valid_until)),
                    #{correlationId},'PENDING',coalesce(#{now},clock_timestamp()),due_at,due_at
             FROM reminder_jobs WHERE id=#{job}
             """)
