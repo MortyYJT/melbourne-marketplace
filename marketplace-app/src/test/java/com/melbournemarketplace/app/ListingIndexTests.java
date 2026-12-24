@@ -2,17 +2,19 @@ package com.melbournemarketplace.app;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.melbournemarketplace.search.ListingSearch;
 import java.net.URI;
 import java.net.http.HttpRequest;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class ListingIndexTests extends ListingHttpSupport {
     @Test
-    void onlyMaterialEditsAppendVectorsAndOnlyTheLiveHeadIsVisible() throws Exception {
+    void onlyMaterialEditsAppendVectorsAndOnlyTheLiveHeadIsVisible(@Autowired ListingSearch search) throws Exception {
         var id = draft(valid().put("title", "FirstModel").put("description", "Silver"));
         var first = vectors(id).getFirst();
         assertThat(first).contains("firstmodel", "silver");
@@ -29,10 +31,13 @@ class ListingIndexTests extends ListingHttpSupport {
         api.expect(command(id, "publish", 4, UUID.randomUUID().toString()), 200);
         assertThat(vectors(id)).containsExactly(first, next);
         assertThat(visible(id)).containsExactly(next);
+        assertThat(search.matching("firstmodel")).doesNotContain(id);
+        assertThat(search.matching("nextmodel")).contains(id);
         jdbc.update("""
                 UPDATE listings SET published_at=now()-interval '1 day', expires_at=now() WHERE id=?
                 """, id);
         assertThat(visible(id)).isEmpty();
+        assertThat(search.matching("nextmodel")).doesNotContain(id);
     }
 
     private void patchTitle(UUID id, String title) throws Exception {

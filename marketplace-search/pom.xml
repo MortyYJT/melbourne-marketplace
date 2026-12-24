@@ -8,4 +8,10 @@
         <version>1.0.0-SNAPSHOT</version>
     </parent>
     <artifactId>marketplace-search</artifactId>
+    <dependencies>
+        <dependency>
+            <groupId>org.mybatis</groupId>
+            <artifactId>mybatis</artifactId>
+        </dependency>
+    </dependencies>
 </project>
