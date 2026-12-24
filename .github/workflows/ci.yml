@@ -35,6 +35,9 @@ jobs:
           exit 1
       - name: Build and test all modules
         run: ./mvnw -B verify
+      # Keep the original tests active while their replacements move into the app.
+      - name: Verify isolated legacy modules
+        run: ./mvnw -B -f marketplace-legacy/pom.xml verify
       - name: Test deployment scripts
         run: |
           command -v python3 git docker rsync sh openssl
