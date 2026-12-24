@@ -1,0 +1,54 @@
+package com.melbournemarketplace.app;
+
+import java.security.interfaces.RSAPublicKey;
+import org.redisson.Redisson;
+import org.redisson.api.RedissonClient;
+import org.redisson.config.Config;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
+import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
+import org.springframework.security.web.SecurityFilterChain;
+
+@Configuration(proxyBeanMethods = false)
+class SecurityConfiguration {
+    @Bean
+    PasswordEncoder passwordEncoder() {
+        return new BCryptPasswordEncoder();
+    }
+
+    @Bean
+    JwtDecoder jwtDecoder(@Value("${marketplace.auth.public-key}") RSAPublicKey publicKey) {
+        var decoder = NimbusJwtDecoder.withPublicKey(publicKey).signatureAlgorithm(SignatureAlgorithm.RS256).build();
+        decoder.setClaimSetConverter(JwtValidation::claims);
+        decoder.setJwtValidator(JwtValidation.validator());
+        return decoder;
+    }
+
+    @Bean(destroyMethod = "shutdown")
+    RedissonClient authRedis(@Value("${marketplace.auth.redis-address}") String address,
+                             @Value("${marketplace.auth.redis-password:}") String password) {
+        var config = new Config();
+        var server = config.useSingleServer().setAddress(address);
+        if (!password.isEmpty()) server.setPassword(password);
+        return Redisson.create(config);
+    }
+
+    @Bean
+    SecurityFilterChain security(HttpSecurity http, JwtDecoder decoder, RedissonClient authRedis,
+                                 AuthenticationErrors errors) throws Exception {
+        return http.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .authorizeHttpRequests(routes -> routes.anyRequest().authenticated())
+                .exceptionHandling(handler -> handler.authenticationEntryPoint(errors))
+                .oauth2ResourceServer(oauth -> oauth.authenticationEntryPoint(errors).jwt(jwt -> jwt.decoder(decoder)))
+                .addFilterAfter(new RevocationFilter(authRedis, errors), BearerTokenAuthenticationFilter.class)
+                .build();
+    }
+}

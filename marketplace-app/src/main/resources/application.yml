@@ -1,0 +1,12 @@
+spring:
+  application:
+    name: marketplace-app
+  datasource:
+    hikari:
+      transaction-isolation: TRANSACTION_READ_COMMITTED
+  flyway:
+    locations: classpath:db/migration
+    clean-disabled: true
+
+mybatis-plus:
+  type-handlers-package: com.melbournemarketplace.app.mybatis
