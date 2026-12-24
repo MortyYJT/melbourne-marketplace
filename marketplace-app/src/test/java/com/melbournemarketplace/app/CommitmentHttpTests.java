@@ -82,6 +82,24 @@ class CommitmentHttpTests extends AppInfrastructure {
     }
 
     @Test
+    void neitherTheCounterpartGrantNorAWithdrawnGrantCanCoverTheOwner() throws Exception {
+        put("WECHAT");
+        put("PHONE");
+        var trade = seed(true, "RESERVED", "WECHAT", "PHONE");
+        jdbc.update("""
+                INSERT INTO trade_contact_grants(trade_id,owner_id,channel)
+                SELECT id,buyer_id,'PHONE' FROM trades WHERE id=?
+                """, trade);
+        jdbc.update("DELETE FROM trade_contact_grants WHERE trade_id=? AND owner_id=? AND channel='PHONE'",
+                trade, owner);
+        var before = history();
+        removed("PHONE");
+        put("PHONE");
+        blocked("WECHAT");
+        assertThat(history()).isEqualTo(before);
+    }
+
+    @Test
     void onlyTheSellerIsCommittedBeforeConfirmation() throws Exception {
         put("PHONE");
         seed(false, "PENDING_CONFIRMATION", "PHONE");
@@ -231,8 +249,13 @@ class CommitmentHttpTests extends AppInfrastructure {
         } else if (!stage.equals("CANCELLED")) {
             jdbc.update("UPDATE trades SET status='RESERVED', reserved_at=created_at+interval '1 hour' WHERE id=?", trade);
             if (stage.equals("RESERVED")) return;
-            int days = stage.equals("OLD_COMPLETION") ? 9 : stage.equals("COMPLETED") ? 3
-                    : stage.equals("PENDING_COMPLETION") ? 1 : 7;
+            int days = switch (stage) {
+                case "OLD_COMPLETION" -> 9;
+                case "COMPLETED" -> 3;
+                case "PENDING_COMPLETION" -> 1;
+                case "LATE_COMPLETION", "CLOSED" -> 7;
+                default -> throw new IllegalArgumentException(stage);
+            };
             jdbc.update("""
                     UPDATE trades SET status='PENDING_COMPLETION',buyer_confirmed_at=now()-?*interval '1 day',
                         completion_due_at=now()+(7-?)*interval '1 day' WHERE id=?
