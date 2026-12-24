@@ -57,7 +57,8 @@ public interface Reservations {
     List<String> granted(UUID trade, UUID owner);
 
     record Active(UUID id, UUID offerId, UUID buyerId, UUID sellerId, long listingVersionNo,
-                  long version, int acceptedRound, String status, Instant reservationDueAt, Instant reservedAt) {}
+                  long version, int acceptedRound, String status, Instant reservationDueAt, Instant reservedAt,
+                  Instant buyerConfirmedAt, Instant sellerConfirmedAt, Instant completionDueAt) {}
 
     // The listing pointer is locked. Acquire the old selection and proposed offer in one ordered query.
     @Select("""
@@ -70,7 +71,7 @@ public interface Reservations {
 
     @Select("""
             SELECT t.id,t.offer_id,t.buyer_id,t.seller_id,t.listing_version_no,t.version,t.accepted_round,
-                   t.status,t.reservation_due_at,t.reserved_at
+                   t.status,t.reservation_due_at,t.reserved_at,t.buyer_confirmed_at,t.seller_confirmed_at,t.completion_due_at
             FROM trades t JOIN offer_rounds r ON r.offer_id=t.offer_id AND r.round_no=t.accepted_round
             WHERE t.listing_id=#{listing} AND t.id=#{trade} AND t.amount_cents=r.amount_cents AND r.actor_id=t.buyer_id
             FOR UPDATE OF t

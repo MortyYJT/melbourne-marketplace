@@ -33,4 +33,12 @@ public interface ReservationListings {
               AND active_trade_id=#{stock.activeTradeId}
             """)
     int resume(Stock stock, Instant expires, Instant now);
+
+    @Update("""
+            UPDATE listings SET status=#{status},sale_source=#{source},offline_reason=#{reason},
+                active_trade_id=NULL,remaining_us=NULL,updated_at=#{now},read_version=read_version+1
+            WHERE id=#{stock.id} AND read_version=#{stock.readVersion} AND status='RESERVED'
+              AND active_trade_id=#{stock.activeTradeId}
+            """)
+    int finish(Stock stock, String status, String source, String reason, Instant now);
 }

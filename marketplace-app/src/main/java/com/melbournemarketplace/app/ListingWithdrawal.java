@@ -54,20 +54,25 @@ public class ListingWithdrawal {
         boolean expired = !now.isBefore(state.expiresAt());
         if (dueOnly && !expired) return false;
 
-        for (var offer : negotiations.endWaiting(id, "EXPIRED", now)) {
-            outbox.offerExpired(offer.id(), offer.version(), offer.currentRound(), offer.buyerId(),
-                    state.sellerId(), correlationId, now);
-        }
-        for (var offer : negotiations.endWaiting(id, "CLOSED", now)) {
-            outbox.offerEnded(Ids.newId(), offer.id(), offer.version(), offer.currentRound(), "CLOSED",
-                    offer.buyerId(), expired ? "LISTING_EXPIRED" : "LISTING_UNPUBLISHED", correlationId, now);
-        }
+        endOffers(id, state.sellerId(), expired ? "LISTING_EXPIRED" : "LISTING_UNPUBLISHED", correlationId, now);
         var reason = expired ? "EXPIRED" : "SELLER";
         reminders.retireThrough(id, state.expiryGeneration());
         listings.withdraw(id, reason, now);
         outbox.listingEvent(Ids.newId(), id, state.contentVersion(), state.readVersion() + 1,
                 state.expiryGeneration(), "ListingOfflined", reason, correlationId);
         return true;
+    }
+
+    // The caller holds the listing and all waiting offers in ID order.
+    void endOffers(UUID id, UUID seller, String reason, String correlationId, Instant now) {
+        for (var offer : negotiations.endWaiting(id, "EXPIRED", now)) {
+            outbox.offerExpired(offer.id(), offer.version(), offer.currentRound(), offer.buyerId(),
+                    seller, correlationId, now);
+        }
+        for (var offer : negotiations.endWaiting(id, "CLOSED", now)) {
+            outbox.offerEnded(Ids.newId(), offer.id(), offer.version(), offer.currentRound(), "CLOSED",
+                    offer.buyerId(), reason, correlationId, now);
+        }
     }
 
     Result markSold(UUID seller, Target target) {

@@ -34,9 +34,9 @@ public interface ReservationEvents {
     @Insert("""
             INSERT INTO reminder_jobs(id,subject_type,subject_id,node,generation,status,due_at,valid_until,
                                       next_attempt_at,created_at)
-            VALUES(#{id},'TRADE',#{trade},'RESERVATION_LAST_2H',1,'PENDING',#{at},#{due},#{at},#{now})
+            VALUES(#{id},'TRADE',#{trade},#{node},#{generation},'PENDING',#{at},#{due},#{at},#{now})
             """)
-    void reminder(UUID id, UUID trade, Instant at, Instant due, Instant now);
+    void reminder(UUID id, UUID trade, String node, long generation, Instant at, Instant due, Instant now);
 
     @Insert("""
             INSERT INTO reminder_jobs(id,subject_type,subject_id,node,generation,status,due_at,next_attempt_at,created_at)
@@ -47,15 +47,25 @@ public interface ReservationEvents {
     @Select("""
             SELECT id FROM reminder_jobs WHERE status IN ('PENDING','PROCESSING','FAILED') AND
                 ((subject_type='LISTING' AND subject_id=#{listing} AND node='LISTING_LAST_3D' AND generation<=#{generation})
-                 OR (subject_type='TRADE' AND subject_id=#{trade} AND node IN ('RESERVATION_LAST_2H','RESERVED_DAY_3','RESERVED_DAY_7')))
+                 OR (subject_type='TRADE' AND subject_id=#{trade} AND node IN ('RESERVATION_LAST_2H','RESERVED_DAY_3','RESERVED_DAY_7','COMPLETION_LAST_24H')))
             ORDER BY id FOR UPDATE
             """)
     List<UUID> lockJobs(UUID listing, long generation, UUID trade);
 
     @Update("""
             UPDATE reminder_jobs SET status='SKIPPED',lease_owner=NULL,lease_until=NULL,next_attempt_at=NULL
-            WHERE subject_type='TRADE' AND subject_id=#{trade} AND node IN ('RESERVATION_LAST_2H','RESERVED_DAY_3','RESERVED_DAY_7')
+            WHERE subject_type='TRADE' AND subject_id=#{trade} AND node IN ('RESERVATION_LAST_2H','RESERVED_DAY_3','RESERVED_DAY_7','COMPLETION_LAST_24H')
               AND status IN ('PENDING','PROCESSING','FAILED')
             """)
     void retire(UUID trade);
+
+    @Insert("""
+            INSERT INTO outbox(event_id,aggregate_id,aggregate_type,aggregate_version,event_type,payload,
+                               correlation_id,status,occurred_at,next_attempt_at)
+            VALUES(#{event},#{trade},'TRADE',#{version},#{type},
+                   jsonb_strip_nulls(jsonb_build_object('tradeId',#{trade},'version',#{version},
+                       'actorRole',#{role},'completionDueAt',#{due}::timestamptz)),
+                   #{trace},'PENDING',#{now},#{now})
+            """)
+    void completion(UUID event, UUID trade, long version, String type, String role, Instant due, String trace, Instant now);
 }

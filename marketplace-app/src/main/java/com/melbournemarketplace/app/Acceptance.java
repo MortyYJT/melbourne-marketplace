@@ -132,7 +132,7 @@ final class Acceptance {
         events.transition(Ids.newId(), trade, stock.id(), 1, "ReservationCreated", "PENDING_CONFIRMATION", null, trace, now);
         events.check(Ids.newId(), trade, stock.id(), due, trace, now);
         var job = Ids.newId();
-        events.reminder(job, trade, due.minus(lead), due, now);
+        events.reminder(job, trade, "RESERVATION_LAST_2H", 1, due.minus(lead), due, now);
         if (outbox.reminderDueAt(Ids.newId(), job, 1, trace, now) != 1) throw inconsistent();
         return new Decision(new Result(trade, due), null);
     }
