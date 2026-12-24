@@ -282,7 +282,8 @@ class CommitmentHttpTests extends AppInfrastructure {
             case "COMPLETED", "OLD_COMPLETION" -> {
                 jdbc.update("""
                         UPDATE trades SET status='COMPLETED',seller_confirmed_at=buyer_confirmed_at+interval '1 day',
-                            completed_at=buyer_confirmed_at+interval '1 day',ended_at=buyer_confirmed_at+interval '1 day'
+                            completed_at=buyer_confirmed_at+interval '1 day',ended_at=buyer_confirmed_at+interval '1 day',
+                            contact_until=buyer_confirmed_at+interval '1 day'+interval '168 hours'
                         WHERE id=?
                         """, trade);
                 jdbc.update("""

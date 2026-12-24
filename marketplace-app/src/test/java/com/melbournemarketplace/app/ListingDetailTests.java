@@ -158,7 +158,8 @@ class ListingDetailTests extends DraftHttpSupport {
         jdbc.update("""
                 UPDATE trades SET status='COMPLETED',reserved_at=now()-interval '2 hours',
                     seller_confirmed_at=now()-interval '1 hour',buyer_confirmed_at=now(),
-                    completion_due_at=now()+interval '1 day',completed_at=now(),ended_at=now() WHERE id=?
+                    completion_due_at=now()+interval '1 day',completed_at=now(),ended_at=now(),
+                    contact_until=now()+interval '168 hours' WHERE id=?
                 """, trade);
         get(id, buyer.token(), 404);
         get(id, other.token(), 404);

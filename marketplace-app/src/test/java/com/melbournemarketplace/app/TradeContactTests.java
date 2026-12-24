@@ -96,8 +96,9 @@ class TradeContactTests extends ReservationHttpSupport {
                   reservation_due_at=now()-interval '9 days 12 hours',reserved_at=now()-interval '237 hours',
                   buyer_confirmed_at=now()-interval '8 days',completion_due_at=now()-interval '1 day',
                   seller_confirmed_at=now()-?*interval '1 day',completed_at=now()-?*interval '1 day',
-                  ended_at=now()-?*interval '1 day' WHERE id=?
-                """, days, days, days, trade);
+                  ended_at=now()-?*interval '1 day',contact_until=now()-?*interval '1 day'+interval '168 hours'
+                WHERE id=?
+                """, days, days, days, days, trade);
         jdbc.update("""
                 UPDATE listings SET status='SOLD',sale_source='TRADE',remaining_us=NULL,active_trade_id=NULL WHERE id=?
                 """, listing);

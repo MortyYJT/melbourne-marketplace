@@ -167,7 +167,7 @@ class TradeSchemaTests extends AppInfrastructure {
         String complete = """
                 UPDATE trades SET status='COMPLETED', reserved_at=now(), buyer_confirmed_at=now(),
                     seller_confirmed_at=now(), completed_at=now(), ended_at=now(),
-                    completion_due_at=now()+interval '7 days' WHERE id=?
+                    contact_until=now()+interval '168 hours', completion_due_at=now()+interval '7 days' WHERE id=?
                 """;
         jdbc.update(complete, trade);
         var nextOffer = UUID.randomUUID();
@@ -197,6 +197,8 @@ class TradeSchemaTests extends AppInfrastructure {
         accept(trade);
         assertThatThrownBy(() -> jdbc.update("UPDATE trades SET status='RESERVED', reserved_at=reservation_due_at WHERE id=?", trade))
                 .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> jdbc.update("UPDATE trades SET contact_until=now() WHERE id=?", trade))
+                .isInstanceOf(DataIntegrityViolationException.class).hasMessageContaining("trade_contact_deadline");
         jdbc.update("UPDATE trades SET status='RESERVED', reserved_at=clock_timestamp() WHERE id=?", trade);
         jdbc.update("""
                 UPDATE trades SET status='PENDING_COMPLETION', buyer_confirmed_at=clock_timestamp(),
@@ -207,11 +209,13 @@ class TradeSchemaTests extends AppInfrastructure {
                     end_actor_id=buyer_id WHERE id=?
                 """, trade)).isInstanceOf(DataIntegrityViolationException.class);
         assertThatThrownBy(() -> jdbc.update("""
-                UPDATE trades SET status='COMPLETED', completed_at=clock_timestamp(), ended_at=clock_timestamp()
+                UPDATE trades SET status='COMPLETED', completed_at=clock_timestamp(), ended_at=clock_timestamp(),
+                    contact_until=now()+interval '168 hours'
                  WHERE id=?
                 """, trade)).isInstanceOf(DataIntegrityViolationException.class);
         jdbc.update("""
-                UPDATE trades SET status='COMPLETED', seller_confirmed_at=now(), completed_at=now(), ended_at=now()
+                UPDATE trades SET status='COMPLETED', seller_confirmed_at=now(), completed_at=now(), ended_at=now(),
+                    contact_until=now()+interval '168 hours'
                  WHERE id=?
                 """, trade);
         assertThatThrownBy(() -> jdbc.update("UPDATE trades SET seller_confirmed_at=completion_due_at WHERE id=?", trade))

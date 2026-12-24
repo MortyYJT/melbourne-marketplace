@@ -200,6 +200,7 @@ trades.buyer_confirmed_at timestamptz nullable
 trades.buyer_id uuid
 trades.completed_at timestamptz nullable
 trades.completion_due_at timestamptz nullable
+trades.contact_until timestamptz nullable
 trades.created_at timestamptz
 trades.end_actor_id uuid nullable
 trades.end_reason text nullable
