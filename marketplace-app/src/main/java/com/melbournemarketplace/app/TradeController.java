@@ -1,23 +1,48 @@
 package com.melbournemarketplace.app;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.melbournemarketplace.user.UserContacts;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.util.List;
 import java.util.UUID;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 class TradeController {
     static final String PATH = "/api/v1/trades";
     private final ReservationConfirmation confirmation;
+    private final TradeContacts contacts;
 
-    TradeController(ReservationConfirmation confirmation) {
+    TradeController(ReservationConfirmation confirmation, TradeContacts contacts) {
         this.confirmation = confirmation;
+        this.contacts = contacts;
+    }
+
+    @GetMapping(PATH + "/{id}/contacts")
+    List<UserContacts.Contact> contacts(@AuthenticationPrincipal Jwt access, @PathVariable String id,
+                                        HttpServletRequest request, HttpServletResponse response) {
+        response.setHeader("Cache-Control", "no-store");
+        if (!request.getParameterMap().isEmpty()) throw DraftRequest.malformed();
+        return contacts.read(UUID.fromString(access.getSubject()), DraftRequest.uuid(id));
+    }
+
+    @PutMapping(PATH + "/{id}/contacts")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void replace(@AuthenticationPrincipal Jwt access, @PathVariable String id, @RequestBody JsonNode body,
+                 HttpServletRequest request, HttpServletResponse response) {
+        response.setHeader("Cache-Control", "no-store");
+        if (!request.getParameterMap().isEmpty()) throw DraftRequest.malformed();
+        contacts.replace(UUID.fromString(access.getSubject()), DraftRequest.uuid(id), TradeChannels.parse(body));
     }
 
     @PostMapping(PATH + "/{id}/confirm-reservation")
@@ -26,7 +51,7 @@ class TradeController {
                                        HttpServletResponse response) {
         if (!request.getParameterMap().isEmpty()) throw DraftRequest.malformed();
         return confirmation.confirm(UUID.fromString(access.getSubject()), DraftRequest.uuid(id),
-                CommandHttp.requestKey(request), ConfirmationRequest.parse(body),
+                CommandHttp.requestKey(request), TradeChannels.parse(body),
                 response.getHeader(CorrelationIdFilter.HEADER));
     }
 }

@@ -71,7 +71,7 @@ final class ReservationReceipts {
                         request.expectedContentVersion()));
     }
 
-    Result confirm(UUID buyer, UUID trade, String requestKey, ConfirmationRequest request, Supplier<Decision> confirm) {
+    Result confirm(UUID buyer, UUID trade, String requestKey, TradeChannels request, Supplier<Decision> confirm) {
         var key = new Key(buyer, "confirmReservation", requestKey);
         var path = TradeController.PATH + "/" + trade + "/confirm-reservation";
         return execute(key, trade, path, request, confirm, result ->

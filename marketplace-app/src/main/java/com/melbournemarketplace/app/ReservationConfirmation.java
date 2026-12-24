@@ -55,13 +55,13 @@ final class ReservationConfirmation {
         this.daySeven = daySeven;
     }
 
-    Result confirm(UUID actor, UUID trade, String key, ConfirmationRequest request, String trace) {
+    Result confirm(UUID actor, UUID trade, String key, TradeChannels request, String trace) {
         var parties = trades.locate(trade).filter(p -> p.includes(actor)).orElseThrow(ReservationConfirmation::hidden);
         if (!actor.equals(parties.buyerId())) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
         return receipts.confirm(actor, trade, key, request, () -> decide(parties, trade, request, trace));
     }
 
-    private Decision decide(Parties parties, UUID trade, ConfirmationRequest request, String trace) {
+    private Decision decide(Parties parties, UUID trade, TradeChannels request, String trace) {
         var stock = listings.lock(parties.listingId()).orElseThrow(ReservationConfirmation::hidden);
         if (!trade.equals(stock.activeTradeId())) return Decision.reject(Rejection.STALE_VERSION);
         var locked = trades.lockOffers(stock.id(), null, trade);

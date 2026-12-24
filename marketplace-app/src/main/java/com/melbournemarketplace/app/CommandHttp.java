@@ -33,7 +33,8 @@ final class CommandHttp {
             return error(response, 409, conflict.code, conflict.getMessage(), conflict.retryable);
         }
         if (failure instanceof DataAccessException || failure instanceof TransactionException) {
-            var message = request.getMethod().equals("GET") || request.getServletPath().startsWith("/api/v1/favorites")
+            var message = request.getMethod().equals("GET") || request.getMethod().equals("PUT")
+                    || request.getServletPath().startsWith("/api/v1/favorites")
                     ? "Please retry later." : "Retry with the original request key.";
             return error(response, 503, "DEPENDENCY_UNAVAILABLE", message, true);
         }
