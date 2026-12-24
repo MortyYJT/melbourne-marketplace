@@ -3,13 +3,21 @@ package com.melbournemarketplace.app;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import java.sql.Timestamp;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.Executors;
+import org.awaitility.Awaitility;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class ListingWithdrawalTests extends ListingHttpSupport {
+    @Autowired ListingWithdrawal withdrawal;
+
     private UUID available() throws Exception {
         var id = draft(valid());
         api.expect(command(id, "publish", 1, UUID.randomUUID().toString()), 200);
@@ -190,5 +198,134 @@ class ListingWithdrawalTests extends ListingHttpSupport {
 
     private void denied(UUID id, int version) throws Exception {
         error(command(id, "mark-sold", version, UUID.randomUUID().toString()), 409, "MANUAL_SALE_NOT_ALLOWED", false);
+    }
+
+    private Instant deadline(UUID id) {
+        return jdbc.queryForObject("SELECT expires_at FROM listings WHERE id=?", Timestamp.class, id).toInstant();
+    }
+
+    @Test
+    void onlyTheMatchingElapsedGenerationCanWinOnce() throws Exception {
+        var id = available();
+        var initial = deadline(id);
+        var offer = offer(id, "PENDING_BUYER", true);
+        assertThat(withdrawal.expireIfDue(id, 2, initial, "early")).isFalse();
+        api.expect(command(id, "renew", 2, key), 200);
+        assertThat(withdrawal.expireIfDue(id, 2, initial, "renewed")).isFalse();
+        jdbc.update("UPDATE listings SET published_at=now()-interval '2 days',expires_at=clock_timestamp() WHERE id=?", id);
+        var elapsed = deadline(id);
+        assertThat(withdrawal.expireIfDue(id, 2, elapsed, "wrong-generation")).isFalse();
+        assertThat(withdrawal.expireIfDue(id, 3, elapsed.plusNanos(1), "wrong-deadline")).isFalse();
+        assertThat(jdbc.queryForObject("SELECT status FROM offers WHERE id=?", String.class, offer)).isEqualTo("PENDING_BUYER");
+        try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
+            var a = pool.submit(() -> withdrawal.expireIfDue(id, 3, elapsed, "expiry-a"));
+            var b = pool.submit(() -> withdrawal.expireIfDue(id, 3, elapsed, "expiry-b"));
+            assertThat(List.of(a.get(), b.get())).containsExactlyInAnyOrder(true, false);
+        }
+        assertThat(jdbc.queryForObject("SELECT status FROM offers WHERE id=?", String.class, offer)).isEqualTo("EXPIRED");
+        assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM outbox WHERE aggregate_id=? AND event_type='ListingOfflined'
+                    AND aggregate_version=4 AND payload->>'reason'='EXPIRED'
+                """, Integer.class, id)).isOne();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM outbox WHERE aggregate_id=?", Integer.class, offer))
+                .isEqualTo(2);
+        api.expect(command(id, "publish", 4, key), 200);
+        assertThat(withdrawal.expireIfDue(id, 3, elapsed, "republished")).isFalse();
+        assertThat(jdbc.queryForObject("SELECT status FROM listings WHERE id=?", String.class, id)).isEqualTo("AVAILABLE");
+    }
+
+    @Test
+    void anOfferLockCanMoveBothDeadlinesBeforeTheDecision() throws Exception {
+        var id = available();
+        var offer = offer(id, "PENDING_SELLER", false);
+        try (var pool = Executors.newVirtualThreadPerTaskExecutor();
+             var c = jdbc.getDataSource().getConnection();
+             var lock = c.prepareStatement("SELECT id FROM offers WHERE id=? FOR UPDATE")) {
+            jdbc.update("""
+                    WITH clock AS (UPDATE listings SET published_at=now()-interval '1 day',
+                        expires_at=clock_timestamp()+interval '1 second' WHERE id=? RETURNING expires_at)
+                    UPDATE offers SET expires_at=clock.expires_at FROM clock WHERE id=?
+                    """, id, offer);
+            c.setAutoCommit(false);
+            lock.setObject(1, offer);
+            lock.executeQuery().close();
+            var pending = pool.submit(() -> command(id, "unpublish", 2, key));
+            Awaitility.await().atMost(Duration.ofSeconds(5)).until(() -> jdbc.queryForObject("""
+                    SELECT EXISTS(SELECT FROM pg_stat_activity WHERE datname=current_database()
+                        AND wait_event_type='Lock' AND query LIKE '%FROM offers%FOR UPDATE%')
+                    """, Boolean.class));
+            Awaitility.await().atMost(Duration.ofSeconds(5)).until(() -> jdbc.queryForObject(
+                    "SELECT clock_timestamp()>=expires_at FROM listings WHERE id=?", Boolean.class, id));
+            c.commit();
+            api.expect(pending.get(), 200);
+        }
+        assertThat(jdbc.queryForObject("""
+                SELECT l.offline_reason='EXPIRED' AND o.status='EXPIRED' AND o.updated_at=l.updated_at
+                  AND l.updated_at>=o.expires_at FROM listings l JOIN offers o ON o.listing_id=l.id WHERE o.id=?
+                """, Boolean.class, offer)).isTrue();
+    }
+
+    @Test
+    void lateFailureRestoresEveryOfferAndNotificationBeforeTheOriginalKeyRetries() throws Exception {
+        var id = available();
+        offer(id, "PENDING_SELLER", true);
+        offer(id, "PENDING_BUYER", false);
+        var snapshot = """
+                SELECT row_to_json(l)::text, (SELECT json_agg(o ORDER BY id)::text FROM offers o WHERE listing_id=l.id),
+                       (SELECT row_to_json(j)::text FROM reminder_jobs j WHERE subject_id=l.id) AS job
+                FROM listings l WHERE l.id=?
+                """;
+        var before = jdbc.queryForMap(snapshot, id);
+        jdbc.execute("""
+                CREATE FUNCTION reject_withdrawal() RETURNS trigger LANGUAGE plpgsql AS $$
+                BEGIN RAISE EXCEPTION 'withdrawal commit failure' USING ERRCODE='23514'; END; $$
+                """);
+        jdbc.execute("""
+                CREATE CONSTRAINT TRIGGER reject_withdrawal AFTER UPDATE ON idempotency_keys
+                DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (NEW.operation='unpublish' AND NEW.status='COMPLETED')
+                EXECUTE FUNCTION reject_withdrawal()
+                """);
+        try {
+            error(command(id, "unpublish", 2, key), 503, "DEPENDENCY_UNAVAILABLE", true);
+        } finally {
+            jdbc.execute("DROP TRIGGER reject_withdrawal ON idempotency_keys");
+            jdbc.execute("DROP FUNCTION reject_withdrawal()");
+        }
+        assertThat(jdbc.queryForMap(snapshot, id)).isEqualTo(before);
+        var count = """
+                SELECT count(*) FROM outbox WHERE (aggregate_id=? AND event_type='ListingOfflined')
+                    OR aggregate_id IN (SELECT id FROM offers WHERE listing_id=?)
+                """;
+        assertThat(jdbc.queryForObject(count, Integer.class, id, id)).isZero();
+        assertThat(jdbc.queryForObject("""
+                SELECT status='IN_PROGRESS' AND lease_until<=clock_timestamp() AND resource_id IS NULL
+                    AND response_code IS NULL AND response_body IS NULL FROM idempotency_keys
+                WHERE user_id=? AND operation='unpublish' AND request_key=?
+                """, Boolean.class, owner, key)).isTrue();
+        result(id, "unpublish", 2, "OFFLINE");
+        assertThat(jdbc.queryForObject(count, Integer.class, id, id)).isEqualTo(4);
+    }
+
+    @Test
+    void reservedListingsIgnoreTheOldTimerAndRejectSellerCommands() throws Exception {
+        var id = available();
+        var initial = deadline(id);
+        var accepted = offer(id, "ACCEPTED", false);
+        jdbc.update("""
+                WITH active AS (
+                    INSERT INTO trades(id,listing_id,offer_id,buyer_id,seller_id,listing_version_no,amount_cents,
+                        accepted_round,status,created_at,reservation_due_at,reserved_at)
+                    SELECT gen_random_uuid(),listing_id,id,buyer_id,seller_id,1,100,1,'RESERVED',
+                        now()-interval '1 minute',now()+interval '1 hour',now() FROM offers WHERE id=?
+                    RETURNING id,listing_id
+                )
+                UPDATE listings SET status='RESERVED',active_trade_id=active.id,remaining_us=1000000,
+                    expires_at=NULL,read_version=3 FROM active WHERE listings.id=active.listing_id
+                """, accepted);
+        var before = jdbc.queryForMap("SELECT * FROM listings WHERE id=?", id);
+        assertThat(withdrawal.expireIfDue(id, 2, initial, "reserved")).isFalse();
+        error(command(id, "unpublish", 3, key), 409, "LISTING_NOT_AVAILABLE", false);
+        denied(id, 3);
+        assertThat(jdbc.queryForMap("SELECT * FROM listings WHERE id=?", id)).isEqualTo(before);
     }
 }
