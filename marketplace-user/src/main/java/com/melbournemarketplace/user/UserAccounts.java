@@ -12,4 +12,6 @@ public interface UserAccounts {
     Optional<Account> account(UUID id);
 
     Optional<Login> login(String email);
+
+    void updateProfile(UUID id, String displayName, UUID defaultSuburbId);
 }

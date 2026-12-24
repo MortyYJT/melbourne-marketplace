@@ -47,6 +47,16 @@ final class AuthHttp {
         return send(request.GET());
     }
 
+    HttpResponse<String> profile(String method, String suffix, String token, Object body, UUID claimedUser)
+            throws Exception {
+        var request = HttpRequest.newBuilder(URI.create(base + "/users/me" + suffix));
+        if (token != null) request.header("Authorization", "Bearer " + token);
+        if (claimedUser != null) request.header("X-User-Id", claimedUser.toString());
+        if (body == null) return send(request.method(method, HttpRequest.BodyPublishers.noBody()));
+        return send(request.header("Content-Type", "application/json")
+                .method(method, HttpRequest.BodyPublishers.ofString(json.writeValueAsString(body))));
+    }
+
     HttpRequest.Builder request(String action) {
         return HttpRequest.newBuilder(URI.create(base + "/auth/" + action))
                 .POST(HttpRequest.BodyPublishers.noBody());

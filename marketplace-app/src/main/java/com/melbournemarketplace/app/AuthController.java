@@ -1,6 +1,5 @@
 package com.melbournemarketplace.app;
 
-import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.melbournemarketplace.common.Ids;
 import com.melbournemarketplace.user.UserAccounts;
@@ -48,9 +47,6 @@ class AuthController {
         this.dummyHash = passwords.encode(UUID.randomUUID().toString());
     }
 
-    @JsonInclude(JsonInclude.Include.NON_NULL)
-    record Account(UUID userId, String displayName, String email, UUID defaultSuburbId) {}
-
     private record Credentials(@NotBlank @Email String email, @NotBlank String password) {}
 
     private Credentials credentials(JsonNode body, boolean registration) {
@@ -86,8 +82,7 @@ class AuthController {
     }
 
     private Account account(UUID id) {
-        var user = users.account(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
-        return new Account(user.userId(), user.displayName(), user.email(), user.defaultSuburbId());
+        return Account.from(users.account(id));
     }
 
     @PostMapping("/auth/login")
