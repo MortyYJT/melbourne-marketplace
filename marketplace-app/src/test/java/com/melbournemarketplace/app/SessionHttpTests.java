@@ -8,6 +8,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
@@ -272,5 +273,155 @@ class SessionHttpTests extends AppInfrastructure {
         api.expect(logout(browser), 401);
         assertThat(revoked(browser)).isTrue();
         api.expect(refresh(next), 401);
+    }
+
+    @Test
+    void retryAfterDeferredLogoutFailureIsBoundToTheOriginalRequest() throws Exception {
+        failLogoutAtCommit();
+        var other = session(api.login());
+        api.expect(api.send(command("logout", other.cookie, other.csrf, AuthHttp.ORIGIN, browser.access)), 401);
+        api.expect(api.send(command("logout", browser.cookie, browser.csrf, AuthHttp.ORIGIN, other.access)), 401);
+        assertThat(revoked(other)).isFalse();
+        api.expect(api.me(other.access), 200);
+
+        api.expect(api.send(command("logout", browser.cookie, null, AuthHttp.ORIGIN, browser.access)), 401);
+        api.expect(api.send(command("logout", browser.cookie, other.csrf, AuthHttp.ORIGIN, browser.access)), 401);
+        api.expect(api.send(command("logout", browser.cookie, browser.csrf, null, browser.access)), 401);
+        api.expect(api.send(command("logout", browser.cookie, browser.csrf, AuthHttp.ORIGIN + ".bad", browser.access)), 401);
+        api.expect(api.send(command("logout", null, browser.csrf, AuthHttp.ORIGIN, browser.access)), 401);
+        api.expect(api.send(command("logout", browser.cookie, browser.csrf, AuthHttp.ORIGIN, null)), 401);
+        try {
+            acl("-exists");
+            api.expect(logout(browser), 503);
+        } finally {
+            acl("+exists");
+        }
+        assertRecoveredLogout();
+    }
+
+    @Test
+    void recoveryDoesNotClearCookiesOnAnotherCommitOrDenyStoreFailure() throws Exception {
+        failLogoutAtCommit();
+        failLogoutAtCommit();
+        try {
+            acl("-get");
+            api.expect(logout(browser), 503);
+        } finally {
+            acl("+get");
+        }
+        try {
+            acl("-set", "-psetex");
+            api.expect(logout(browser), 503);
+        } finally {
+            acl("+set", "+psetex");
+        }
+        assertRecoveredLogout();
+    }
+
+    @Test
+    void onlyOneConcurrentRetryCanCompleteLogout() throws Exception {
+        failLogoutAtCommit();
+        var start = new CyclicBarrier(2);
+        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            var left = executor.submit(() -> { start.await(); return logout(browser); });
+            var right = executor.submit(() -> { start.await(); return logout(browser); });
+            var a = left.get();
+            var b = right.get();
+            assertThat(new int[]{a.statusCode(), b.statusCode()}).containsExactlyInAnyOrder(204, 401);
+            api.expect(a.statusCode() == 401 ? a : b, 401);
+            assertThat(revoked(browser)).isTrue();
+            api.expect(refresh(browser), 401);
+        }
+    }
+
+    @Test
+    void aGenericDenialDoesNotAuthorizeLogoutRecovery() throws Exception {
+        var result = REDIS.execInContainer("redis-cli", "SET", "v1:auth:deny:" + browser.jti, "1", "EX", "60");
+        assertThat(result.getStdout().trim()).isEqualTo("OK");
+        api.expect(logout(browser), 401);
+        assertThat(revoked(browser)).isFalse();
+    }
+
+    @Test
+    void aSupersededCookieOrItsReplacementCannotFinishTheOriginalLogout() throws Exception {
+        failLogoutAtCommit();
+        var replacement = session(refresh(browser));
+        api.expect(api.send(command("logout", replacement.cookie, replacement.csrf, AuthHttp.ORIGIN, browser.access)), 401);
+        assertThat(revoked(browser)).isFalse();
+        api.expect(logout(browser), 401);
+        api.expect(refresh(browser), 401);
+        assertThat(revoked(browser)).isTrue();
+    }
+
+    @Test
+    void recoveryChecksTheCurrentCookieDeadlineUnderTheLock() throws Exception {
+        failLogoutAtCommit();
+        jdbc.update("""
+                UPDATE refresh_tokens SET issued_at=now()-interval '336 hours', expires_at=now()
+                WHERE family_id=?
+                """, browser.family);
+        api.expect(logout(browser), 401);
+        assertThat(revoked(browser)).isFalse();
+    }
+
+    @Test
+    void retryAfterTimedOutWriteThatActuallyLandsClosesTheFamily() throws Exception {
+        var pause = REDIS.execInContainer("redis-cli", "CLIENT", "PAUSE", "6000", "WRITE");
+        assertThat(pause.getStdout().trim()).isEqualTo("OK");
+        try {
+            api.expect(logout(browser), 503);
+            assertThat(revoked(browser)).isFalse();
+            assertThat(denialTtl()).isEqualTo(-2);
+        } finally {
+            REDIS.execInContainer("redis-cli", "CLIENT", "UNPAUSE");
+        }
+        Awaitility.await().atMost(Duration.ofSeconds(5)).until(() -> denialTtl() > 0);
+        assertRecoveredLogout();
+    }
+
+    private void failLogoutAtCommit() throws Exception {
+        jdbc.execute("""
+                CREATE FUNCTION fail_logout() RETURNS trigger LANGUAGE plpgsql AS $$
+                BEGIN RAISE EXCEPTION 'deferred logout failure' USING ERRCODE='23514'; END; $$
+                """);
+        jdbc.execute("""
+                CREATE CONSTRAINT TRIGGER fail_logout AFTER UPDATE ON refresh_families
+                DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION fail_logout()
+                """);
+        try {
+            api.expect(logout(browser), 503);
+        } finally {
+            jdbc.execute("DROP TRIGGER fail_logout ON refresh_families");
+            jdbc.execute("DROP FUNCTION fail_logout()");
+        }
+        assertThat(revoked(browser)).isFalse();
+        assertThat(denialTtl()).isPositive();
+    }
+
+    private long denialTtl() throws Exception {
+        var result = REDIS.execInContainer("redis-cli", "PTTL", "v1:auth:deny:" + browser.jti);
+        return Long.parseLong(result.getStdout().trim());
+    }
+
+    private void assertRecoveredLogout() throws Exception {
+        api.expect(api.me(browser.access), 401);
+        api.expect(api.send(command("logout/other", browser.cookie, browser.csrf, AuthHttp.ORIGIN, browser.access)), 401);
+        api.expect(api.send(command("logout", browser.cookie, browser.csrf, AuthHttp.ORIGIN, browser.access).GET()), 401);
+        api.expect(api.send(command("refresh", browser.cookie, browser.csrf, AuthHttp.ORIGIN, browser.access)), 401);
+        api.expect(api.profile("PATCH", "", browser.access, Map.of("displayName", "Blocked"), null), 401);
+        assertThat(revoked(browser)).isFalse();
+        var before = denialTtl();
+        var response = logout(browser);
+        assertThat(response.statusCode()).isEqualTo(204);
+        assertThat(response.body().isEmpty()).isTrue();
+        var cookies = response.headers().allValues("Set-Cookie");
+        assertThat(cookies.size()).isOne();
+        assertThat(cookies.getFirst().startsWith("refresh_token=;")).isTrue();
+        assertThat(cookies.getFirst().contains("Max-Age=0")).isTrue();
+        assertThat(revoked(browser)).isTrue();
+        assertThat(denialTtl()).isBetween(1L, before + 100);
+        api.expect(api.me(browser.access), 401);
+        api.expect(refresh(browser), 401);
+        api.expect(logout(browser), 401);
     }
 }

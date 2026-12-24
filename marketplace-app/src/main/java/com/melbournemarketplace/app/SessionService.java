@@ -7,6 +7,7 @@ import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 import org.redisson.api.RedissonClient;
+import org.redisson.client.codec.StringCodec;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -54,6 +55,14 @@ class SessionService {
     }
 
     public boolean logout(String digest, Jwt access) {
+        return closeFamily(digest, access, false);
+    }
+
+    public boolean retryLogout(String digest, Jwt access) {
+        return closeFamily(digest, access, true);
+    }
+
+    private boolean closeFamily(String digest, Jwt access, boolean retry) {
         var family = sessions.lock(digest).orElse(null);
         if (family == null || !family.id().toString().equals(access.getClaims().get("sid"))
                 || !family.userId().toString().equals(access.getSubject())) {
@@ -62,12 +71,20 @@ class SessionService {
         var token = sessions.token(family.id(), digest).orElse(null);
         if (token == null) return false;
         if (!token.consumed() && !token.checkedAt().isBefore(token.expiresAt())) return false;
-        // A rotation may have won the lock. Revoke the family and the presented bearer even then.
-        sessions.revoke(family.id());
+        boolean current = !token.consumed() && !family.revoked();
+        if (retry && !current) return false;
+
+        // A Redis write can outlive a failed commit. Bind its value to this exact pair of credentials.
+        var denial = redis.<String>getBucket(RevocationFilter.PREFIX + access.getId(), StringCodec.INSTANCE);
+        var marker = SessionTokens.digest(access.getTokenValue() + ":" + digest);
+        if (retry && !marker.equals(denial.get())) return false;
+
+        // Normal logout must still revoke the family if a competing rotation won the lock.
         var remaining = Duration.between(Instant.now(), access.getExpiresAt());
-        if (remaining.toMillis() > 0) {
-            redis.getBucket(RevocationFilter.PREFIX + access.getId()).set("1", remaining);
-        }
-        return !token.consumed() && !family.revoked();
+        if (!remaining.isPositive()) return false;
+        sessions.revoke(family.id());
+        // Redisson truncates sub-millisecond durations. Round up through the last valid instant.
+        denial.set(marker, remaining.plusNanos(999_999));
+        return current;
     }
 }

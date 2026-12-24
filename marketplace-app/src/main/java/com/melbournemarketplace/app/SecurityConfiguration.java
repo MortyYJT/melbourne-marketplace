@@ -62,7 +62,7 @@ class SecurityConfiguration {
 
     @Bean
     SecurityFilterChain security(HttpSecurity http, JwtDecoder decoder, RedissonClient authRedis,
-                                 AuthenticationErrors errors) throws Exception {
+                                 AuthenticationErrors errors, RefreshProof proof, SessionService sessions) throws Exception {
         return http.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 // Bearer requests have no ambient credentials. Cookie operations check origin and token explicitly.
                 .csrf(csrf -> csrf.disable())
@@ -74,7 +74,8 @@ class SecurityConfiguration {
                         .anyRequest().authenticated())
                 .exceptionHandling(handler -> handler.authenticationEntryPoint(errors))
                 .oauth2ResourceServer(oauth -> oauth.authenticationEntryPoint(errors).jwt(jwt -> jwt.decoder(decoder)))
-                .addFilterAfter(new RevocationFilter(authRedis, errors), BearerTokenAuthenticationFilter.class)
+                .addFilterAfter(new RevocationFilter(authRedis, errors, proof, sessions),
+                        BearerTokenAuthenticationFilter.class)
                 .build();
     }
 }
