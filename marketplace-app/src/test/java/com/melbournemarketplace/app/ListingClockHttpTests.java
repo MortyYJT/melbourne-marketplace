@@ -3,10 +3,8 @@ package com.melbournemarketplace.app;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.net.URI;
 import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -14,51 +12,11 @@ import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.Executors;
 import org.awaitility.Awaitility;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-class ListingClockHttpTests extends DraftHttpSupport {
-    private final UUID root = UUID.randomUUID();
-    private final UUID leaf = UUID.randomUUID();
-    private final UUID suburb = UUID.randomUUID();
-
-    @BeforeEach
-    void catalog() {
-        jdbc.update("INSERT INTO suburbs VALUES (?,?,'Test','0300','1',0,0)", suburb, suburb.toString());
-        var sql = "INSERT INTO categories(id,parent_id,code,name_en,name_zh) VALUES (?,?,?,'T','T')";
-        jdbc.update(sql, root, null, root.toString());
-        jdbc.update(sql, leaf, root, leaf.toString());
-    }
-
-    private ObjectNode valid() {
-        var draft = json.createObjectNode().put("title", "Desk").put("description", "Oak")
-                .put("categoryId", leaf.toString()).put("suburbId", suburb.toString())
-                .put("priceMode", "FIXED").put("priceCents", 100)
-                .put("appearance", "LIKE_NEW").put("functionStatus", "WORKING");
-        draft.putArray("deliveryModes").add("PICKUP");
-        draft.putArray("photoIds").add(photo(owner).toString());
-        return draft;
-    }
-
-    private UUID draft(ObjectNode body) throws Exception {
-        return UUID.fromString(created(body.toString(), UUID.randomUUID().toString()).get("listingId").asText());
-    }
-
-    private HttpResponse<String> send(String token, UUID id, String action, String body, String... keys) throws Exception {
-        var uri = URI.create("http://localhost:" + port + "/api/v1/listings/" + id + "/" + action);
-        var request = HttpRequest.newBuilder(uri).header("X-User-Id", owner.toString())
-                .header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString(body));
-        if (token != null) request.header("Authorization", "Bearer " + token);
-        for (var header : keys) request.header("Idempotency-Key", header);
-        return api.send(request);
-    }
-
-    private HttpResponse<String> command(UUID id, String action, long version, String requestKey) throws Exception {
-        return send(access, id, action, "{\"expectedReadVersion\":" + version + "}", requestKey);
-    }
-
+class ListingClockHttpTests extends ListingHttpSupport {
     private JsonNode success(UUID id, String action, long version, String requestKey) throws Exception {
         var result = api.expect(command(id, action, version, requestKey), 200);
         assertThat(result.size()).isEqualTo(5);

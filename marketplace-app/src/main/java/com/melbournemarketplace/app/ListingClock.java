@@ -7,6 +7,7 @@ import com.melbournemarketplace.common.Ids;
 import com.melbournemarketplace.common.ListingReminders;
 import com.melbournemarketplace.common.Outbox;
 import com.melbournemarketplace.listing.DraftListings;
+import com.melbournemarketplace.trade.ListingNegotiations;
 import java.time.Duration;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
@@ -19,12 +20,14 @@ import org.springframework.web.server.ResponseStatusException;
 final class ListingClock {
     private final DraftListings listings;
     private final DraftVersions versions;
+    private final ListingNegotiations negotiations;
     private final ListingReminders reminders;
     private final Outbox outbox;
     private final Duration lifetime;
     private final Duration reminderLead;
 
     ListingClock(DraftListings listings, DraftVersions versions, ListingReminders reminders, Outbox outbox,
+                 ListingNegotiations negotiations,
                  @Value("${marketplace.listings.lifetime:30d}") Duration lifetime,
                  @Value("${marketplace.listings.reminder-lead:3d}") Duration reminderLead) {
         if (reminderLead.getSeconds() < 1 || lifetime.compareTo(reminderLead) <= 0
@@ -32,6 +35,7 @@ final class ListingClock {
             throw new IllegalArgumentException("Use whole seconds with a positive reminder lead shorter than the listing.");
         }
         this.listings = listings;
+        this.negotiations = negotiations;
         this.versions = versions;
         this.reminders = reminders;
         this.outbox = outbox;
@@ -50,7 +54,7 @@ final class ListingClock {
                 throw new Conflict("LISTING_NOT_RENEWABLE", "Only available listings can be renewed.", false);
             }
         } else {
-            if (!(state.status().equals("DRAFT") || state.status().equals("OFFLINE")) || listings.hasOpenOffers(id)) {
+            if (!(state.status().equals("DRAFT") || state.status().equals("OFFLINE")) || negotiations.hasOpenOffers(id)) {
                 throw new Conflict("LISTING_NOT_PUBLISHABLE", "Listing cannot be published in its current state.", false);
             }
             versions.validatePublication(seller, id, state.contentVersion());
@@ -59,7 +63,7 @@ final class ListingClock {
         long read = state.readVersion() + 1;
         long generation = state.expiryGeneration() + 1;
         // Retiring old leases can block. Check the live deadline only after this wait, in the clock update.
-        reminders.retire(id, generation);
+        reminders.retireThrough(id, state.expiryGeneration());
         var expires = listings.resetClock(id, renew, lifetime.getSeconds()).orElseThrow(() ->
                 new Conflict("DEADLINE_PASSED", "The listing has expired.", false));
         var job = Ids.newId();

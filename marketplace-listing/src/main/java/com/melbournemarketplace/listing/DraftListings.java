@@ -12,13 +12,38 @@ import org.apache.ibatis.annotations.Update;
 
 @Mapper
 public interface DraftListings {
-    record State(String status, long contentVersion, long readVersion, long expiryGeneration) {}
+    record State(String status, long contentVersion, long readVersion, long expiryGeneration,
+                 UUID sellerId, Instant publishedAt, Instant expiresAt, String offlineReason) {}
 
-    @Select("""
-            SELECT status, content_version, read_version, expiry_generation FROM listings
-            WHERE id=#{listing} AND seller_id=#{seller} FOR UPDATE
-            """)
+    String STATE = """
+            SELECT status, content_version, read_version, expiry_generation, seller_id, published_at, expires_at, offline_reason
+            FROM listings WHERE id=#{listing}
+            """;
+
+    @Select(STATE + " AND seller_id=#{seller} FOR UPDATE")
     Optional<State> lockOwned(UUID listing, UUID seller);
+
+    @Select(STATE + """
+            AND status='AVAILABLE' AND expiry_generation=#{generation} AND expires_at=#{deadline}
+            FOR UPDATE
+            """)
+    Optional<State> lockDue(UUID listing, long generation, Instant deadline);
+
+    @Select("SELECT clock_timestamp()")
+    @Options(useCache = false, flushCache = Options.FlushCachePolicy.TRUE)
+    Instant decisionTime();
+
+    @Update("""
+            UPDATE listings SET status='OFFLINE',offline_reason=#{reason},expires_at=NULL,
+                read_version=read_version+1,updated_at=#{now} WHERE id=#{listing}
+            """)
+    void withdraw(UUID listing, String reason, Instant now);
+
+    @Update("""
+            UPDATE listings SET status='SOLD',offline_reason=NULL,sale_source='MANUAL',
+                read_version=read_version+1,updated_at=#{now} WHERE id=#{listing}
+            """)
+    void markSold(UUID listing, Instant now);
 
     @Select("""
             SELECT json_build_object(
@@ -122,13 +147,6 @@ public interface DraftListings {
             FROM listing_version_images WHERE listing_id=#{listing} AND version_no=#{version}
             """)
     boolean currentImages(UUID listing, long version);
-
-    // An offline listing must have finished closing its negotiations before it becomes visible again.
-    @Select("""
-            SELECT EXISTS(SELECT FROM offers WHERE listing_id=#{listing}
-                AND status IN ('PENDING_SELLER','PENDING_BUYER'))
-            """)
-    boolean hasOpenOffers(UUID listing);
 
     // Sample the database clock once, after the listing and all dependent rows have been locked.
     @Select(value = """

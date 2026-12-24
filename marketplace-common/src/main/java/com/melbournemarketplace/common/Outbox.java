@@ -1,5 +1,6 @@
 package com.melbournemarketplace.common;
 
+import java.time.Instant;
 import java.util.UUID;
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
@@ -16,6 +17,17 @@ public interface Outbox {
             """)
     void listingEvent(UUID event, UUID listing, long contentVersion, long readVersion, long generation,
                       String type, String reason, String correlationId);
+
+    @Insert("""
+            INSERT INTO outbox(event_id,aggregate_id,aggregate_type,aggregate_version,event_type,
+                               payload,correlation_id,status,occurred_at,next_attempt_at)
+            VALUES (#{event},#{offer},'OFFER',#{version},'OfferEnded',
+                    jsonb_build_object('offerId',#{offer},'round',#{round},'action',#{action},
+                        'recipientId',#{recipient},'reason',#{reason}),
+                    #{correlationId},'PENDING',#{now},#{now})
+            """)
+    void offerEnded(UUID event, UUID offer, long version, int round, String action, UUID recipient,
+                    String reason, String correlationId, Instant now);
 
     // Derive the timed envelope from the same persisted node, generation and deadline as the scan job.
     @Insert("""

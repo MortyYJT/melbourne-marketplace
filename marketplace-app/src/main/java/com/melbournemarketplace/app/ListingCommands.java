@@ -28,16 +28,18 @@ final class ListingCommands {
     private final DraftListings listings;
     private final DraftVersions versions;
     private final ListingClock clock;
+    private final ListingWithdrawal withdrawal;
     private final ObjectMapper json;
     private final TransactionTemplate transaction;
 
     ListingCommands(CommandReceipts receipts, CommandClaims claims, DraftListings listings, DraftVersions versions,
-                    ListingClock clock, ObjectMapper json, PlatformTransactionManager manager) {
+                    ListingClock clock, ListingWithdrawal withdrawal, ObjectMapper json, PlatformTransactionManager manager) {
         this.receipts = receipts;
         this.claims = claims;
         this.listings = listings;
         this.versions = versions;
         this.clock = clock;
+        this.withdrawal = withdrawal;
         this.json = json;
         this.transaction = new TransactionTemplate(manager);
         transaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
@@ -66,8 +68,9 @@ final class ListingCommands {
         return execute(claim(seller, requestKey, patch.fields(), target));
     }
 
-    Result changeClock(UUID seller, String requestKey, String action, Target target) {
-        return execute(claim(new Key(seller, action, requestKey), null, target));
+    Result transition(UUID seller, String requestKey, String action, Target target) {
+        var operation = action.equals("mark-sold") ? "markSold" : action;
+        return execute(claim(new Key(seller, operation, requestKey), null, target));
     }
 
     Claim claim(UUID seller, String requestKey, Draft draft) {
@@ -111,6 +114,8 @@ final class ListingCommands {
             case "createListing" -> versions.create(key.userId(), draft);
             case "editListing" -> versions.edit(key.userId(), claim.target(), draft);
             case "publish", "renew" -> clock.reset(key.userId(), claim.target(), key.operation().equals("renew"));
+            case "unpublish" -> withdrawal.unpublish(key.userId(), claim.target());
+            case "markSold" -> withdrawal.markSold(key.userId(), claim.target());
             default -> throw new IllegalStateException("Unknown listing operation.");
         };
         int code = claim.target() == null ? 201 : 200;
@@ -147,8 +152,12 @@ final class ListingCommands {
                     && (result.contentVersion() == target.expectedVersion()
                         || result.contentVersion() - 1 == target.expectedVersion());
         }
-        return "AVAILABLE".equals(result.status()) && result.expiresAt() != null
-                && result.readVersion() - 1 == target.expectedVersion();
+        if (result.readVersion() - 1 != target.expectedVersion()) return false;
+        return switch (operation) {
+            case "unpublish" -> result.expiresAt() == null && "OFFLINE".equals(result.status());
+            case "markSold" -> result.expiresAt() == null && "SOLD".equals(result.status());
+            default -> "AVAILABLE".equals(result.status()) && result.expiresAt() != null;
+        };
     }
 
     private String digest(Key key, Draft draft, Target target) {
@@ -158,7 +167,10 @@ final class ListingCommands {
         var parts = switch (key.operation()) {
             case "createListing" -> List.of("POST", path, key.userId(), draft);
             case "editListing" -> List.of("PATCH", path, key.userId(), target.expectedVersion(), draft);
-            case "publish", "renew" -> List.of("POST", path + "/" + key.operation(), key.userId(), target.expectedVersion());
+            case "publish", "renew", "unpublish", "markSold" -> {
+                String action = key.operation().equals("markSold") ? "mark-sold" : key.operation();
+                yield List.of("POST", path + "/" + action, key.userId(), target.expectedVersion());
+            }
             default -> throw new IllegalStateException("Unknown listing operation.");
         };
         try {

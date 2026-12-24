@@ -41,13 +41,13 @@ class ListingController {
                 response.getHeader(CorrelationIdFilter.HEADER));
     }
 
-    @PostMapping(PATH + "/{id}/{action:publish|renew}")
-    ListingCommands.Result changeClock(@AuthenticationPrincipal Jwt access, @PathVariable String id,
+    @PostMapping(PATH + "/{id}/{action:publish|renew|unpublish|mark-sold}")
+    ListingCommands.Result transition(@AuthenticationPrincipal Jwt access, @PathVariable String id,
                                        @PathVariable String action, HttpServletRequest request,
                                        HttpServletResponse response, @RequestBody JsonNode body) {
         var target = new ListingCommands.Target(DraftRequest.uuid(id), DraftRequest.expectedReadVersion(body),
                 response.getHeader(CorrelationIdFilter.HEADER));
-        return commands.changeClock(seller(access), CommandHttp.requestKey(request), action, target);
+        return commands.transition(seller(access), CommandHttp.requestKey(request), action, target);
     }
 
     private UUID seller(Jwt access) {
