@@ -20,6 +20,17 @@ public interface UserContacts {
             """)
     List<Contact> list(UUID owner);
 
+    @Select("SELECT id FROM users WHERE id=#{owner} FOR SHARE")
+    UUID lockForRead(UUID owner);
+
+    @Select("""
+            SELECT channel,contact_value AS value FROM user_contacts
+            WHERE user_id=#{owner} AND contact_has_value(contact_value)
+              AND channel=ANY(#{grants,typeHandler=org.apache.ibatis.type.ArrayTypeHandler})
+            ORDER BY channel
+            """)
+    List<Contact> authorized(UUID owner, String[] grants);
+
     @Insert("""
             INSERT INTO user_contacts(user_id,channel,contact_value) VALUES (#{owner},#{channel},#{value})
             ON CONFLICT (user_id,channel) DO UPDATE
