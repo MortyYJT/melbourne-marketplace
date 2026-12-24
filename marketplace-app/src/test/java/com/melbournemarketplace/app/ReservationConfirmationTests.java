@@ -94,6 +94,11 @@ class ReservationConfirmationTests extends ListingHttpSupport {
         error(confirm(access, phone, fresh()), 403, "FORBIDDEN", false);
         error(confirm(register(), phone, fresh()), 404, "NOT_FOUND", false);
         assertThat(confirm(null, phone, fresh()).statusCode()).isEqualTo(401);
+        for (var invalid : List.of("", "a".repeat(129))) {
+            error(confirm(buyer, phone, invalid), 400, "BAD_REQUEST", false);
+        }
+        error(confirm(buyer, request("PHONE").put("expectedTradeVersion", 0), fresh()), 422, "VALIDATION_FAILED", false);
+        error(confirm(buyer, request("PHONE").put("expectedTradeVersion", 1.5), fresh()), 400, "BAD_REQUEST", false);
         for (var extra : List.of("amountCents", "contactValue", "buyerId", "round", "reservationDueAt")) {
             error(confirm(buyer, phone.deepCopy().put(extra, fresh()), fresh()), 400, "BAD_REQUEST", false);
         }
@@ -103,6 +108,15 @@ class ReservationConfirmationTests extends ListingHttpSupport {
         error(confirm(buyer, phone.put("expectedTradeVersion", 2), fresh()), 409, "STALE_VERSION", false);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM trade_contact_grants WHERE trade_id=?", Integer.class, trade)).isOne();
         assertThat(jdbc.queryForObject("SELECT count(*) FROM trade_status_history WHERE trade_id=?", Integer.class, trade)).isOne();
+    }
+
+    @Test
+    void inconsistentAcceptedAmountCannotCreateGrantsOrFinishTheReceipt() throws Exception {
+        jdbc.update("UPDATE trades SET amount_cents=99 WHERE id=?", trade);
+        error(confirm(buyer, request("PHONE"), key), 503, "DEPENDENCY_UNAVAILABLE", true);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM trade_contact_grants WHERE trade_id=?", Integer.class, trade)).isOne();
+        jdbc.update("UPDATE trades SET amount_cents=100 WHERE id=?", trade);
+        api.expect(confirm(buyer, request("PHONE"), key), 200);
     }
 
     @Test

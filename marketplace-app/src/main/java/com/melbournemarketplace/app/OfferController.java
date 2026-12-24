@@ -54,7 +54,7 @@ class OfferController {
     }
 
     @PostMapping(PATH + "/{id}/accept")
-    ResponseEntity<AcceptanceReceipts.Result> accept(@AuthenticationPrincipal Jwt access, @PathVariable String id,
+    ResponseEntity<ReservationReceipts.Result> accept(@AuthenticationPrincipal Jwt access, @PathVariable String id,
                                                     @RequestBody JsonNode body, HttpServletRequest request,
                                                     HttpServletResponse response) {
         var result = acceptance.accept(UUID.fromString(access.getSubject()), DraftRequest.uuid(id),

@@ -1,8 +1,8 @@
 package com.melbournemarketplace.app;
 
-import com.melbournemarketplace.app.AcceptanceReceipts.Decision;
-import com.melbournemarketplace.app.AcceptanceReceipts.Rejection;
-import com.melbournemarketplace.app.AcceptanceReceipts.Result;
+import com.melbournemarketplace.app.ReservationReceipts.Decision;
+import com.melbournemarketplace.app.ReservationReceipts.Rejection;
+import com.melbournemarketplace.app.ReservationReceipts.Result;
 import com.melbournemarketplace.common.Ids;
 import com.melbournemarketplace.common.ListingReminders;
 import com.melbournemarketplace.common.Outbox;
@@ -27,7 +27,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Service
 final class Acceptance {
-    private final AcceptanceReceipts receipts;
+    private final ReservationReceipts receipts;
     private final ReservationListings listings;
     private final DraftListings versions;
     private final OfferNegotiations offers;
@@ -41,7 +41,7 @@ final class Acceptance {
     private final Duration lifetime;
     private final Duration lead;
 
-    Acceptance(AcceptanceReceipts receipts, ReservationListings listings, DraftListings versions,
+    Acceptance(ReservationReceipts receipts, ReservationListings listings, DraftListings versions,
                OfferNegotiations offers, OfferExpiry expiry, ReservationExpiry reservations,
                Reservations trades, UserContacts contacts,
                ListingReminders reminders, ReservationEvents events, Outbox outbox,

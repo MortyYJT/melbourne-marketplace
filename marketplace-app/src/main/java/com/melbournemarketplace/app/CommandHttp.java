@@ -15,7 +15,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestControllerAdvice(assignableTypes = {ListingController.class, OfferController.class, PhotoController.class,
+@RestControllerAdvice(assignableTypes = {ListingController.class, OfferController.class, TradeController.class, PhotoController.class,
         CatalogController.class, ListingPageController.class, PublicListingController.class})
 final class CommandHttp {
     static String requestKey(HttpServletRequest request) {

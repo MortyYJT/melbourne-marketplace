@@ -1,5 +1,6 @@
 package com.melbournemarketplace.app;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.melbournemarketplace.common.CommandReceipts;
@@ -9,6 +10,7 @@ import com.melbournemarketplace.trade.Reservations;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 import org.springframework.dao.DataRetrievalFailureException;
 import org.springframework.stereotype.Component;
@@ -17,10 +19,11 @@ import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 @Component
-final class AcceptanceReceipts {
-    record Result(UUID tradeId, String status, long version, Instant reservationDueAt) {
+final class ReservationReceipts {
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    record Result(UUID tradeId, String status, long version, Instant reservationDueAt, Instant reservedAt) {
         Result(UUID trade, Instant due) {
-            this(trade, "PENDING_CONFIRMATION", 1, due);
+            this(trade, "PENDING_CONFIRMATION", 1, due, null);
         }
     }
 
@@ -31,12 +34,15 @@ final class AcceptanceReceipts {
 
     record Decision(Result accepted, Rejection rejected) {
         static Decision reject(Rejection reason) { return new Decision(null, reason); }
-        int code() { return accepted != null ? 201 : rejected == Rejection.VALIDATION_FAILED ? 422 : 409; }
+        int code() {
+            if (accepted != null) return accepted.reservedAt() == null ? 201 : 200;
+            return rejected == Rejection.VALIDATION_FAILED ? 422 : 409;
+        }
 
         Result afterCommit() {
             if (accepted != null) return accepted;
             if (rejected == Rejection.VALIDATION_FAILED) throw DraftRequest.invalid();
-            throw new CommandClaims.Conflict(rejected.name(), "Reload the listing and offer before accepting.", false);
+            throw new CommandClaims.Conflict(rejected.name(), "Reload the reservation or offer before retrying.", false);
         }
     }
 
@@ -46,7 +52,7 @@ final class AcceptanceReceipts {
     private final ObjectMapper json;
     private final TransactionTemplate transaction;
 
-    AcceptanceReceipts(CommandClaims claims, CommandReceipts receipts, Reservations reservations,
+    ReservationReceipts(CommandClaims claims, CommandReceipts receipts, Reservations reservations,
                        ObjectMapper json, PlatformTransactionManager manager) {
         this.claims = claims;
         this.receipts = receipts;
@@ -59,16 +65,33 @@ final class AcceptanceReceipts {
     Result execute(UUID seller, UUID offer, String requestKey, AcceptanceRequest request, Supplier<Decision> select) {
         var key = new Key(seller, "accept", requestKey);
         var path = OfferController.PATH + "/" + offer + "/accept";
-        var hash = CommandClaims.digest(json, List.of("POST", path, seller, request));
+        return execute(key, offer, path, request, select, result ->
+                result.equals(new Result(result.tradeId(), result.reservationDueAt()))
+                && reservations.belongsTo(result.tradeId(), offer, seller, request.expectedRound(),
+                        request.expectedContentVersion()));
+    }
+
+    Result confirm(UUID buyer, UUID trade, String requestKey, ConfirmationRequest request, Supplier<Decision> confirm) {
+        var key = new Key(buyer, "confirmReservation", requestKey);
+        var path = TradeController.PATH + "/" + trade + "/confirm-reservation";
+        return execute(key, trade, path, request, confirm, result ->
+                trade.equals(result.tradeId()) && "RESERVED".equals(result.status())
+                && result.version() == request.expectedTradeVersion() + 1 && result.reservedAt() != null
+                && result.reservedAt().isBefore(result.reservationDueAt()));
+    }
+
+    private Result execute(Key key, UUID target, String path, Object request, Supplier<Decision> select,
+                           Predicate<Result> matches) {
+        var hash = CommandClaims.digest(json, List.of("POST", path, key.userId(), request));
         var grant = transaction.execute(tx -> claims.acquire(key, hash));
-        if (grant.completed() != null) return replay(grant.completed(), seller, offer, request).afterCommit();
+        if (grant.completed() != null) return replay(grant.completed(), target, matches).afterCommit();
 
         Decision decision;
         try {
             decision = transaction.execute(tx -> {
                 claims.verify(key, hash, grant.token());
                 var outcome = select.get();
-                var resource = outcome.accepted() == null ? offer : outcome.accepted().tradeId();
+                var resource = outcome.accepted() == null ? target : outcome.accepted().tradeId();
                 var body = outcome.accepted() == null ? json.createObjectNode().put("code", outcome.rejected().name())
                         : json.valueToTree(outcome.accepted());
                 if (receipts.complete(key, hash, grant.token(), resource, outcome.code(), body.toString()) != 1) {
@@ -83,26 +106,25 @@ final class AcceptanceReceipts {
         return decision.afterCommit();
     }
 
-    private Decision replay(Receipt row, UUID seller, UUID offer, AcceptanceRequest request) {
+    private Decision replay(Receipt row, UUID target, Predicate<Result> matches) {
         if (row.responseBody() == null || row.resourceId() == null) {
-            throw new DataRetrievalFailureException("Incomplete acceptance receipt.");
+            throw new DataRetrievalFailureException("Incomplete reservation receipt.");
         }
         try {
             var body = json.readTree(row.responseBody());
-            if (row.responseCode() == 201) {
+            if (row.responseCode() == 201 || row.responseCode() == 200) {
                 var result = json.treeToValue(body, Result.class);
-                if (result != null && result.reservationDueAt() != null
-                        && result.equals(new Result(row.resourceId(), result.reservationDueAt()))
-                        && body.equals(json.readTree(json.writeValueAsString(result)))
-                        && reservations.belongsTo(result.tradeId(), offer, seller, request.expectedRound(),
-                                request.expectedContentVersion())) return new Decision(result, null);
-            } else if (offer.equals(row.resourceId()) && body.size() == 1) {
+                var outcome = new Decision(result, null);
+                if (result != null && result.reservationDueAt() != null && row.resourceId().equals(result.tradeId())
+                        && outcome.code() == row.responseCode() && body.equals(json.readTree(json.writeValueAsString(result)))
+                        && matches.test(result)) return outcome;
+            } else if (target.equals(row.resourceId()) && body.size() == 1) {
                 var outcome = Decision.reject(Rejection.valueOf(body.path("code").asText()));
                 if (outcome.code() == row.responseCode()) return outcome;
             }
         } catch (JsonProcessingException | IllegalArgumentException failure) {
-            throw new DataRetrievalFailureException("Invalid acceptance receipt.", failure);
+            throw new DataRetrievalFailureException("Invalid reservation receipt.", failure);
         }
-        throw new DataRetrievalFailureException("Inconsistent acceptance receipt.");
+        throw new DataRetrievalFailureException("Inconsistent reservation receipt.");
     }
 }
