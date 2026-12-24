@@ -65,7 +65,7 @@ class ListingController {
 
     @PostMapping(PATH + "/{id}/offers")
     @ResponseStatus(HttpStatus.CREATED)
-    OfferSubmission.Result submit(@AuthenticationPrincipal Jwt access, @PathVariable String id,
+    OfferReceipts.Result submit(@AuthenticationPrincipal Jwt access, @PathVariable String id,
                                   HttpServletRequest request, HttpServletResponse response, @RequestBody JsonNode body) {
         return offers.submit(actor(access), CommandHttp.requestKey(request), DraftRequest.uuid(id),
                 OfferRequest.parse(body), response.getHeader(CorrelationIdFilter.HEADER));
