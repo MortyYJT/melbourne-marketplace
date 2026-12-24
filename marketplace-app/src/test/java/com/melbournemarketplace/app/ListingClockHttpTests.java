@@ -190,4 +190,148 @@ class ListingClockHttpTests extends DraftHttpSupport {
         error(command(id, "renew", 1, "old"), 409, "STALE_VERSION", false);
         counts(id, 1);
     }
+
+    @Test
+    void relistingDoesNotReopenPriorOffersOrReuseAPublicationClock() throws Exception {
+        var id = draft(valid());
+        jdbc.update("""
+                UPDATE listings SET status='OFFLINE',offline_reason='EXPIRED',published_at=now()-interval '40 days',
+                    read_version=9,expiry_generation=4 WHERE id=?
+                """, id);
+        var buyer = UUID.fromString(new AuthHttp(port, json).register().get("userId").asText());
+        var offer = UUID.randomUUID();
+        jdbc.update("""
+                WITH original AS (
+                    INSERT INTO offers(id,listing_id,listing_version_no,buyer_id,seller_id,status,expires_at)
+                    VALUES (?,?,1,?,?,'PENDING_BUYER',now()+interval '2 hours') RETURNING *
+                )
+                INSERT INTO offer_rounds(offer_id,round_no,actor_id,action,amount_cents,expires_at)
+                SELECT id,1,buyer_id,'SUBMIT',100,expires_at FROM original
+                """, offer, id, buyer, owner);
+        error(command(id, "publish", 9, "blocked"), 409, "LISTING_NOT_PUBLISHABLE", false);
+        jdbc.update("UPDATE offers SET status='CLOSED',version=version+1 WHERE id=?", offer);
+        var original = jdbc.queryForMap("SELECT * FROM offers WHERE id=?", offer);
+        success(id, "publish", 9, key);
+        assertThat(jdbc.queryForMap("SELECT * FROM offers WHERE id=?", offer)).isEqualTo(original);
+        assertThat(jdbc.queryForObject("""
+                SELECT l.status='AVAILABLE' AND published_at=updated_at AND offline_reason IS NULL
+                    AND expires_at=published_at+interval '720 hours' AND l.expiry_generation=5
+                    AND j.generation=5 AND o.aggregate_version=10 AND (o.payload->>'generation')::bigint=5
+                FROM listings l JOIN reminder_jobs j ON j.subject_id=l.id JOIN outbox o ON o.aggregate_id=l.id
+                WHERE l.id=? AND o.event_type='ReminderDue'
+                """, Boolean.class, id)).isTrue();
+        counts(id, 1);
+    }
+
+    @Test
+    void renewalWaitingOnAnOldJobCannotCrossTheExpiryBoundary() throws Exception {
+        var id = draft(valid());
+        success(id, "publish", 1, key);
+        try (var pool = Executors.newVirtualThreadPerTaskExecutor();
+             var c = jdbc.getDataSource().getConnection();
+             var lock = c.prepareStatement("SELECT id FROM reminder_jobs WHERE subject_id=? FOR UPDATE")) {
+            c.setAutoCommit(false);
+            lock.setObject(1, id);
+            lock.executeQuery().close();
+            jdbc.update("""
+                    UPDATE listings SET published_at=now()-interval '1 day',expires_at=clock_timestamp()+interval '1 second'
+                    WHERE id=?
+                    """, id);
+            var pending = pool.submit(() -> command(id, "renew", 2, key));
+            Awaitility.await().atMost(Duration.ofSeconds(5)).until(() -> jdbc.queryForObject("""
+                    SELECT EXISTS(SELECT FROM pg_stat_activity WHERE datname=current_database()
+                        AND wait_event_type='Lock' AND query LIKE '%UPDATE reminder_jobs%')
+                    """, Boolean.class));
+            Awaitility.await().atMost(Duration.ofSeconds(5)).until(() -> jdbc.queryForObject(
+                    "SELECT clock_timestamp()>=expires_at FROM listings WHERE id=?", Boolean.class, id));
+            c.commit();
+            error(pending.get(), 409, "DEADLINE_PASSED", false);
+        }
+        assertThat(jdbc.queryForObject("SELECT status FROM reminder_jobs WHERE subject_id=?", String.class, id))
+                .isEqualTo("PENDING");
+        assertThat(jdbc.queryForObject("SELECT read_version FROM listings WHERE id=?", Long.class, id)).isEqualTo(2);
+        counts(id, 1);
+    }
+
+    @Test
+    void deferredFailureRestoresTheOldLeaseAndBothOutboxIntentsBeforeRetry() throws Exception {
+        var id = draft(valid());
+        success(id, "publish", 1, key);
+        jdbc.update("""
+                UPDATE reminder_jobs SET status='PROCESSING',lease_owner=gen_random_uuid(),lease_until=now()+interval '1 hour'
+                WHERE subject_id=?
+                """, id);
+        var before = jdbc.queryForMap("SELECT * FROM listings WHERE id=?", id);
+        var reminder = jdbc.queryForMap("SELECT * FROM reminder_jobs WHERE subject_id=?", id);
+        jdbc.execute("""
+                CREATE FUNCTION reject_renewal() RETURNS trigger LANGUAGE plpgsql AS $$
+                BEGIN RAISE EXCEPTION 'deferred renewal failure' USING ERRCODE='23514'; END; $$
+                """);
+        jdbc.execute("""
+                CREATE CONSTRAINT TRIGGER reject_renewal AFTER UPDATE ON idempotency_keys
+                DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (NEW.operation='renew' AND NEW.status='COMPLETED')
+                EXECUTE FUNCTION reject_renewal()
+                """);
+        try {
+            error(command(id, "renew", 2, key), 503, "DEPENDENCY_UNAVAILABLE", true);
+        } finally {
+            jdbc.execute("DROP TRIGGER reject_renewal ON idempotency_keys");
+            jdbc.execute("DROP FUNCTION reject_renewal()");
+        }
+        assertThat(jdbc.queryForMap("SELECT * FROM listings WHERE id=?", id)).isEqualTo(before);
+        assertThat(jdbc.queryForMap("SELECT * FROM reminder_jobs WHERE subject_id=?", id)).isEqualTo(reminder);
+        assertThat(jdbc.queryForObject("""
+                SELECT status='IN_PROGRESS' AND lease_until<=clock_timestamp() AND resource_id IS NULL
+                    AND response_code IS NULL AND response_body IS NULL FROM idempotency_keys
+                WHERE user_id=? AND operation='renew' AND request_key=?
+                """, Boolean.class, owner, key)).isTrue();
+        counts(id, 1);
+        var recovered = success(id, "renew", 2, key);
+        assertThat(success(id, "renew", 2, key)).isEqualTo(recovered);
+        assertThat(jdbc.queryForObject("""
+                SELECT status='SKIPPED' AND lease_owner IS NULL AND lease_until IS NULL AND next_attempt_at IS NULL
+                FROM reminder_jobs WHERE subject_id=? AND generation=2
+                """, Boolean.class, id)).isTrue();
+        counts(id, 2);
+    }
+
+    @Test
+    void onlyTheLatestEditedVersionIsPublishedAndRenewed() throws Exception {
+        var id = draft(valid());
+        var uri = URI.create("http://localhost:" + port + "/api/v1/listings/" + id);
+        var request = HttpRequest.newBuilder(uri).header("Content-Type", "application/json")
+                .header("Authorization", "Bearer " + access).header("Idempotency-Key", key)
+                .method("PATCH", HttpRequest.BodyPublishers.ofString("""
+                        {"expectedContentVersion":1,"title":"Edited","functionStatus":"PARTIAL","functionNote":"Test"}
+                        """));
+        api.expect(api.send(request), 200);
+        error(command(id, "publish", 1, "old"), 409, "STALE_VERSION", false);
+        var published = api.expect(command(id, "publish", 2, key), 200);
+        var renewed = api.expect(command(id, "renew", 3, key), 200);
+        assertThat(published.get("contentVersion").asLong()).isEqualTo(2);
+        assertThat(renewed.get("contentVersion").asLong()).isEqualTo(2);
+        assertThat(renewed.get("readVersion").asLong()).isEqualTo(4);
+        assertThat(jdbc.queryForList("SELECT title FROM listing_versions WHERE listing_id=? ORDER BY version_no",
+                String.class, id)).containsExactly("Desk", "Edited");
+        assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM outbox WHERE aggregate_id=? AND aggregate_version IN (3,4)
+                  AND event_type IN ('ListingChanged','ListingRenewed') AND payload->>'contentVersion'='2'
+                """, Integer.class, id)).isEqualTo(2);
+    }
+
+    @Test
+    void blankHistoricalTextAndSoldStateDoNotQualify() throws Exception {
+        var id = draft(valid());
+        jdbc.update("UPDATE listing_versions SET title=? WHERE listing_id=?", "\u00a0\u202f", id);
+        invalid(id);
+        jdbc.update("""
+                UPDATE listing_versions SET title='Desk', function_status='NOT_WORKING', function_note=?
+                WHERE listing_id=?
+                """, "\u2007", id);
+        invalid(id);
+        jdbc.update("UPDATE listings SET status='SOLD',sale_source='MANUAL' WHERE id=?", id);
+        error(command(id, "publish", 1, key), 409, "LISTING_NOT_PUBLISHABLE", false);
+        error(command(id, "renew", 1, key), 409, "LISTING_NOT_RENEWABLE", false);
+        counts(id, 0);
+    }
 }
