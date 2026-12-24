@@ -17,7 +17,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestControllerAdvice(assignableTypes = {AuthController.class, ProfileController.class})
+@RestControllerAdvice(assignableTypes = {AuthController.class, ProfileController.class, ContactController.class})
 final class AuthenticationErrors implements AuthenticationEntryPoint {
     private final ObjectMapper json;
 

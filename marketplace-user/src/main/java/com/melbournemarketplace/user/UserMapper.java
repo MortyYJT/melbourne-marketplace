@@ -32,4 +32,8 @@ interface UserMapper extends UserAccounts {
             WHERE id=#{id}
             """)
     void updateProfile(UUID id, String displayName, UUID defaultSuburbId);
+
+    @Override
+    @Select("SELECT id FROM users WHERE id=#{id} FOR UPDATE")
+    Optional<UUID> lock(UUID id);
 }

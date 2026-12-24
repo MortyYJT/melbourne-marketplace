@@ -1,0 +1,23 @@
+package com.melbournemarketplace.user;
+
+import java.util.List;
+import java.util.UUID;
+import org.apache.ibatis.annotations.Insert;
+import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Select;
+
+@Mapper
+public interface UserContacts {
+    record Contact(String channel, String value) {}
+
+    @Select("SELECT channel, contact_value AS value FROM user_contacts WHERE user_id=#{owner} ORDER BY channel")
+    List<Contact> list(UUID owner);
+
+    @Insert("""
+            INSERT INTO user_contacts(user_id,channel,contact_value) VALUES (#{owner},#{channel},#{value})
+            ON CONFLICT (user_id,channel) DO UPDATE
+            SET contact_value=excluded.contact_value, updated_at=clock_timestamp()
+            WHERE user_contacts.contact_value IS DISTINCT FROM excluded.contact_value
+            """)
+    void put(UUID owner, String channel, String value);
+}

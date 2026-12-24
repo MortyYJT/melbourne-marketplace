@@ -14,4 +14,7 @@ public interface UserAccounts {
     Optional<Login> login(String email);
 
     void updateProfile(UUID id, String displayName, UUID defaultSuburbId);
+
+    /** Serialize contact changes and grant decisions on this owner until the transaction ends. */
+    Optional<UUID> lock(UUID id);
 }
