@@ -49,11 +49,11 @@ class ListingDetails {
         for (var photo : media) {
             if (photo.readyAt() == null || photo.readyAt().isAfter(now)) continue;
             if (photo.thumbKey() != null) {
-                body.set("cover", json.valueToTree(photos.sign(photo.photoId(), photo.thumbKey())));
+                body.set("cover", json.valueToTree(sign(permitted, photo.photoId(), photo.thumbKey())));
             }
             if (photo.imageKey() != null) {
                 ids.add(photo.photoId().toString());
-                images.add(json.valueToTree(photos.sign(photo.photoId(), photo.imageKey())));
+                images.add(json.valueToTree(sign(permitted, photo.photoId(), photo.imageKey())));
             }
         }
 
@@ -74,6 +74,12 @@ class ListingDetails {
             }
         }
         return body;
+    }
+
+    private PhotoStore.Image sign(Predicate<Instant> permitted, UUID photoId, String key) {
+        // Loading the content or signing an earlier variant can consume the remaining grant.
+        if (!permitted.test(clock.decisionTime())) throw hidden();
+        return photos.sign(photoId, key);
     }
 
     private Predicate<Instant> permission(UUID id, Current current, UUID viewer, boolean seller) {
