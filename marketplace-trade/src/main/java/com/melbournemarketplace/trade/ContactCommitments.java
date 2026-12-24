@@ -1,6 +1,5 @@
 package com.melbournemarketplace.trade;
 
-import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
@@ -10,12 +9,13 @@ import org.apache.ibatis.annotations.Select;
 
 @Mapper
 public interface ContactCommitments {
-    record Stage(String status, long version, Instant reservationDueAt, Instant completionDueAt, Instant completedAt) {
-        public boolean visible(Instant now, Duration window) {
+    record Stage(String status, long version, Instant reservationDueAt, Instant completionDueAt,
+                 Instant completedAt, Instant contactUntil) {
+        public boolean visible(Instant now) {
             return switch (status) {
                 case "RESERVED" -> true;
                 case "PENDING_COMPLETION" -> now.isBefore(completionDueAt);
-                case "COMPLETED" -> !now.isBefore(completedAt) && now.isBefore(completedAt.plus(window));
+                case "COMPLETED" -> !now.isBefore(completedAt) && now.isBefore(contactUntil);
                 default -> false;
             };
         }
@@ -31,7 +31,7 @@ public interface ContactCommitments {
 
     // The listing is held for share. The trade lock protects the lifecycle and the owner lock protects grants.
     @Select("""
-            SELECT t.status,t.version,t.reservation_due_at,t.completion_due_at,t.completed_at
+            SELECT t.status,t.version,t.reservation_due_at,t.completion_due_at,t.completed_at,t.contact_until
             FROM trades t JOIN offers o ON o.id=t.offer_id
             WHERE t.id=#{trade} AND t.listing_id=#{parties.listingId} AND t.listing_version_no=#{content}
               AND t.buyer_id=#{parties.buyerId} AND t.seller_id=#{parties.sellerId}

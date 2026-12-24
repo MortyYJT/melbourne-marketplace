@@ -6,11 +6,17 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.net.URI;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.sql.Timestamp;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class TradeContactTests extends ReservationHttpSupport {
@@ -87,6 +93,44 @@ class TradeContactTests extends ReservationHttpSupport {
         complete(7);
         error(contacts(buyer, null), 404, "NOT_FOUND", false);
         error(contacts(access, null), 404, "NOT_FOUND", false);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"6,156,404", "7,156,200", "8,180,200"})
+    void anotherWritersPolicySurvivesACompletionRetryAndChannelReplacement(
+            int days, int ageHours, int expected, @Autowired TransactionTemplate transactions,
+            @Autowired ContactDeadline localPolicy) throws Exception {
+        api.expect(confirm(buyer, request("PHONE"), key), 200);
+        var time = jdbc.queryForObject("SELECT clock_timestamp()-?*interval '1 hour'", Timestamp.class, ageHours);
+        var writer = new ContactDeadline(Duration.ofDays(days));
+        transactions.executeWithoutResult(tx -> {
+            jdbc.update("""
+                    UPDATE trades SET status='PENDING_COMPLETION',version=3,created_at=sale-interval '4 hours',
+                      reservation_due_at=sale+interval '8 hours',reserved_at=sale-interval '3 hours',
+                      buyer_confirmed_at=sale-interval '2 hours',completion_due_at=sale+interval '166 hours'
+                    FROM (SELECT ?::timestamptz AS sale) fixture WHERE id=?
+                    """, time, trade);
+            assertThat(recordSale(time, writer)).isOne();
+            jdbc.update("""
+                    UPDATE listings SET status='SOLD',sale_source='TRADE',remaining_us=NULL,active_trade_id=NULL WHERE id=?
+                    """, listing);
+        });
+        var original = lifecycle();
+        assertThat(original.get("contact_until")).isEqualTo(Timestamp.from(time.toInstant().plus(Duration.ofHours(24L * days))));
+        assertThat(recordSale(time, localPolicy)).isZero();
+        assertThat(contacts(buyer, null).statusCode()).isEqualTo(expected);
+        assertThat(api.profile("DELETE", "/contacts/WECHAT", access, null, owner).statusCode()).isEqualTo(204);
+        channel(access, "WECHAT");
+        assertThat(contacts(buyer, null).statusCode()).isEqualTo(expected);
+        assertThat(lifecycle()).isEqualTo(original);
+    }
+
+    // Model the second report until the completion command is available.
+    private int recordSale(Timestamp time, ContactDeadline writer) {
+        return jdbc.update("""
+                UPDATE trades SET status='COMPLETED',version=4,seller_confirmed_at=?,completed_at=?,ended_at=?,contact_until=?
+                WHERE id=? AND status='PENDING_COMPLETION' AND version=3
+                """, time, time, time, Timestamp.from(writer.atCompletion(time.toInstant())), trade);
     }
 
     // The completion commands are not available yet. Age only this test's completed trade.

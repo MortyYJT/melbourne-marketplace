@@ -7,10 +7,8 @@ import com.melbournemarketplace.trade.ContactCommitments.Stage;
 import com.melbournemarketplace.trade.Reservations;
 import com.melbournemarketplace.user.UserAccounts;
 import com.melbournemarketplace.user.UserContacts;
-import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,19 +22,15 @@ class TradeContacts {
     private final UserAccounts users;
     private final UserContacts contacts;
     private final DraftListings clock;
-    private final Duration window;
 
     TradeContacts(Reservations trades, CurrentListings listings, ContactCommitments commitments, UserAccounts users,
-                  UserContacts contacts, DraftListings clock,
-                  @Value("${marketplace.trades.contact-window:7d}") Duration window) {
-        if (!window.isPositive()) throw new IllegalArgumentException("Use a positive contact window.");
+                  UserContacts contacts, DraftListings clock) {
         this.trades = trades;
         this.listings = listings;
         this.commitments = commitments;
         this.users = users;
         this.contacts = contacts;
         this.clock = clock;
-        this.window = window;
     }
 
     @Transactional
@@ -45,10 +39,10 @@ class TradeContacts {
         var owner = access.counterparty();
         contacts.lockForRead(owner);
         var grants = trades.granted(trade, owner);
-        if (!access.stage().visible(clock.decisionTime(), window)) throw hidden();
+        if (!access.stage().visible(clock.decisionTime())) throw hidden();
         var values = contacts.authorized(owner, grants.toArray(String[]::new));
         // The shared locks hold the state and values stable, but a query can still cross the cutoff.
-        if (!access.stage().visible(clock.decisionTime(), window)) throw hidden();
+        if (!access.stage().visible(clock.decisionTime())) throw hidden();
         return values;
     }
 
