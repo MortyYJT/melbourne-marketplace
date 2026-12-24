@@ -15,7 +15,8 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestControllerAdvice(assignableTypes = {ListingController.class, PhotoController.class, CatalogController.class})
+@RestControllerAdvice(assignableTypes = {ListingController.class, PhotoController.class, CatalogController.class,
+        ListingPageController.class})
 final class CommandHttp {
     static String requestKey(HttpServletRequest request) {
         var keys = Collections.list(request.getHeaders("Idempotency-Key"));
@@ -32,7 +33,7 @@ final class CommandHttp {
             return error(response, 409, conflict.code, conflict.getMessage(), conflict.retryable);
         }
         if (failure instanceof DataAccessException || failure instanceof TransactionException) {
-            var message = request.getMethod().equals("GET")
+            var message = request.getMethod().equals("GET") || request.getServletPath().startsWith("/api/v1/favorites")
                     ? "Please retry later." : "Retry with the original request key.";
             return error(response, 503, "DEPENDENCY_UNAVAILABLE", message, true);
         }
