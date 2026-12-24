@@ -23,11 +23,13 @@ class OfferController {
     private final OfferResponses responses;
     private final UserAccounts accounts;
     private final OfferViews views;
+    private final Acceptance acceptance;
 
-    OfferController(OfferResponses responses, UserAccounts accounts, OfferViews views) {
+    OfferController(OfferResponses responses, UserAccounts accounts, OfferViews views, Acceptance acceptance) {
         this.responses = responses;
         this.accounts = accounts;
         this.views = views;
+        this.acceptance = acceptance;
     }
 
     @GetMapping({PATH + "/mine", ListingController.PATH + "/{id}/offers"})
@@ -49,6 +51,16 @@ class OfferController {
         response.setHeader("Cache-Control", "no-store");
         if (!request.getParameterMap().isEmpty()) throw DraftRequest.malformed();
         return views.detail(UUID.fromString(access.getSubject()), DraftRequest.uuid(id));
+    }
+
+    @PostMapping(PATH + "/{id}/accept")
+    ResponseEntity<AcceptanceReceipts.Result> accept(@AuthenticationPrincipal Jwt access, @PathVariable String id,
+                                                    @RequestBody JsonNode body, HttpServletRequest request,
+                                                    HttpServletResponse response) {
+        var result = acceptance.accept(UUID.fromString(access.getSubject()), DraftRequest.uuid(id),
+                CommandHttp.requestKey(request), AcceptanceRequest.parse(body),
+                response.getHeader(CorrelationIdFilter.HEADER));
+        return ResponseEntity.status(HttpStatus.CREATED).body(result);
     }
 
     @PostMapping(PATH + "/{id}/{command:rounds|withdraw|reject}")

@@ -28,6 +28,15 @@ public interface UserContacts {
             """)
     void put(UUID owner, String channel, String value);
 
+    @Select("""
+            <script>
+            SELECT id FROM users WHERE id IN
+            <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+            ORDER BY id FOR UPDATE
+            </script>
+            """)
+    List<UUID> lockOwners(List<UUID> ids);
+
     @Select("SELECT channel FROM user_contacts WHERE user_id=#{owner} AND contact_has_value(contact_value)")
     List<String> channels(UUID owner);
 

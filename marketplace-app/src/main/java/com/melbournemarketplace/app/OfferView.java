@@ -1,6 +1,7 @@
 package com.melbournemarketplace.app;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.melbournemarketplace.listing.DraftListings.Price;
 import com.melbournemarketplace.listing.HistoricListings.Listing;
 import com.melbournemarketplace.listing.HistoricListings.Summary;
 import com.melbournemarketplace.trade.OfferHistory.Offer;
@@ -23,7 +24,7 @@ record OfferView(UUID offerId, String status, long version, int currentRound, In
                  Instant occurredAt, Instant expiresAt) {}
 
     static OfferView of(UUID viewer, Offer offer, Listing listing, Summary original, PhotoStore.Image cover,
-                        List<Round> rounds, Selection selection, Boolean risk, Instant now) {
+                        List<Round> rounds, Selection selection, Boolean risk, boolean hasChannel, Instant now) {
         var listingStatus = listing.statusAt(now);
         var summary = new HistoricSummary(original.title(), original.priceCents(), original.appearance(),
                 cover, listingStatus);
@@ -39,25 +40,29 @@ record OfferView(UUID offerId, String status, long version, int currentRound, In
         List<String> actions = List.of();
         if (frozen && buyer) actions = List.of("withdraw");
         if (current && listingStatus.equals("AVAILABLE")) {
-            actions = actions(offer, latest, buyer, original.priceMode().equals("NEGOTIABLE"));
+            actions = actions(offer, latest, buyer, original, hasChannel);
         }
         return new OfferView(offer.id(), elapsed ? "EXPIRED" : offer.status(), offer.version(), offer.currentRound(),
                 offer.expiresAt(), offer.buyerId(), offer.sellerId(), offer.listingId(), offer.listingVersionNo(),
                 risk, frozen, summary, rounds, actions);
     }
 
-    private static List<String> actions(Offer offer, Round latest, boolean buyer, boolean negotiable) {
+    private static List<String> actions(Offer offer, Round latest, boolean buyer, Summary original, boolean hasChannel) {
         boolean awaitingBuyer = offer.status().equals("PENDING_BUYER");
         var previous = awaitingBuyer ? offer.sellerId() : offer.buyerId();
         if (!latest.actorId().equals(previous)) return List.of();
         boolean responder = buyer == awaitingBuyer;
         var actions = new ArrayList<String>();
-        if (negotiable) {
+        if (original.priceMode().equals("NEGOTIABLE")) {
             actions.add(responder ? "COUNTER" : "UPDATE");
             if (responder && buyer) actions.add("AGREE");
         }
         if (buyer) actions.add("withdraw");
         if (responder) actions.add("reject");
+        if (!buyer && responder && hasChannel
+                && new Price(original.priceMode(), original.priceCents()).permits(latest.amountCents())) {
+            actions.add("accept");
+        }
         return actions;
     }
 }

@@ -14,6 +14,7 @@ import com.melbournemarketplace.trade.OfferHistory.Position;
 import com.melbournemarketplace.trade.OfferHistory.Reference;
 import com.melbournemarketplace.trade.OfferHistory.Selection;
 import com.melbournemarketplace.user.CancellationRisk;
+import com.melbournemarketplace.user.UserContacts;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -36,15 +37,17 @@ class OfferViews {
     private final OfferHistory history;
     private final HistoricListings listings;
     private final CancellationRisk risks;
+    private final UserContacts contacts;
     private final DraftListings clock;
     private final ListingCursors cursors;
     private final PhotoStore photos;
 
     OfferViews(OfferHistory history, HistoricListings listings, CancellationRisk risks, DraftListings clock,
-               ListingCursors cursors, PhotoStore photos) {
+               ListingCursors cursors, PhotoStore photos, UserContacts contacts) {
         this.history = history;
         this.listings = listings;
         this.risks = risks;
+        this.contacts = contacts;
         this.clock = clock;
         this.cursors = cursors;
         this.photos = photos;
@@ -90,6 +93,8 @@ class OfferViews {
         }
 
         // Each query below uses the authorized page, never an externally supplied version or photo.
+        boolean hasChannel = offers.values().stream().anyMatch(o -> o.sellerId().equals(viewer))
+                && !contacts.channels(viewer).isEmpty();
         var active = locked.stream().map(Listing::activeTradeId).filter(Objects::nonNull).toList();
         var selected = new HashMap<UUID, Selection>();
         if (!active.isEmpty()) {
@@ -120,7 +125,7 @@ class OfferViews {
             var version = version(offer);
             result.add(OfferView.of(viewer, offer, item, summaries.get(version), covers.get(version),
                     rounds.get(offer.id()), selected.get(item.activeTradeId()),
-                    sellerPage ? flagged.contains(offer.buyerId()) : null, now));
+                    sellerPage ? flagged.contains(offer.buyerId()) : null, hasChannel, now));
         }
         return result;
     }

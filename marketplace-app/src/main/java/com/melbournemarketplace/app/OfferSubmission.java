@@ -56,7 +56,7 @@ final class OfferSubmission {
         if (!now.isBefore(item.expiresAt())) {
             throw new Conflict("DEADLINE_PASSED", "The listing has expired.", false);
         }
-        if (price.mode().equals("NEGOTIABLE") ? request.amountCents() <= 0 : request.amountCents() != price.cents()) {
+        if (!price.permits(request.amountCents())) {
             throw DraftRequest.invalid();
         }
         if (waiting.isPresent() && !expiry.expireLocked(waiting.get(), item.sellerId(), now, correlationId)) {

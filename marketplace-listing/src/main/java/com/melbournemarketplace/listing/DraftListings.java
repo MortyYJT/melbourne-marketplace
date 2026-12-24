@@ -21,7 +21,11 @@ public interface DraftListings {
             """;
 
     record OfferTarget(UUID sellerId, String status, UUID activeTradeId, long contentVersion, Instant expiresAt) {}
-    record Price(String mode, long cents) {}
+    record Price(String mode, long cents) {
+        public boolean permits(long amount) {
+            return mode.equals("NEGOTIABLE") ? amount > 0 : amount == cents;
+        }
+    }
 
     @Select("""
             SELECT seller_id,status,active_trade_id,content_version,expires_at
