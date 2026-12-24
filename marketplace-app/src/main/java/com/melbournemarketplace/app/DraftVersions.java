@@ -12,6 +12,7 @@ import com.melbournemarketplace.listing.DraftListings;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.Stream;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataRetrievalFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
@@ -22,8 +23,12 @@ final class DraftVersions {
     private final DraftListings listings;
     private final Outbox outbox;
     private final ObjectMapper json;
+    private final int historyDays;
 
-    DraftVersions(DraftListings listings, Outbox outbox, ObjectMapper json) {
+    DraftVersions(DraftListings listings, Outbox outbox, ObjectMapper json,
+                  @Value("${marketplace.photos.history-days:60}") int historyDays) {
+        if (historyDays < 1) throw new IllegalArgumentException("Photo history retention must be positive.");
+        this.historyDays = historyDays;
         this.listings = listings;
         this.outbox = outbox;
         this.json = json;
@@ -61,7 +66,7 @@ final class DraftVersions {
         listings.advance(id);
         if (!old.photoIds().isEmpty()) {
             listings.supersede(id, state.contentVersion());
-            listings.markHistoricalCandidates(id, state.contentVersion());
+            listings.markHistoricalCandidates(id, state.contentVersion(), historyDays);
         }
         outbox.listingChanged(Ids.newId(), id, version, readVersion, state.expiryGeneration(), edit.correlationId());
         return new Result(id, state.status(), version, readVersion);

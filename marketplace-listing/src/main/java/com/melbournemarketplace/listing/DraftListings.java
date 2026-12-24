@@ -78,7 +78,7 @@ public interface DraftListings {
             <script>
             SELECT count(*) FROM photos
             WHERE owner_id=#{seller} AND image_status='READY' AND thumb_status='READY'
-              AND ready_at &lt;= clock_timestamp() AND id IN
+              AND ready_at &lt;= (SELECT clock_timestamp()) AND id IN
             """ + PHOTO_IDS + "</script>")
     int readyCount(UUID seller, List<UUID> ids);
 
@@ -104,12 +104,13 @@ public interface DraftListings {
 
     // Candidate times only. Cleanup must recheck all uses, including sales and historical offer covers.
     @Update("""
-            UPDATE photos p SET image_cleanup_at=greatest(p.image_cleanup_at, i.superseded_at+interval '60 days'),
-                                 thumb_cleanup_at=greatest(p.thumb_cleanup_at, i.superseded_at+interval '60 days')
+            UPDATE photos p SET
+                image_cleanup_at=greatest(p.image_cleanup_at, i.superseded_at + #{historyDays} * interval '24 hours'),
+                thumb_cleanup_at=greatest(p.thumb_cleanup_at, i.superseded_at + #{historyDays} * interval '24 hours')
             FROM listing_version_images i
             WHERE i.listing_id=#{listing} AND i.version_no=#{version} AND p.id=i.photo_id
               AND NOT EXISTS (SELECT FROM listing_version_images active
                               WHERE active.photo_id=p.id AND active.superseded_at IS NULL)
             """)
-    void markHistoricalCandidates(UUID listing, long version);
+    void markHistoricalCandidates(UUID listing, long version, int historyDays);
 }

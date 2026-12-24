@@ -1,6 +1,7 @@
 package com.melbournemarketplace.app;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import java.net.URI;
@@ -12,7 +13,8 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+        properties = "marketplace.photos.history-days=61")
 class DraftEditHttpTests extends DraftHttpSupport {
     private static final String FIRST = "{\"expectedContentVersion\":1}";
     private static final String EDIT = "{\"expectedContentVersion\":1,\"title\":\"Desk\"}";
@@ -185,8 +187,8 @@ class DraftEditHttpTests extends DraftHttpSupport {
                 SELECT image_cleanup_at IS NULL AND thumb_cleanup_at IS NULL FROM photos WHERE id=?
                 """, Boolean.class, a)).isTrue();
         assertThat(jdbc.queryForObject("""
-                SELECT image_cleanup_at>=superseded_at+interval '60 days'
-                    AND thumb_cleanup_at>=superseded_at+interval '60 days'
+                SELECT image_cleanup_at>=superseded_at+interval '61 days'
+                    AND thumb_cleanup_at>=superseded_at+interval '61 days'
                 FROM photos JOIN listing_version_images ON photo_id=id WHERE listing_id=? AND version_no=2 AND id=?
                 """, Boolean.class, id, b)).isTrue();
         edit(id, images(3, List.of(b)), "reuse");
@@ -215,5 +217,88 @@ class DraftEditHttpTests extends DraftHttpSupport {
         assertThat(jdbc.queryForObject("SELECT superseded_at IS NULL FROM listing_version_images WHERE listing_id=?",
                 Boolean.class, id)).isTrue();
         counts(id, 1, 0);
+    }
+
+    @Test
+    void anExpiredOrReplacedClaimCannotWriteOrReleaseAnotherHoldersLease() throws Exception {
+        var id = listing("{}");
+        var patch = DraftRequest.patch(json.readTree(EDIT));
+        var target = new DraftCommands.Edit(id, 1, "first");
+        var old = commands.claim(owner, key, patch.fields(), target);
+        error(patch(access, id, EDIT, key), 409, "REQUEST_IN_PROGRESS", true);
+        jdbc.update("UPDATE idempotency_keys SET lease_until=clock_timestamp() WHERE claim_token=?", old.token());
+        var next = commands.claim(owner, key, patch.fields(), new DraftCommands.Edit(id, 1, "second"));
+        assertThatThrownBy(() -> commands.execute(old)).isInstanceOf(DraftCommands.Conflict.class);
+        assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM idempotency_keys WHERE user_id=? AND operation='editListing'
+                    AND request_key=? AND claim_token=? AND lease_until>clock_timestamp()
+                """, Integer.class, owner, key, next.token())).isOne();
+        counts(id, 1, 0);
+        commands.execute(next);
+        assertThatThrownBy(() -> commands.execute(old)).isInstanceOf(DraftCommands.Conflict.class);
+        assertThat(edit(id, EDIT, key).get("contentVersion").longValue()).isEqualTo(2);
+        assertThat(jdbc.queryForObject("SELECT correlation_id FROM outbox WHERE aggregate_id=?",
+                String.class, id)).isEqualTo("second");
+        counts(id, 2, 1);
+    }
+
+    @Test
+    void changesOfOwnershipAreCheckedAtExecutionAndBeforeReplay() throws Exception {
+        var id = listing("{}");
+        var peer = UUID.fromString(new AuthHttp(port, json).register().get("userId").asText());
+        var patch = DraftRequest.patch(json.readTree(EDIT));
+        var claim = commands.claim(owner, key, patch.fields(), new DraftCommands.Edit(id, 1, "first"));
+        jdbc.update("UPDATE listings SET seller_id=? WHERE id=?", peer, id);
+        assertThatThrownBy(() -> commands.execute(claim))
+                .isInstanceOf(org.springframework.web.server.ResponseStatusException.class)
+                .hasMessageContaining("404");
+        counts(id, 1, 0);
+        jdbc.update("UPDATE listings SET seller_id=? WHERE id=?", owner, id);
+        edit(id, EDIT, key);
+        jdbc.update("UPDATE listings SET seller_id=? WHERE id=?", peer, id);
+        error(patch(access, id, EDIT, key), 404, "NOT_FOUND", false);
+        error(patch(access, id, FIRST, key), 404, "NOT_FOUND", false);
+        counts(id, 2, 1);
+    }
+
+    @Test
+    void deferredOutboxFailureRestoresPointersHistoryAndCleanupBeforeRetry() throws Exception {
+        var old = photo(owner);
+        var next = photo(owner);
+        var id = listing(json.writeValueAsString(Map.of("photoIds", List.of(old))));
+        var body = images(1, List.of(next));
+        var original = jdbc.queryForMap("SELECT * FROM listings WHERE id=?", id);
+        var metadata = "SELECT * FROM photos WHERE owner_id=? ORDER BY id";
+        var before = jdbc.queryForList(metadata, owner);
+        jdbc.execute("""
+                CREATE FUNCTION reject_edit() RETURNS trigger LANGUAGE plpgsql AS $$
+                BEGIN RAISE EXCEPTION 'deferred event failure' USING ERRCODE='23514'; END; $$
+                """);
+        jdbc.execute("""
+                CREATE CONSTRAINT TRIGGER reject_edit AFTER INSERT ON outbox DEFERRABLE INITIALLY DEFERRED
+                FOR EACH ROW WHEN (NEW.event_type='ListingChanged') EXECUTE FUNCTION reject_edit()
+                """);
+        try {
+            error(patch(access, id, body, key), 503, "DEPENDENCY_UNAVAILABLE", true);
+        } finally {
+            jdbc.execute("DROP TRIGGER reject_edit ON outbox");
+            jdbc.execute("DROP FUNCTION reject_edit()");
+        }
+        counts(id, 1, 0);
+        assertThat(jdbc.queryForMap("SELECT * FROM listings WHERE id=?", id)).isEqualTo(original);
+        assertThat(jdbc.queryForList(metadata, owner)).isEqualTo(before);
+        assertThat(links(id, 1)).containsExactly(old);
+        assertThat(links(id, 2)).isEmpty();
+        assertThat(jdbc.queryForObject("SELECT superseded_at IS NULL FROM listing_version_images WHERE listing_id=?",
+                Boolean.class, id)).isTrue();
+        assertThat(jdbc.queryForObject("""
+                SELECT status='IN_PROGRESS' AND lease_until<=clock_timestamp() AND resource_id IS NULL
+                    AND response_code IS NULL AND response_body IS NULL FROM idempotency_keys
+                WHERE user_id=? AND operation='editListing' AND request_key=?
+                """, Boolean.class, owner, key)).isTrue();
+        var recovered = edit(id, body, key);
+        assertThat(edit(id, body, key)).isEqualTo(recovered);
+        assertThat(links(id, 2)).containsExactly(next);
+        counts(id, 2, 1);
     }
 }

@@ -14,10 +14,10 @@ import java.util.UUID;
 import org.springframework.dao.DataRetrievalFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
-import org.springframework.web.server.ResponseStatusException;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.server.ResponseStatusException;
 
 @Service
 final class DraftCommands {
@@ -140,15 +140,19 @@ final class DraftCommands {
                     && body.equals(json.readTree(json.writeValueAsString(result)))) {
                 if (edit == null && result.equals(new Result(receipt.resourceId()))
                         && listings.ownedBy(result.listingId(), seller)) return result;
-                if (edit != null && edit.id().equals(result.listingId()) && result.readVersion() > 0
-                        && ("DRAFT".equals(result.status()) || "OFFLINE".equals(result.status()))
-                        && (result.contentVersion() == edit.expectedVersion()
-                            || result.contentVersion() - 1 == edit.expectedVersion())) return result;
+                if (edit != null && matchesEdit(result, edit)) return result;
             }
         } catch (JsonProcessingException failure) {
             throw new DataRetrievalFailureException("Invalid draft receipt.", failure);
         }
         throw new DataRetrievalFailureException("Inconsistent draft receipt.");
+    }
+
+    private boolean matchesEdit(Result result, Edit edit) {
+        long version = result.contentVersion();
+        return edit.id().equals(result.listingId()) && result.readVersion() > 0 && version > 0
+                && ("DRAFT".equals(result.status()) || "OFFLINE".equals(result.status()))
+                && (version == edit.expectedVersion() || version - 1 == edit.expectedVersion());
     }
 
     private String digest(Key key, Draft draft, Edit edit) {
