@@ -13,6 +13,12 @@ assert.equal(api.servers[0].url, '/api/v1');
 assert.equal(byId.size, operations.length);
 assert.equal(operations.length, 44);
 assert.deepEqual(api.security, [{Bearer: []}]);
+assert.deepEqual(api.components.securitySchemes, {
+  Bearer: {type: 'http', scheme: 'bearer', bearerFormat: 'JWT'},
+  Refresh: {type: 'apiKey', in: 'cookie', name: 'refresh_token'},
+  CSRF: {type: 'apiKey', in: 'header', name: 'X-CSRF-Token'},
+});
+
 // Pin the client-facing identity independently of the OpenAPI operation count.
 const routes = {
   register: 'POST /auth/register',
@@ -75,9 +81,13 @@ for (const [url, methods] of Object.entries(api.paths)) {
     const id = op.operationId;
     assert.equal(routes[id], verb.toUpperCase() + ' ' + url);
     assert.deepEqual(op.security === undefined ? api.security : op.security, securityFor(id), id);
+    const needsBody = (verb === 'post' && id !== 'refresh' && id !== 'logout')
+      || verb === 'patch' || id === 'replaceGrants' || id === 'setContact';
+    if (needsBody) assert.equal(op.requestBody?.required, true, id);
     if ((verb === 'post' && !url.startsWith('/auth/')) || id === 'editListing') {
       const key = op.parameters?.find(p => p.name === 'Idempotency-Key');
       assert.ok(key?.required === true && key.in === 'header', id);
+      assert.deepEqual(key.schema, {type: 'string', minLength: 1, maxLength: 128}, id);
     }
   }
 }

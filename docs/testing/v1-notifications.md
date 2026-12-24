@@ -11,7 +11,7 @@ Use an isolated mail sink and record unknown provider outcomes separately.
 | N01 | Initial offer | Seller | Batch eligible |
 | N02 | Counteroffer | Recipient of counteroffer | Batch eligible |
 | N03 | Updated offer | Other party | No |
-| N04 | Price agreed | Other party | Yes |
+| N04 | Buyer agrees to the seller counteroffer | Seller | Yes |
 | N05 | Rejection | Rejected party | No |
 | N06 | Withdrawal | Seller | No |
 | N07 | Offer expiry | Both | No |
