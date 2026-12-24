@@ -127,6 +127,16 @@ class DraftHttpTests extends AppInfrastructure {
                 Integer.class, owner)).isZero();
     }
 
+    @Test
+    void textMustRoundTripThroughPostgresWithoutReplacementCharacters() throws Exception {
+        error(post(access, "{\"title\":\"\\ud800\"}", key), 422, "VALIDATION_FAILED", false);
+        var title = "A" + " ".repeat(12000) + "\ud83d\ude80";
+        var body = json.writeValueAsString(Map.of("title", "\u0085" + title + "\u202f"));
+        var id = UUID.fromString(created(body, key).required("listingId").asText());
+        assertThat(jdbc.queryForObject("SELECT title FROM listing_versions WHERE listing_id=?", String.class, id))
+                .isEqualTo(title);
+    }
+
     private int countListings() {
         return jdbc.queryForObject("SELECT count(*) FROM listings WHERE seller_id=?", Integer.class, owner);
     }

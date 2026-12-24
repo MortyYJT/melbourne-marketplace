@@ -2,11 +2,11 @@ package com.melbournemarketplace.app;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.melbournemarketplace.listing.Draft;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
-import java.util.regex.Pattern;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -20,7 +20,6 @@ final class DraftRequest {
     private static final Set<String> FUNCTIONS = Set.of(
             "WORKING", "PARTIAL", "NOT_WORKING", "UNTESTED", "NOT_APPLICABLE");
     private static final Set<String> DELIVERY = Set.of("PICKUP", "PUBLIC_MEETUP", "SELLER_DELIVERY");
-    private static final Pattern EDGE_SPACE = Pattern.compile("(?U)^[\\s\\p{javaWhitespace}]+|[\\s\\p{javaWhitespace}]+$");
 
     private DraftRequest() {}
 
@@ -85,9 +84,20 @@ final class DraftRequest {
     private static String text(JsonNode node) {
         if (node == null) return null;
         if (!node.isTextual()) throw malformed();
-        var value = EDGE_SPACE.matcher(node.textValue()).replaceAll("");
-        if (value.isEmpty() || value.indexOf(0) >= 0) throw invalid();
-        return value;
+        var value = node.textValue();
+        int start = 0;
+        int end = value.length();
+        while (start < end && space(value.charAt(start))) start++;
+        while (start < end && space(value.charAt(end - 1))) end--;
+        // Reject invalid Unicode before JDBC can silently replace it in the stored version.
+        if (start == end || value.indexOf(0) >= 0 || !StandardCharsets.UTF_8.newEncoder().canEncode(value)) {
+            throw invalid();
+        }
+        return value.substring(start, end);
+    }
+
+    private static boolean space(char c) {
+        return Character.isWhitespace(c) || Character.isSpaceChar(c) || c == 0x85;
     }
 
     static ResponseStatusException malformed() {
