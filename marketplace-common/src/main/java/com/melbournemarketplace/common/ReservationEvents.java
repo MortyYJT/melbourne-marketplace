@@ -1,9 +1,12 @@
 package com.melbournemarketplace.common;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Select;
+import org.apache.ibatis.annotations.Update;
 
 @Mapper
 public interface ReservationEvents {
@@ -32,4 +35,19 @@ public interface ReservationEvents {
             VALUES(#{id},'TRADE',#{trade},'RESERVATION_LAST_2H',1,'PENDING',#{at},#{due},#{at},#{now})
             """)
     void reminder(UUID id, UUID trade, Instant at, Instant due, Instant now);
+
+    @Select("""
+            SELECT id FROM reminder_jobs WHERE status IN ('PENDING','PROCESSING','FAILED') AND
+                ((subject_type='LISTING' AND subject_id=#{listing} AND node='LISTING_LAST_3D' AND generation<=#{generation})
+                 OR (subject_type='TRADE' AND subject_id=#{trade} AND node='RESERVATION_LAST_2H'))
+            ORDER BY id FOR UPDATE
+            """)
+    List<UUID> lockJobs(UUID listing, long generation, UUID trade);
+
+    @Update("""
+            UPDATE reminder_jobs SET status='SKIPPED',lease_owner=NULL,lease_until=NULL,next_attempt_at=NULL
+            WHERE subject_type='TRADE' AND subject_id=#{trade} AND node='RESERVATION_LAST_2H'
+              AND status IN ('PENDING','PROCESSING','FAILED')
+            """)
+    void retire(UUID trade);
 }

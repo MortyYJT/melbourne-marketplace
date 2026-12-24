@@ -2,6 +2,7 @@ package com.melbournemarketplace.trade;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
@@ -48,4 +49,38 @@ public interface Reservations {
                           AND accepted_round=#{round} AND listing_version_no=#{version})
             """)
     boolean belongsTo(UUID trade, UUID offer, UUID seller, long round, long version);
+
+    record Active(UUID id, UUID offerId, UUID buyerId, UUID sellerId, long listingVersionNo,
+                  long version, int acceptedRound, String status, Instant reservationDueAt) {}
+
+    // The listing pointer is locked. Acquire the old selection and proposed offer in one ordered query.
+    @Select("""
+            SELECT id,buyer_id,seller_id,listing_version_no,status,version,current_round,expires_at
+            FROM offers WHERE listing_id=#{listing} AND
+              (id=#{target} OR id=(SELECT offer_id FROM trades WHERE listing_id=#{listing} AND id=#{active}))
+            ORDER BY id FOR UPDATE
+            """)
+    List<OfferNegotiations.State> lockOffers(UUID listing, UUID target, UUID active);
+
+    @Select("""
+            SELECT id,offer_id,buyer_id,seller_id,listing_version_no,version,accepted_round,status,reservation_due_at
+            FROM trades WHERE listing_id=#{listing} AND id=#{trade} FOR UPDATE
+            """)
+    Optional<Active> lockTrade(UUID listing, UUID trade);
+
+    @Update("""
+            UPDATE trades SET status='EXPIRED',version=version+1,ended_at=#{now},updated_at=#{now},
+                              end_reason='RESERVATION_TIMEOUT'
+            WHERE id=#{active.id} AND version=#{active.version} AND status='PENDING_CONFIRMATION'
+              AND reservation_due_at=#{active.reservationDueAt} AND reservation_due_at<=#{now}
+            """)
+    int expire(Active active, Instant now);
+
+    @Insert("""
+            INSERT INTO trade_status_history(trade_id,trade_version,from_status,to_status,action,actor_type,
+                                             trigger_source,reason,correlation_id,occurred_at)
+            VALUES (#{trade},#{version},'PENDING_CONFIRMATION','EXPIRED','EXPIRE','SYSTEM',
+                    #{source},'RESERVATION_TIMEOUT',#{trace},#{now})
+            """)
+    void expired(UUID trade, long version, String source, String trace, Instant now);
 }

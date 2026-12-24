@@ -14,6 +14,7 @@ import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
@@ -86,6 +87,42 @@ class AcceptanceTests extends ListingHttpSupport {
         duplicate.putArray("contactChannels").add("WECHAT").add("WECHAT");
         error(accept(offer, duplicate, fresh()), 422, "VALIDATION_FAILED", false);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM trades WHERE listing_id=?", Integer.class, listing)).isZero();
+    }
+
+    @Test
+    void onlyTheExactExpiredReservationCanRestoreTheSavedBalance(@Autowired ReservationExpiry expiry) throws Exception {
+        channel();
+        var selected = api.expect(accept(offer, request(), key), 201);
+        var trade = UUID.fromString(selected.get("tradeId").asText());
+        var due = Instant.parse(selected.get("reservationDueAt").asText());
+        assertThat(ReservationExpiry.due(due.minusNanos(1000), due)).isFalse();
+        assertThat(ReservationExpiry.due(due, due)).isTrue();
+        assertThat(expiry.expireIfDue(listing, trade, 1, due, "early")).isFalse();
+        var elapsed = elapse(trade);
+        assertThat(expiry.expireIfDue(listing, trade, 1, due, "wrong-clock")).isFalse();
+        assertThat(expiry.expireIfDue(listing, trade, 2, elapsed, "wrong-version")).isFalse();
+        assertThat(expiry.expireIfDue(listing, trade, 1, elapsed, "due")).isTrue();
+        assertThat(expiry.expireIfDue(listing, trade, 1, elapsed, "duplicate")).isFalse();
+        assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM listings l JOIN trades t ON t.listing_id=l.id
+                JOIN trade_status_history h ON h.trade_id=t.id AND h.trade_version=t.version
+                JOIN outbox e ON e.aggregate_id=t.id AND e.event_type='ReservationEnded'
+                WHERE l.id=? AND t.id=? AND t.version=2 AND t.status='EXPIRED' AND t.ended_at=h.occurred_at
+                  AND h.actor_type='SYSTEM' AND h.actor_id IS NULL AND h.from_status='PENDING_CONFIRMATION'
+                  AND h.to_status='EXPIRED' AND l.status='AVAILABLE' AND l.active_trade_id IS NULL
+                  AND l.remaining_us IS NULL AND l.expires_at=t.ended_at+interval '600.123456 seconds'
+                  AND l.read_version=4 AND l.expiry_generation=4 AND e.occurred_at=t.ended_at
+                  AND e.correlation_id='due' AND e.aggregate_version=2
+                """, Integer.class, listing, trade)).isOne();
+        assertThat(api.expect(accept(offer, request(), key), 201)).isEqualTo(selected);
+    }
+
+    private Instant elapse(UUID trade) {
+        jdbc.update("UPDATE listings SET remaining_us=600123456 WHERE id=?", listing);
+        return jdbc.queryForObject("""
+                UPDATE trades SET created_at=now()-interval '750 minutes',reservation_due_at=now()-interval '30 minutes'
+                WHERE id=? RETURNING reservation_due_at
+                """, Timestamp.class, trade).toInstant();
     }
 
     private String fresh() { return UUID.randomUUID().toString(); }

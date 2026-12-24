@@ -25,4 +25,12 @@ public interface ReservationListings {
               AND active_trade_id IS NOT DISTINCT FROM #{stock.activeTradeId}
             """)
     int reserve(Stock stock, UUID trade, long remaining, Instant now);
+
+    @Update("""
+            UPDATE listings SET status='AVAILABLE',active_trade_id=NULL,remaining_us=NULL,expires_at=#{expires},
+                updated_at=#{now},read_version=read_version+1,expiry_generation=expiry_generation+1
+            WHERE id=#{stock.id} AND read_version=#{stock.readVersion} AND status='RESERVED'
+              AND active_trade_id=#{stock.activeTradeId}
+            """)
+    int resume(Stock stock, Instant expires, Instant now);
 }
