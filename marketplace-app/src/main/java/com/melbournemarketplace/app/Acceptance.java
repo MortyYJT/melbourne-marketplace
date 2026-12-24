@@ -32,6 +32,7 @@ final class Acceptance {
     private final DraftListings versions;
     private final OfferNegotiations offers;
     private final OfferExpiry expiry;
+    private final ReservationExpiry reservations;
     private final Reservations trades;
     private final UserContacts contacts;
     private final ListingReminders reminders;
@@ -41,7 +42,8 @@ final class Acceptance {
     private final Duration lead;
 
     Acceptance(AcceptanceReceipts receipts, ReservationListings listings, DraftListings versions,
-               OfferNegotiations offers, OfferExpiry expiry, Reservations trades, UserContacts contacts,
+               OfferNegotiations offers, OfferExpiry expiry, ReservationExpiry reservations,
+               Reservations trades, UserContacts contacts,
                ListingReminders reminders, ReservationEvents events, Outbox outbox,
                @Value("${marketplace.reservations.lifetime:12h}") Duration lifetime,
                @Value("${marketplace.reservations.reminder-lead:2h}") Duration lead) {
@@ -53,6 +55,7 @@ final class Acceptance {
         this.versions = versions;
         this.offers = offers;
         this.expiry = expiry;
+        this.reservations = reservations;
         this.trades = trades;
         this.contacts = contacts;
         this.reminders = reminders;
@@ -70,20 +73,37 @@ final class Acceptance {
 
     private Decision select(OfferNegotiations.Parties parties, UUID id, AcceptanceRequest request, String trace) {
         var stock = listings.lock(parties.listingId()).orElseThrow(Acceptance::hidden);
-        var offer = offers.lock(stock.id(), id).orElseThrow(Acceptance::hidden);
+        var locked = trades.lockOffers(stock.id(), id, stock.activeTradeId());
+        var offer = locked.stream().filter(row -> row.id().equals(id)).findFirst().orElseThrow(Acceptance::hidden);
         if (!stock.sellerId().equals(parties.sellerId()) || !offer.sellerId().equals(parties.sellerId())
                 || !offer.buyerId().equals(parties.buyerId())) throw hidden();
-        if (stock.activeTradeId() != null) return Decision.reject(Rejection.LISTING_OCCUPIED);
-        if (!stock.status().equals("AVAILABLE")) return Decision.reject(Rejection.LISTING_NOT_AVAILABLE);
+        var previous = stock.activeTradeId() == null ? null : reservations.lockActive(stock, locked);
+        if (previous == null && !stock.status().equals("AVAILABLE")) {
+            return Decision.reject(Rejection.LISTING_NOT_AVAILABLE);
+        }
         var round = offers.round(id, offer.currentRound());
         var price = versions.price(stock.id(), stock.contentVersion());
-        contacts.lockOwners(List.of(offer.sellerId(), offer.buyerId()));
+        reservations.lockDependents(stock, locked);
         var usable = contacts.channels(offer.sellerId());
-        reminders.lockOutstanding(stock.id(), stock.expiryGeneration());
         var now = versions.decisionTime();
-        if (!now.isBefore(stock.expiresAt())) return Decision.reject(Rejection.DEADLINE_PASSED);
+        if (previous != null) {
+            if (!reservations.expireLocked(stock, previous, now, "ACCEPT", trace)) {
+                return Decision.reject(Rejection.LISTING_OCCUPIED);
+            }
+        } else if (!now.isBefore(stock.expiresAt())) {
+            return Decision.reject(Rejection.DEADLINE_PASSED);
+        }
+
+        // Only a business rejection can commit the release without a replacement.
+        var result = decide(stock, offer, request, round, price, usable, trace, now);
+        if (previous != null && result.rejected() != null) reservations.resume(stock, now, trace);
+        return result;
+    }
+
+    private Decision decide(Stock stock, State offer, AcceptanceRequest request, OfferNegotiations.Round round,
+                            DraftListings.Price price, List<String> usable, String trace, Instant now) {
         if (offer.due(now)) {
-            if (!expiry.expireLocked(id, stock.sellerId(), now, trace)) throw inconsistent();
+            if (!expiry.expireLocked(offer.id(), stock.sellerId(), now, trace)) throw inconsistent();
             return Decision.reject(Rejection.DEADLINE_PASSED);
         }
         if (offer.version() != request.expectedOfferVersion() || offer.currentRound() != request.expectedRound()
@@ -100,7 +120,8 @@ final class Acceptance {
     private Decision create(Stock stock, State offer, List<String> channels, String trace, Instant now) {
         var trade = Ids.newId();
         var due = now.plus(lifetime);
-        long remaining = ChronoUnit.MICROS.between(now, stock.expiresAt());
+        long remaining = stock.remainingUs() != null ? stock.remainingUs()
+                : ChronoUnit.MICROS.between(now, stock.expiresAt());
         if (trades.accept(offer.id(), offer.version(), now) != 1 || trades.create(trade, offer.id(), now, due) != 1
                 || listings.reserve(stock, trade, remaining, now) != 1) throw inconsistent();
         trades.grant(trade, stock.sellerId(), channels, now);

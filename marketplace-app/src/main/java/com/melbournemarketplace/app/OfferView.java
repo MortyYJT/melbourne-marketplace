@@ -37,17 +37,22 @@ record OfferView(UUID offerId, String status, long version, int currentRound, In
                 && selection.listingId().equals(listing.id()) && selection.listingVersionNo() == listing.contentVersion()
                 && !selection.offerId().equals(offer.id());
         boolean buyer = viewer.equals(offer.buyerId());
+        boolean maySelect = current && !buyer && hasChannel && offer.status().equals("PENDING_SELLER")
+                && latest.actorId().equals(offer.buyerId())
+                && new Price(original.priceMode(), original.priceCents()).permits(latest.amountCents());
         List<String> actions = List.of();
         if (frozen && buyer) actions = List.of("withdraw");
+        if (frozen && maySelect && selection.pendingDeadline() != null
+                && ReservationExpiry.due(now, selection.pendingDeadline())) actions = List.of("accept");
         if (current && listingStatus.equals("AVAILABLE")) {
-            actions = actions(offer, latest, buyer, original, hasChannel);
+            actions = actions(offer, latest, buyer, original, maySelect);
         }
         return new OfferView(offer.id(), elapsed ? "EXPIRED" : offer.status(), offer.version(), offer.currentRound(),
                 offer.expiresAt(), offer.buyerId(), offer.sellerId(), offer.listingId(), offer.listingVersionNo(),
                 risk, frozen, summary, rounds, actions);
     }
 
-    private static List<String> actions(Offer offer, Round latest, boolean buyer, Summary original, boolean hasChannel) {
+    private static List<String> actions(Offer offer, Round latest, boolean buyer, Summary original, boolean maySelect) {
         boolean awaitingBuyer = offer.status().equals("PENDING_BUYER");
         var previous = awaitingBuyer ? offer.sellerId() : offer.buyerId();
         if (!latest.actorId().equals(previous)) return List.of();
@@ -59,10 +64,7 @@ record OfferView(UUID offerId, String status, long version, int currentRound, In
         }
         if (buyer) actions.add("withdraw");
         if (responder) actions.add("reject");
-        if (!buyer && responder && hasChannel
-                && new Price(original.priceMode(), original.priceCents()).permits(latest.amountCents())) {
-            actions.add("accept");
-        }
+        if (maySelect) actions.add("accept");
         return actions;
     }
 }

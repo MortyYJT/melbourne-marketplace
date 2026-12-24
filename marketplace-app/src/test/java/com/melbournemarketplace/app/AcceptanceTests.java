@@ -117,6 +117,56 @@ class AcceptanceTests extends ListingHttpSupport {
         assertThat(api.expect(accept(offer, request(), key), 201)).isEqualTo(selected);
     }
 
+    @Test
+    void replacementInheritsThePauseAndOldSignalsCannotReleaseIt(@Autowired ReservationExpiry expiry) throws Exception {
+        channel();
+        var other = submit(register());
+        var first = api.expect(accept(offer, request(), key), 201);
+        var old = UUID.fromString(first.get("tradeId").asText());
+        error(accept(other, request(), fresh()), 409, "LISTING_OCCUPIED", false);
+        assertThat(actions(access, other)).isEmpty();
+        var due = elapse(old);
+        assertThat(actions(access, other)).containsExactly("accept");
+        var replacementKey = fresh();
+        var result = api.expect(accept(other, request(), replacementKey), 201);
+        assertThat(expiry.expireIfDue(listing, old, 1, due, "duplicate")).isFalse();
+        assertThat(api.expect(accept(other, request(), replacementKey), 201)).isEqualTo(result);
+        assertThat(api.expect(accept(offer, request(), key), 201)).isEqualTo(first);
+        assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM listings l JOIN trades b ON b.id=l.active_trade_id
+                JOIN trades a ON a.listing_id=l.id WHERE a.id=? AND a.status='EXPIRED'
+                  AND b.id=? AND b.status='PENDING_CONFIRMATION' AND b.created_at=a.ended_at
+                  AND l.status='RESERVED' AND l.remaining_us=600123456 AND l.expires_at IS NULL
+                  AND l.expiry_generation=4 AND l.read_version=4
+                """, Integer.class, old, UUID.fromString(result.get("tradeId").asText()))).isOne();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM reminder_jobs WHERE subject_id=?", Integer.class, listing))
+                .isOne();
+    }
+
+    @Test
+    void withdrawnReplacementCommitsReleaseAndReplaysTheConflict() throws Exception {
+        channel();
+        var peer = register();
+        var other = submit(peer);
+        var first = api.expect(accept(offer, request(), key), 201);
+        var old = UUID.fromString(first.get("tradeId").asText());
+        var seen = json.createObjectNode().put("expectedOfferVersion", 1).put("expectedRound", 1);
+        api.expect(postOffer(peer, other, "withdraw", seen, fresh()), 200);
+        elapse(old);
+        var retry = fresh();
+        for (int i = 0; i < 2; i++) {
+            error(accept(other, request(), retry), 409, "STALE_VERSION", false);
+        }
+        assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM listings l JOIN trades a ON a.listing_id=l.id
+                JOIN idempotency_keys k ON k.user_id=l.seller_id
+                WHERE a.id=? AND a.status='EXPIRED' AND l.status='AVAILABLE'
+                  AND l.expires_at=a.ended_at+interval '600.123456 seconds' AND l.active_trade_id IS NULL
+                  AND k.request_key=? AND k.status='COMPLETED' AND k.response_code=409
+                  AND k.response_body=jsonb_build_object('code','STALE_VERSION')
+                """, Integer.class, old, retry)).isOne();
+    }
+
     private Instant elapse(UUID trade) {
         jdbc.update("UPDATE listings SET remaining_us=600123456 WHERE id=?", listing);
         return jdbc.queryForObject("""

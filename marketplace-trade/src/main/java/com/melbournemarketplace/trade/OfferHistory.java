@@ -15,7 +15,7 @@ public interface OfferHistory {
                  long version, int currentRound, String status, Instant expiresAt) {}
     record Round(UUID offerId, int roundNo, UUID actorId, String action, long amountCents,
                  String message, Instant occurredAt, Instant expiresAt) {}
-    record Selection(UUID id, UUID listingId, long listingVersionNo, UUID offerId) {}
+    record Selection(UUID id, UUID listingId, long listingVersionNo, UUID offerId, Instant pendingDeadline) {}
 
     @Select("""
             SELECT id,listing_id,created_at FROM offers
@@ -57,7 +57,9 @@ public interface OfferHistory {
     // The caller holds each listing. The pointer must still identify an active selection of another offer.
     @Select("""
             <script>
-            SELECT t.id,t.listing_id,t.listing_version_no,t.offer_id FROM trades t
+            SELECT t.id,t.listing_id,t.listing_version_no,t.offer_id,
+                   CASE WHEN t.status='PENDING_CONFIRMATION' THEN t.reservation_due_at END AS pending_deadline
+            FROM trades t
             JOIN offers o ON o.id=t.offer_id AND o.status='ACCEPTED' AND o.current_round=t.accepted_round
             WHERE t.status IN ('PENDING_CONFIRMATION','RESERVED','PENDING_COMPLETION') AND t.id IN
             """ + IDS + " ORDER BY t.id FOR SHARE OF t</script>")
