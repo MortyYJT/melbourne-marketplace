@@ -1,5 +1,8 @@
 package com.melbournemarketplace.app;
 
+import com.github.dockerjava.api.model.ExposedPort;
+import com.github.dockerjava.api.model.PortBinding;
+import com.github.dockerjava.api.model.Ports;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.security.GeneralSecurityException;
@@ -24,8 +27,14 @@ abstract class AppInfrastructure {
         } catch (GeneralSecurityException exception) {
             throw new ExceptionInInitializerError(exception);
         }
-        POSTGRES.start();
-        REDIS.start();
+        startLocal(POSTGRES, 5432);
+        startLocal(REDIS, 6379);
+    }
+
+    private static void startLocal(GenericContainer<?> service, int port) {
+        service.withCreateContainerCmdModifier(cmd -> cmd.getHostConfig().withPublishAllPorts(false)
+                .withPortBindings(new PortBinding(Ports.Binding.bindIp("127.0.0.1"), ExposedPort.tcp(port))));
+        service.start();
     }
 
     static void writeKey(java.nio.file.Path file, String type, byte[] data) throws IOException {
