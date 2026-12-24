@@ -1,6 +1,7 @@
 package com.melbournemarketplace.app;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.melbournemarketplace.trade.ContactCommitments;
 import com.melbournemarketplace.user.UserAccounts;
 import com.melbournemarketplace.user.UserContacts;
 import java.util.List;
@@ -10,6 +11,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -25,10 +27,12 @@ class ContactController {
     private static final Set<String> CHANNELS = Set.of("WECHAT", "PHONE", "WHATSAPP", "EMAIL");
     private final UserAccounts users;
     private final UserContacts contacts;
+    private final ContactCommitments commitments;
 
-    ContactController(UserAccounts users, UserContacts contacts) {
+    ContactController(UserAccounts users, UserContacts contacts, ContactCommitments commitments) {
         this.users = users;
         this.contacts = contacts;
+        this.commitments = commitments;
     }
 
     @GetMapping
@@ -50,6 +54,22 @@ class ContactController {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY);
         }
         contacts.put(lockOwner(access, channel), channel, value);
+    }
+
+    @DeleteMapping("/{channel}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Transactional
+    public void remove(@AuthenticationPrincipal Jwt access, @PathVariable String channel) {
+        var owner = lockOwner(access, channel);
+        var current = contacts.channels(owner);
+        if (!current.contains(channel)) return;
+
+        // Only channel names cross the module boundary. Never lock a trade after locking its owner.
+        var remaining = current.stream().filter(name -> !name.equals(channel)).toArray(String[]::new);
+        if (commitments.hasUncoveredTrade(owner, remaining)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT);
+        }
+        contacts.remove(owner, channel);
     }
 
     private UUID lockOwner(Jwt access, String channel) {

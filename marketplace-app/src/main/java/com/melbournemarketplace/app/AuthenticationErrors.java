@@ -42,6 +42,8 @@ final class AuthenticationErrors implements AuthenticationEntryPoint {
             case 400 -> malformed(response);
             case 401 -> unauthorized(response);
             case 403 -> write(response, 403, "FORBIDDEN", "Request verification failed.", false);
+            case 409 -> write(response, 409, "LAST_CONTACT_REQUIRED",
+                    "Keep an authorized contact channel for each active trade.", false);
             case 422 -> write(response, 422, "VALIDATION_FAILED", "Invalid account details.", false);
             default -> throw failure;
         }

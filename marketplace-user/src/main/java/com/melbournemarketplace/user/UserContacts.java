@@ -2,6 +2,7 @@ package com.melbournemarketplace.user;
 
 import java.util.List;
 import java.util.UUID;
+import org.apache.ibatis.annotations.Delete;
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Select;
@@ -20,4 +21,10 @@ public interface UserContacts {
             WHERE user_contacts.contact_value IS DISTINCT FROM excluded.contact_value
             """)
     void put(UUID owner, String channel, String value);
+
+    @Select("SELECT channel FROM user_contacts WHERE user_id=#{owner}")
+    List<String> channels(UUID owner);
+
+    @Delete("DELETE FROM user_contacts WHERE user_id=#{owner} AND channel=#{channel}")
+    void remove(UUID owner, String channel);
 }
