@@ -12,6 +12,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
@@ -98,7 +99,12 @@ class ReservationEndTests extends ReservationHttpSupport {
     @Test
     void timingAndRoleDenialsCannotTurnIntoVoluntaryCancellations() throws Exception {
         var body = version(1).put("reason", fresh());
-        error(end(buyer, "cancel", body, fresh()), 403, "FORBIDDEN", false);
+        var denied = fresh();
+        error(end(buyer, "cancel", body, denied), 403, "FORBIDDEN", false);
+        assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM idempotency_keys WHERE operation='cancel' AND request_key=?
+                  AND status='COMPLETED' AND response_code=403 AND response_body=jsonb_build_object('code','FORBIDDEN')
+                """, Integer.class, denied)).isOne();
         error(end(access, "decline", version(1), fresh()), 403, "FORBIDDEN", false);
         error(end(register(), "cancel", body, fresh()), 404, "NOT_FOUND", false);
         error(end(access, "cancel", version(1), fresh()), 400, "BAD_REQUEST", false);
@@ -116,7 +122,7 @@ class ReservationEndTests extends ReservationHttpSupport {
     }
 
     @Test
-    void sellerFlagClearsOnTheLiveWindowEvenBeforePeriodRepair() throws Exception {
+    void sellerFlagClearsOnTheLiveWindowEvenBeforePeriodRepair(@Autowired RiskPeriods periods) throws Exception {
         for (int i = 0; i < 6; i++) {
             if (i > 0) arrange();
             api.expect(end(access, "cancel", version(1).put("reason", fresh()), fresh()), 200);
@@ -132,5 +138,14 @@ class ReservationEndTests extends ReservationHttpSupport {
         var live = risk(access);
         assertThat(live.get("count30Days").asInt()).isEqualTo(5);
         assertThat(live.get("active").asBoolean()).isFalse();
+        assertThat(periods.reconcile(owner, "first")).isTrue();
+        assertThat(periods.reconcile(owner, "repeat")).isFalse();
+        assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM risk_flag_periods p JOIN outbox e ON e.aggregate_id=p.user_id
+                WHERE p.user_id=? AND e.event_type='RiskFlagEnded' AND e.occurred_at=p.ended_at
+                  AND e.payload->>'periodId'=p.id::text AND e.payload->>'action'='END'
+                  AND p.ended_at=(SELECT min(occurred_at) FROM cancellation_events WHERE actor_id=p.user_id)
+                    +interval '30 days'
+                """, Integer.class, owner)).isOne();
     }
 }

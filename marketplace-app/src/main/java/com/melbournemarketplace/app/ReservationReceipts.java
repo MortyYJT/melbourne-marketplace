@@ -13,15 +13,22 @@ import java.util.UUID;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 import org.springframework.dao.DataRetrievalFailureException;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.server.ResponseStatusException;
 
 @Component
 final class ReservationReceipts {
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    record Result(UUID tradeId, String status, long version, Instant reservationDueAt, Instant reservedAt) {
+    record Result(UUID tradeId, String status, long version, Instant reservationDueAt, Instant reservedAt,
+                  Instant endedAt, String endReason) {
+        Result(UUID trade, String status, long version, Instant due, Instant reservedAt) {
+            this(trade, status, version, due, reservedAt, null, null);
+        }
+
         Result(UUID trade, Instant due) {
             this(trade, "PENDING_CONFIRMATION", 1, due, null);
         }
@@ -29,18 +36,23 @@ final class ReservationReceipts {
 
     enum Rejection {
         STALE_VERSION, LISTING_OCCUPIED, LISTING_NOT_AVAILABLE, OFFER_ENDED, NOT_YOUR_TURN,
-        DEADLINE_PASSED, VALIDATION_FAILED
+        DEADLINE_PASSED, VALIDATION_FAILED, FORBIDDEN, TRADE_NOT_CANCELLABLE, NOT_PENDING_CONFIRMATION
     }
 
     record Decision(Result accepted, Rejection rejected) {
         static Decision reject(Rejection reason) { return new Decision(null, reason); }
         int code() {
-            if (accepted != null) return accepted.reservedAt() == null ? 201 : 200;
-            return rejected == Rejection.VALIDATION_FAILED ? 422 : 409;
+            if (accepted != null) return "PENDING_CONFIRMATION".equals(accepted.status()) ? 201 : 200;
+            return switch (rejected) {
+                case VALIDATION_FAILED -> 422;
+                case FORBIDDEN -> 403;
+                default -> 409;
+            };
         }
 
         Result afterCommit() {
             if (accepted != null) return accepted;
+            if (rejected == Rejection.FORBIDDEN) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
             if (rejected == Rejection.VALIDATION_FAILED) throw DraftRequest.invalid();
             throw new CommandClaims.Conflict(rejected.name(), "Reload the reservation or offer before retrying.", false);
         }
@@ -77,7 +89,18 @@ final class ReservationReceipts {
         return execute(key, trade, path, request, confirm, result ->
                 trade.equals(result.tradeId()) && "RESERVED".equals(result.status())
                 && result.version() == request.expectedTradeVersion() + 1 && result.reservedAt() != null
-                && result.reservedAt().isBefore(result.reservationDueAt()));
+                && result.reservedAt().isBefore(result.reservationDueAt())
+                && result.endedAt() == null && result.endReason() == null);
+    }
+
+    Result end(UUID actor, UUID trade, String requestKey, ReservationEndRequest request, String code,
+               Supplier<Decision> end) {
+        var key = new Key(actor, request.command(), requestKey);
+        var path = TradeController.PATH + "/" + trade + "/" + request.command();
+        return execute(key, trade, path, request, end, result ->
+                trade.equals(result.tradeId()) && "CANCELLED".equals(result.status())
+                && result.version() == request.expectedTradeVersion() + 1 && result.endedAt() != null
+                && code.equals(result.endReason()));
     }
 
     private Result execute(Key key, UUID target, String path, Object request, Supplier<Decision> select,

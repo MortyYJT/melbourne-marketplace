@@ -22,10 +22,12 @@ class TradeController {
     static final String PATH = "/api/v1/trades";
     private final ReservationConfirmation confirmation;
     private final TradeContacts contacts;
+    private final ReservationEnd ending;
 
-    TradeController(ReservationConfirmation confirmation, TradeContacts contacts) {
+    TradeController(ReservationConfirmation confirmation, TradeContacts contacts, ReservationEnd ending) {
         this.confirmation = confirmation;
         this.contacts = contacts;
+        this.ending = ending;
     }
 
     @GetMapping(PATH + "/{id}/contacts")
@@ -52,6 +54,16 @@ class TradeController {
         if (!request.getParameterMap().isEmpty()) throw DraftRequest.malformed();
         return confirmation.confirm(UUID.fromString(access.getSubject()), DraftRequest.uuid(id),
                 CommandHttp.requestKey(request), TradeChannels.parse(body),
+                response.getHeader(CorrelationIdFilter.HEADER));
+    }
+
+    @PostMapping(PATH + "/{id}/{command:decline|cancel}")
+    ReservationReceipts.Result end(@AuthenticationPrincipal Jwt access, @PathVariable String id,
+                                   @PathVariable String command, @RequestBody JsonNode body,
+                                   HttpServletRequest request, HttpServletResponse response) {
+        if (!request.getParameterMap().isEmpty()) throw DraftRequest.malformed();
+        return ending.end(UUID.fromString(access.getSubject()), DraftRequest.uuid(id),
+                CommandHttp.requestKey(request), ReservationEndRequest.parse(command, body),
                 response.getHeader(CorrelationIdFilter.HEADER));
     }
 }
