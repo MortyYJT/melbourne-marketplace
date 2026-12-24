@@ -9,10 +9,15 @@ import org.apache.ibatis.annotations.Select;
 @Mapper
 public interface ListingSearch {
     default List<UUID> matching(String keywords) {
+        var query = expression(keywords);
+        return query.isEmpty() ? List.of() : ranked(query);
+    }
+
+    default String expression(String keywords) {
         var words = SearchText.words(keywords);
-        if (words.isEmpty()) return List.of();
+        if (words.isEmpty()) return "";
         var terms = new SearchQuery(equivalents(String.join(" ", words)));
-        return ranked(terms.expression(words));
+        return terms.expression(words);
     }
 
     record Equivalent(String term, String alternative) {}

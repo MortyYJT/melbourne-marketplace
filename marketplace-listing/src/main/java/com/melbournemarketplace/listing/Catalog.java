@@ -21,6 +21,9 @@ public interface Catalog {
             """)
     List<Category> categories();
 
+    @Select("SELECT EXISTS (SELECT FROM suburbs WHERE id=#{id} AND dataset_version=#{version})")
+    boolean supportsDistances(UUID id, String version);
+
     // The CBD has one display postcode and one additional lookup for the same centre.
     @Select("""
             SELECT id, name, postcode, dataset_version FROM suburbs

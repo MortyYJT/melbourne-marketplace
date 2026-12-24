@@ -71,6 +71,15 @@ public interface ListingCards {
 
     @Select("""
             <script>
+            SELECT id FROM listings WHERE status='AVAILABLE' AND expires_at>statement_timestamp() AND id IN
+            """ + IDS + """
+            ORDER BY id FOR SHARE
+            </script>
+            """)
+    List<UUID> lockPublic(List<UUID> ids);
+
+    @Select("""
+            <script>
             SELECT l.id,i.photo_id,p.thumb_key
             FROM listings l JOIN listing_version_images i ON i.listing_id=l.id AND i.version_no=l.content_version
                 AND i.position=1 AND i.superseded_at IS NULL
