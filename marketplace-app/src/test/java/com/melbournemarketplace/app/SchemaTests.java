@@ -2,6 +2,7 @@ package com.melbournemarketplace.app;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.melbournemarketplace.user.UserContacts;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.UUID;
@@ -11,6 +12,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class SchemaTests extends AppInfrastructure {
@@ -45,13 +47,47 @@ class SchemaTests extends AppInfrastructure {
                 INSERT INTO upgrade.users(id,email,password_hash,display_name) VALUES (?,?,'fixture','Original')
                 """, id, id + "@example.invalid");
         var current = Flyway.configure().dataSource(source).schemas("upgrade").load();
-        assertThat(current.migrate().migrationsExecuted).isEqualTo(3);
+        assertThat(current.migrate().migrationsExecuted).isEqualTo(4);
         assertThat(current.migrate().migrationsExecuted).isZero();
         assertThat(jdbc.queryForObject("SELECT display_name FROM upgrade.users WHERE id=?", String.class, id))
                 .isEqualTo("Original");
         assertThat(jdbc.queryForObject("""
                 SELECT count(*) FROM pg_tables WHERE schemaname='upgrade' AND tablename <> 'flyway_schema_history'
                 """, Integer.class)).isEqualTo(26);
+    }
+
+    @Test
+    void existingBlankContactsSurviveUpgradeButCannotBackGrants(
+            @Autowired UserContacts contacts, @Autowired TransactionTemplate transactions) {
+        var source = jdbc.getDataSource();
+        Flyway.configure().dataSource(source).schemas("contact_upgrade").target("4").load().migrate();
+        var owner = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO contact_upgrade.users(id,email,password_hash,display_name) VALUES (?,?,'fixture','Test')
+                """, owner, owner + "@example.invalid");
+        jdbc.update("""
+                INSERT INTO contact_upgrade.user_contacts(user_id,channel,contact_value)
+                VALUES (?,'WECHAT',chr(160)),(?,'PHONE',chr(8199)),(?,'WHATSAPP',chr(8239))
+                """, owner, owner, owner);
+        var before = jdbc.queryForList("""
+                SELECT channel,ascii(contact_value),created_at,updated_at FROM contact_upgrade.user_contacts
+                ORDER BY channel
+                """);
+        var latest = Flyway.configure().dataSource(source).schemas("contact_upgrade").load();
+        assertThat(latest.migrate().migrationsExecuted).isEqualTo(1);
+        assertThat(latest.migrate().migrationsExecuted).isZero();
+        assertThat(jdbc.queryForList("""
+                SELECT channel,ascii(contact_value),created_at,updated_at FROM contact_upgrade.user_contacts
+                ORDER BY channel
+                """)).isEqualTo(before);
+        transactions.executeWithoutResult(status -> {
+            jdbc.execute("SET LOCAL search_path TO contact_upgrade");
+            assertThat(contacts.channels(owner)).isEmpty();
+            contacts.put(owner, "WECHAT", UUID.randomUUID().toString());
+            assertThat(contacts.channels(owner)).containsExactly("WECHAT");
+            contacts.remove(owner, "PHONE");
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM user_contacts", Integer.class)).isEqualTo(2);
+        });
     }
 
     @Test

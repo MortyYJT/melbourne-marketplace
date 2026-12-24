@@ -64,6 +64,23 @@ class CommitmentHttpTests extends AppInfrastructure {
     }
 
     @Test
+    void blankInsertCannotCoverTheLastChannelOrReplaceItsValue() throws Exception {
+        var original = put("EMAIL");
+        seed(true, "RESERVED", "WECHAT", "EMAIL");
+        var before = history();
+        for (String blank : List.of("\u00a0\u00a0", "\u2007", "\u202f", "\u0085", "\t\u3000\u00a0\n\u2007\u202f ")) {
+            api.expect(api.profile("PUT", "/contacts/WECHAT", token, Map.of("value", blank), null), 422);
+            api.expect(api.profile("PUT", "/contacts/EMAIL", token, Map.of("value", blank), null), 422);
+            blocked("EMAIL");
+            assertThat(channels()).containsExactly("EMAIL");
+            assertThat(jdbc.queryForObject("""
+                    SELECT contact_value=? FROM user_contacts WHERE user_id=? AND channel='EMAIL'
+                    """, Boolean.class, original, owner)).isTrue();
+        }
+        assertThat(history()).isEqualTo(before);
+    }
+
+    @Test
     void deletionChecksEveryTradeAndOnlyChannelsWithCurrentValues() throws Exception {
         put("PHONE");
         put("WECHAT");

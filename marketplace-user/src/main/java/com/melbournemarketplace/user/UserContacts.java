@@ -11,7 +11,13 @@ import org.apache.ibatis.annotations.Select;
 public interface UserContacts {
     record Contact(String channel, String value) {}
 
-    @Select("SELECT channel, contact_value AS value FROM user_contacts WHERE user_id=#{owner} ORDER BY channel")
+    @Select("SELECT contact_has_value(#{value})")
+    boolean hasValue(String value);
+
+    @Select("""
+            SELECT channel, contact_value AS value FROM user_contacts
+            WHERE user_id=#{owner} AND contact_has_value(contact_value) ORDER BY channel
+            """)
     List<Contact> list(UUID owner);
 
     @Insert("""
@@ -22,7 +28,7 @@ public interface UserContacts {
             """)
     void put(UUID owner, String channel, String value);
 
-    @Select("SELECT channel FROM user_contacts WHERE user_id=#{owner}")
+    @Select("SELECT channel FROM user_contacts WHERE user_id=#{owner} AND contact_has_value(contact_value)")
     List<String> channels(UUID owner);
 
     @Delete("DELETE FROM user_contacts WHERE user_id=#{owner} AND channel=#{channel}")

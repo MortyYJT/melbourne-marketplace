@@ -50,7 +50,7 @@ class ContactController {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         }
         var value = body.get("value").textValue().strip();
-        if (value.isEmpty() || value.indexOf(0) >= 0) {
+        if (value.indexOf(0) >= 0 || !contacts.hasValue(value)) {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY);
         }
         contacts.put(lockOwner(access, channel), channel, value);
@@ -62,12 +62,12 @@ class ContactController {
     public void remove(@AuthenticationPrincipal Jwt access, @PathVariable String channel) {
         var owner = lockOwner(access, channel);
         var current = contacts.channels(owner);
-        if (!current.contains(channel)) return;
-
-        // Only channel names cross the module boundary. Never lock a trade after locking its owner.
-        var remaining = current.stream().filter(name -> !name.equals(channel)).toArray(String[]::new);
-        if (commitments.hasUncoveredTrade(owner, remaining)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT);
+        // Removing an unusable legacy value cannot reduce coverage. Only usable names cross modules.
+        if (current.contains(channel)) {
+            var remaining = current.stream().filter(name -> !name.equals(channel)).toArray(String[]::new);
+            if (commitments.hasUncoveredTrade(owner, remaining)) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT);
+            }
         }
         contacts.remove(owner, channel);
     }

@@ -1,6 +1,7 @@
 package com.melbournemarketplace.app;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -11,6 +12,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
@@ -85,5 +87,40 @@ class ContactHttpTests extends AppInfrastructure {
             api.expect(api.profile("PUT", "/contacts/PHONE", access, Map.of("value", invalid), null), 422);
         }
         assertThat(contacts(access, null).size()).isZero();
+    }
+
+    @Test
+    void everyUnicodeWhiteSpaceCharacterIsRejectedByHttpAndTheDatabase() throws Exception {
+        int[] spaces = {0x00a0, 0x2007, 0x202f, 9, 10, 11, 12, 13, 28, 29, 30, 31, 32, 0x85, 0x1680,
+                0x2000, 0x2001, 0x2002, 0x2003, 0x2004, 0x2005, 0x2006, 0x2008, 0x2009, 0x200a,
+                0x2028, 0x2029, 0x205f, 0x3000};
+        for (int codePoint : spaces) {
+            var blank = Character.toString(codePoint).repeat(2);
+            api.expect(api.profile("PUT", "/contacts/WECHAT", access, Map.of("value", blank), null), 422);
+            assertThatThrownBy(() -> jdbc.update("""
+                    INSERT INTO user_contacts(user_id,channel,contact_value) VALUES (?,'WECHAT',?)
+                    """, owner, blank)).as("U+%04X", codePoint).isInstanceOf(DataIntegrityViolationException.class);
+        }
+    }
+
+    @Test
+    void directBlankUpdateCannotReplaceAnExistingContact() {
+        var first = UUID.randomUUID().toString();
+        jdbc.update("INSERT INTO user_contacts(user_id,channel,contact_value) VALUES (?,'WECHAT',?)", owner, first);
+        assertThatThrownBy(() -> jdbc.update("""
+                UPDATE user_contacts SET contact_value=chr(160)||chr(8199)||chr(8239) WHERE user_id=?
+                """, owner)).isInstanceOf(DataIntegrityViolationException.class);
+        assertThat(jdbc.queryForObject("SELECT contact_value=? FROM user_contacts WHERE user_id=?",
+                Boolean.class, first, owner)).isTrue();
+    }
+
+    @Test
+    void substantiveLatinAndHanTextCanBeCreatedAndReplacedWithoutFormatRules() throws Exception {
+        for (var text : new String[]{"Sample label", "\u6d4b\u8bd5", "A\u00a0\u4e2d\u2007B"}) {
+            var value = text.repeat(2);
+            assertThat(api.profile("PUT", "/contacts/PHONE", access, Map.of("value", value), null).statusCode())
+                    .isEqualTo(204);
+            assertThat(contacts(access, null).get(0).required("value").asText().equals(value)).isTrue();
+        }
     }
 }

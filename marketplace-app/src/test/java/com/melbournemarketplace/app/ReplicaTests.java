@@ -83,7 +83,7 @@ class ReplicaTests extends AppInfrastructure {
                 assertThat(tables).isEqualTo(26);
                 assertThat(jdbc.queryForList("""
                         SELECT version FROM flyway_schema_history WHERE success ORDER BY installed_rank
-                        """, String.class)).containsExactly("1", "2", "3", "4");
+                        """, String.class)).containsExactly("1", "2", "3", "4", "5");
                 app.getBean(UserAccounts.class).create(mine, mine + "@example.invalid", "fixture", "Replica", null);
                 Awaitility.await().atMost(Duration.ofSeconds(30)).until(() ->
                         jdbc.queryForObject("SELECT count(*) FROM users WHERE id=?", Integer.class, peer) == 1);
