@@ -42,7 +42,7 @@ public interface EmailDeliveries {
 
     record Member(UUID notice, UUID recipient, String type, String listing, String width, long createdMicros,
                   String status, int attempts, Instant due, UUID owner, Instant until, String reason,
-                  String reference, Instant sent) {
+                  String reference, Instant sent, Long generation) {
         public State state() {
             return new State(status, attempts, due, owner, until, reason, reference, sent);
         }
@@ -52,7 +52,9 @@ public interface EmailDeliveries {
     @Select("""
             SELECT n.id,n.user_id,n.type,n.payload->>'listingId' AS listing,n.payload->>'windowMicros' AS width,
                    (extract(epoch FROM n.created_at)*1000000)::bigint,
-                   d.status,d.attempts,d.next_attempt_at,d.lease_owner,d.lease_until,d.last_error,d.provider_id,d.sent_at
+                   d.status,d.attempts,d.next_attempt_at,d.lease_owner,d.lease_until,d.last_error,d.provider_id,d.sent_at,
+                   CASE WHEN pg_input_is_valid(n.payload->>'generation','bigint')
+                        THEN (n.payload->>'generation')::bigint END AS generation
             FROM email_deliveries d JOIN notifications n ON n.id=d.notification_id
             WHERE d.batch_key=#{key} ORDER BY d.id FOR UPDATE OF d
             """)

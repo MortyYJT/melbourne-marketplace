@@ -58,7 +58,8 @@ public record FrozenEmail(String key, String type, State state) {
                     && (state.reason() == null || "TRANSIENT_REFUSAL".equals(state.reason()));
             case "SENDING" -> state.due() == null && (("CLAIMED".equals(state.reason()) && state.attempts() < 4)
                     || ("HANDOFF".equals(state.reason()) && state.attempts() > 0));
-            case "UNKNOWN" -> state.attempts() > 0 && "UNCONFIRMED".equals(state.reason());
+            case "UNKNOWN" -> state.attempts() > 0 && state.reason() != null
+                    && Set.of("UNCONFIRMED", "LOOKUP_ONCE", "LOOKUP_TWICE", "LOOKUP_EXHAUSTED").contains(state.reason());
             case "FAILED", "SKIPPED" -> true;
             default -> false;
         };

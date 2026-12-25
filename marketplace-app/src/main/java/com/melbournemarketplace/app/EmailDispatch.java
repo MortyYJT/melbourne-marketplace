@@ -1,6 +1,8 @@
 package com.melbournemarketplace.app;
 
+import com.melbournemarketplace.app.EmailReceiver.Envelope;
 import com.melbournemarketplace.notification.EmailDeliveries;
+import com.melbournemarketplace.notification.EmailDeliveries.Member;
 import com.melbournemarketplace.notification.EmailDeliveries.State;
 import com.melbournemarketplace.notification.FrozenEmail;
 import java.time.Duration;
@@ -21,10 +23,14 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Service
 public class EmailDispatch {
     public enum Outcome { CLAIMED, MARKED, RECOVERED, REVIEW_REQUIRED, SENT, SKIPPED, UNKNOWN, FAILED,
-                          RETRY, BUSY, INVALID, UNCHANGED }
+                          RETRY, LOOKUP, BUSY, INVALID, UNCHANGED }
     public enum Verdict { ACCEPTED, TRANSIENT_REFUSAL, PERMANENT_REFUSAL, UNCERTAIN }
     public record Proof(String key, int attempt, Verdict verdict, UUID reference) {}
-    public record Change(Outcome outcome, UUID token, int attempts) {}
+    public record Change(Outcome outcome, UUID token, int attempts, Envelope envelope) {
+        Change(Outcome outcome, UUID token, int attempts) {
+            this(outcome, token, attempts, null);
+        }
+    }
     public record Snapshot(String status, int attempts, String reference) {}
 
     private record Decision(Outcome outcome, State state) {}
@@ -76,20 +82,34 @@ public class EmailDispatch {
 
     /** Only a fresh MARKED return permits the test recorder to run, after this transaction commits. */
     public Change mark(String key, UUID token) {
-        return change(key, (group, now) -> {
+        return mark(key, token, null);
+    }
+
+    Change authorize(Change claim) {
+        var envelope = claim.envelope();
+        return envelope.generation() == null ? mark(envelope.key(), claim.token(), envelope)
+                : review(envelope.key(), claim.token(), envelope);
+    }
+
+    private Change mark(String key, UUID token, Envelope expected) {
+        return locked(() -> apply(key, expected, (group, now) -> {
             var state = group.state();
             if (!state.ownedBy(token, now) || !"CLAIMED".equals(state.reason())) return null;
             if (group.reminder()) return new Decision(Outcome.REVIEW_REQUIRED, null);
             return handoff(state);
-        });
+        }));
     }
 
     /** The only path to a reminder marker. Missing proof leaves the original lease untouched. */
     public Change review(String key, UUID token) {
+        return review(key, token, null);
+    }
+
+    private Change review(String key, UUID token, Envelope expected) {
         return locked(() -> {
             var review = reviews.lock(key);
             if (review == null) return new Change(Outcome.INVALID, null, 0);
-            return apply(key, (group, now) -> {
+            return apply(key, expected, (group, now) -> {
                 var state = group.state();
                 if (!state.ownedBy(token, now) || !"CLAIMED".equals(state.reason())) return null;
                 if (!group.type().equals(review.notice().node())) return new Decision(Outcome.INVALID, null);
@@ -115,6 +135,25 @@ public class EmailDispatch {
             if (!state.ownedBy(token, now) || !"HANDOFF".equals(state.reason())) return null;
             return resolve(group, now, proof);
         });
+    }
+
+    // Reserve the next lookup before leaving the transaction. A crash consumes one lookup, never a submission.
+    Change reserveLookup(String key) {
+        return change(key, (group, now) -> {
+            var state = group.state();
+            if (!state.status().equals("UNKNOWN") || (state.due() != null && now.isBefore(state.due()))) return null;
+            return switch (state.reason()) {
+                case "UNCONFIRMED" -> lookup(state, "LOOKUP_ONCE", now.plusSeconds(1));
+                case "LOOKUP_ONCE" -> lookup(state, "LOOKUP_TWICE", now.plusSeconds(2));
+                case "LOOKUP_TWICE" -> lookup(state, "LOOKUP_EXHAUSTED", null);
+                default -> null;
+            };
+        });
+    }
+
+    private Decision lookup(State state, String stage, Instant next) {
+        return new Decision(Outcome.LOOKUP, new State("UNKNOWN", state.attempts(), next, null, null,
+                stage, null, null));
     }
 
     public Change reconcile(String key, List<Proof> proofs) {
@@ -168,14 +207,23 @@ public class EmailDispatch {
     }
 
     private Change change(String key, BiFunction<FrozenEmail, Instant, Decision> decide) {
-        return locked(() -> apply(key, decide));
+        return locked(() -> apply(key, null, decide));
     }
 
-    private Change apply(String key, BiFunction<FrozenEmail, Instant, Decision> decide) {
+    private Envelope envelope(String key, int attempt, List<Member> rows) {
+        var first = rows.getFirst();
+        return new Envelope(key, attempt, first.recipient(), first.type(), first.generation(),
+                rows.stream().map(Member::notice).toList());
+    }
+
+    private Change apply(String key, Envelope expected, BiFunction<FrozenEmail, Instant, Decision> decide) {
         var rows = deliveries.lock(key);
         if (rows.isEmpty()) return new Change(Outcome.UNCHANGED, null, 0);
         var group = FrozenEmail.from(key, rows);
         if (group == null) return new Change(Outcome.INVALID, null, 0);
+        if (expected != null && !expected.equals(envelope(key, group.state().attempts() + 1, rows))) {
+            return new Change(Outcome.INVALID, null, group.state().attempts());
+        }
         var decision = decide.apply(group, deliveries.now());
         if (decision == null) return new Change(Outcome.UNCHANGED, null, group.state().attempts());
         var next = decision.state();
@@ -183,8 +231,13 @@ public class EmailDispatch {
         if (deliveries.save(key, next) != rows.size()) {
             throw new IllegalStateException("Frozen email membership changed");
         }
+        var prepared = switch (decision.outcome()) {
+            case CLAIMED -> envelope(key, next.attempts() + 1, rows);
+            case LOOKUP -> envelope(key, next.attempts(), rows);
+            default -> null;
+        };
         var token = decision.outcome() == Outcome.CLAIMED ? next.owner() : null;
-        return new Change(decision.outcome(), token, next.attempts());
+        return new Change(decision.outcome(), token, next.attempts(), prepared);
     }
 
     private Change locked(Supplier<Change> work) {
