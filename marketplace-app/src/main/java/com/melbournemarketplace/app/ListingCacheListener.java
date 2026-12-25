@@ -4,6 +4,7 @@ import static org.apache.rocketmq.client.consumer.listener.ConsumeConcurrentlySt
 import static org.apache.rocketmq.client.consumer.listener.ConsumeConcurrentlyStatus.RECONSUME_LATER;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.melbournemarketplace.app.ListingInvalidation.Result;
 import com.melbournemarketplace.common.EventEnvelope;
 import com.melbournemarketplace.common.ListingCacheGaps;
 import java.io.IOException;
@@ -27,8 +28,11 @@ final class ListingCacheListener implements MessageListenerConcurrently {
     private final ObjectMapper json;
     private final ListingCacheGaps gaps;
     private final ListingInvalidation invalidation;
+    private final ListingInvalidationCounts counts;
 
-    ListingCacheListener(ObjectMapper json, ListingCacheGaps gaps, ListingInvalidation invalidation) {
+    ListingCacheListener(ObjectMapper json, ListingCacheGaps gaps, ListingInvalidation invalidation,
+                         ListingInvalidationCounts counts) {
+        this.counts = counts;
         this.json = json;
         this.gaps = gaps;
         this.invalidation = invalidation;
@@ -43,8 +47,21 @@ final class ListingCacheListener implements MessageListenerConcurrently {
 
     @Override
     public ConsumeConcurrentlyStatus consumeMessage(List<MessageExt> messages, ConsumeConcurrentlyContext context) {
-        if (messages.size() != 1) return reject(context, "BATCH");
+        if (messages.size() != 1) {
+            reject(context, "BATCH");
+            ListingInvalidationCounts.observe(counts::rejectedBatch);
+            return RECONSUME_LATER;
+        }
         var message = messages.getFirst();
+        var result = handle(message, context);
+        ListingInvalidationCounts.observe(() -> counts.delivery(message.getReconsumeTimes() > 0, result));
+        return switch (result) {
+            case APPLIED, DUPLICATE -> CONSUME_SUCCESS;
+            case UNAVAILABLE, INVALID -> RECONSUME_LATER;
+        };
+    }
+
+    private Result handle(MessageExt message, ConsumeConcurrentlyContext context) {
         var tag = message.getTags();
         if (tag == null || !TAGS.contains(tag)) return reject(context, "TAG");
         try {
@@ -57,17 +74,13 @@ final class ListingCacheListener implements MessageListenerConcurrently {
 
             var result = invalidation.apply(fact.eventId());
             log.info("Listing cache MQ event={} outcome={} retry={}", fact.eventId(), result, message.getReconsumeTimes());
-            return switch (result) {
-                case APPLIED, DUPLICATE -> CONSUME_SUCCESS;
-                case UNAVAILABLE -> RECONSUME_LATER;
-                case INVALID -> reject(context, "INVALID_SOURCE");
-            };
+            return result == Result.INVALID ? reject(context, "INVALID_SOURCE") : result;
         } catch (EventEnvelope.Invalid | IOException invalid) {
             return reject(context, "INVALID");
         } catch (RuntimeException failure) {
             log.warn("Listing cache MQ deferred retry={} cause={}", message.getReconsumeTimes(),
                     failure.getClass().getSimpleName());
-            return RECONSUME_LATER;
+            return Result.UNAVAILABLE;
         }
     }
 
@@ -79,9 +92,9 @@ final class ListingCacheListener implements MessageListenerConcurrently {
                 && source.correlationId().equals(json.readTree(body).path("correlationId").textValue());
     }
 
-    private static ConsumeConcurrentlyStatus reject(ConsumeConcurrentlyContext context, String reason) {
+    private static Result reject(ConsumeConcurrentlyContext context, String reason) {
         context.setDelayLevelWhenNextConsume(-1);
         log.warn("Listing cache MQ dead letter reason={}", reason);
-        return RECONSUME_LATER;
+        return Result.INVALID;
     }
 }

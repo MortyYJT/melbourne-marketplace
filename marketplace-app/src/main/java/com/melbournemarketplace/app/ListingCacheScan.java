@@ -3,12 +3,14 @@ package com.melbournemarketplace.app;
 import com.melbournemarketplace.common.ListingCacheGaps;
 import jakarta.annotation.PreDestroy;
 import java.time.Duration;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
@@ -24,15 +26,23 @@ final class ListingCacheScan {
             Thread.ofPlatform().name("listing-cache-scan").factory());
     private final ListingCacheGaps gaps;
     private final ListingInvalidation invalidation;
+    private final ListingInvalidationCounts counts;
     private final long intervalMs;
     private final int pageSize;
     private UUID through;
     private UUID after;
     private int failures;
 
+    ListingCacheScan(ListingCacheGaps gaps, ListingInvalidation invalidation, Duration interval, int pageSize) {
+        this(gaps, invalidation, interval, pageSize, new ListingInvalidationCounts());
+    }
+
+    @Autowired
     ListingCacheScan(ListingCacheGaps gaps, ListingInvalidation invalidation,
                      @Value("${marketplace.listings.cache.scan.interval:1s}") Duration interval,
-                     @Value("${marketplace.listings.cache.scan.page-size:20}") int pageSize) {
+                     @Value("${marketplace.listings.cache.scan.page-size:20}") int pageSize,
+                     ListingInvalidationCounts counts) {
+        this.counts = counts;
         intervalMs = interval.toMillis();
         if (intervalMs < 100 || pageSize < 1 || pageSize > 200) {
             throw new IllegalArgumentException("Invalid listing cache scan interval or page size");
@@ -65,16 +75,30 @@ final class ListingCacheScan {
 
     private long page() {
         // Freeze the tail for this pass. Wrap for late commits and work deferred by a previous pass.
-        if (through == null) through = gaps.ceiling();
-        if (through == null) return intervalMs;
-        var end = gaps.windowEnd(after, through);
-        if (end == null) end = through;
-        var events = gaps.missing(after, end, ListingCacheGaps.CONSUMER, pageSize);
+        UUID end;
+        List<UUID> events;
+        try {
+            if (through == null) through = gaps.ceiling();
+            if (through == null) return intervalMs;
+            end = gaps.windowEnd(after, through);
+            if (end == null) end = through;
+            events = gaps.missing(after, end, ListingCacheGaps.CONSUMER, pageSize);
+        } catch (RuntimeException failure) {
+            ListingInvalidationCounts.observe(counts::pageDeferred);
+            throw failure;
+        }
         for (var event : events) {
             if (worker.isShutdown()) return intervalMs;
             // Advance before delivery so a single blocked Inbox key cannot starve the next page.
             after = event;
-            var result = invalidation.apply(event);
+            ListingInvalidation.Result result;
+            try {
+                result = invalidation.apply(event);
+            } catch (RuntimeException failure) {
+                ListingInvalidationCounts.observe(() -> counts.scan(ListingInvalidation.Result.UNAVAILABLE));
+                throw failure;
+            }
+            ListingInvalidationCounts.observe(() -> counts.scan(result));
             switch (result) {
                 case UNAVAILABLE -> { return pause(result.name()); }
                 case INVALID -> diagnostics.rejected(event, System.nanoTime());
