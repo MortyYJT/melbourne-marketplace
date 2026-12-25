@@ -36,6 +36,7 @@ public interface NotificationGaps {
             """)
     UUID windowEnd(UUID after, UUID through);
 
+    // A scalar lookup on the unique Inbox key avoids hashing the entire consumer history for every window.
     @Select("""
             <script>
             SELECT o.event_id,o.event_type,o.schema_version,o.aggregate_id,o.aggregate_type,
@@ -48,7 +49,7 @@ public interface NotificationGaps {
               AND o.event_type IN
               <foreach collection="types" item="type" open="(" separator="," close=")">#{type}</foreach>
               AND (o.event_type!='ListingOfflined' OR coalesce(o.payload->>'reason','') NOT IN ('SELLER','COMPLETION_TIMEOUT'))
-              AND NOT EXISTS (SELECT FROM inbox i WHERE i.consumer='immediate-v1' AND i.event_id=o.event_id)
+              AND (SELECT 1 FROM inbox i WHERE i.consumer='immediate-v1' AND i.event_id=o.event_id) IS NULL
             ORDER BY o.event_id LIMIT #{limit}
             </script>
             """)
