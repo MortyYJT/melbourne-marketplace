@@ -58,4 +58,24 @@ public interface NotificationHistory {
                        AND t.end_actor_id IS NOT DISTINCT FROM h.actor_id))
             """)
     Transition transition(UUID id, long version, Instant at);
+
+    // The original stage and its participants remain verifiable after a handoff to another trade.
+    @Select("""
+            SELECT EXISTS (
+                SELECT FROM trades t JOIN trade_status_history h ON h.trade_id=t.id AND h.trade_version=#{version}
+                WHERE t.id=#{trade} AND t.listing_id=#{listing} AND t.seller_id=#{seller}
+                  AND h.occurred_at<=#{due} AND t.version>=h.trade_version
+                  AND CASE #{node}
+                    WHEN 'RESERVATION_LAST_2H' THEN h.to_status='PENDING_CONFIRMATION'
+                        AND t.buyer_id=#{recipient} AND t.reservation_due_at=#{cutoff}
+                    WHEN 'RESERVED_DAY_7' THEN h.to_status='RESERVED'
+                        AND #{recipient} IN (t.buyer_id,t.seller_id) AND #{cutoff}::timestamptz IS NULL
+                    WHEN 'COMPLETION_LAST_24H' THEN h.to_status='PENDING_COMPLETION'
+                        AND t.completion_due_at=#{cutoff}
+                        AND ((h.actor_id=t.buyer_id AND #{recipient}=t.seller_id)
+                          OR (h.actor_id=t.seller_id AND #{recipient}=t.buyer_id))
+                  END)
+            """)
+    boolean reminderRecipient(UUID trade, long version, UUID listing, UUID seller, String node,
+                              UUID recipient, Instant due, Instant cutoff);
 }

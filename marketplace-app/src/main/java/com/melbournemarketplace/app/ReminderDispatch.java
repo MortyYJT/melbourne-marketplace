@@ -99,7 +99,7 @@ public class ReminderDispatch {
         return result;
     }
 
-    private List<UUID> recipients(Job job, Stock stock, Active trade, Instant now) {
+    static List<UUID> recipients(Job job, Stock stock, Active trade, Instant now) {
         if (stock == null || (job.validUntil() != null && !now.isBefore(job.validUntil()))) return List.of();
         if (job.subjectType().equals("LISTING")) {
             if (job.node().equals("LISTING_LAST_3D") && stock.status().equals("AVAILABLE")

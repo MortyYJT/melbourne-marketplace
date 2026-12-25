@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.BiFunction;
+import java.util.function.Supplier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.stereotype.Service;
@@ -31,13 +32,15 @@ public class EmailDispatch {
     private final EmailDeliveries deliveries;
     private final TransactionTemplate transaction;
     private final Duration lease;
+    private final ReminderEmailReview reviews;
 
-    EmailDispatch(EmailDeliveries deliveries, PlatformTransactionManager manager,
+    EmailDispatch(EmailDeliveries deliveries, PlatformTransactionManager manager, ReminderEmailReview reviews,
                   @Value("${marketplace.email.lease:30s}") Duration lease) {
         if (!lease.isPositive() || lease.getNano() % 1000 != 0) {
             throw new IllegalArgumentException("Use a positive email lease in whole microseconds.");
         }
         this.lease = lease;
+        this.reviews = reviews;
         this.deliveries = deliveries;
         this.transaction = new TransactionTemplate(manager);
         transaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
@@ -67,8 +70,7 @@ public class EmailDispatch {
         return change(key, (group, now) -> {
             var state = group.state();
             if (!state.ownedBy(token, now) || !"CLAIMED".equals(state.reason())) return null;
-            var skipped = new State("SKIPPED", state.attempts(), null, null, null, "INVALIDATED", null, null);
-            return new Decision(Outcome.SKIPPED, skipped);
+            return invalidated(state);
         });
     }
 
@@ -77,11 +79,34 @@ public class EmailDispatch {
         return change(key, (group, now) -> {
             var state = group.state();
             if (!state.ownedBy(token, now) || !"CLAIMED".equals(state.reason())) return null;
-            // Block reminders until their business authorization can be checked in this transaction.
             if (group.reminder()) return new Decision(Outcome.REVIEW_REQUIRED, null);
-            var marked = new State("SENDING", state.attempts() + 1, null, token, state.until(), "HANDOFF", null, null);
-            return new Decision(Outcome.MARKED, marked);
+            return handoff(state);
         });
+    }
+
+    /** The only path to a reminder marker. Missing proof leaves the original lease untouched. */
+    public Change review(String key, UUID token) {
+        return locked(() -> {
+            var review = reviews.lock(key);
+            if (review == null) return new Change(Outcome.INVALID, null, 0);
+            return apply(key, (group, now) -> {
+                var state = group.state();
+                if (!state.ownedBy(token, now) || !"CLAIMED".equals(state.reason())) return null;
+                if (!group.type().equals(review.notice().node())) return new Decision(Outcome.INVALID, null);
+                if (now.isBefore(review.job().dueAt())) return null;
+                return review.eligible(now) ? handoff(state) : invalidated(state);
+            });
+        });
+    }
+
+    private Decision invalidated(State state) {
+        var skipped = new State("SKIPPED", state.attempts(), null, null, null, "INVALIDATED", null, null);
+        return new Decision(Outcome.SKIPPED, skipped);
+    }
+
+    private Decision handoff(State state) {
+        var marked = new State("SENDING", state.attempts() + 1, null, state.owner(), state.until(), "HANDOFF", null, null);
+        return new Decision(Outcome.MARKED, marked);
     }
 
     public Change finish(String key, UUID token, Proof proof) {
@@ -143,22 +168,30 @@ public class EmailDispatch {
     }
 
     private Change change(String key, BiFunction<FrozenEmail, Instant, Decision> decide) {
+        return locked(() -> apply(key, decide));
+    }
+
+    private Change apply(String key, BiFunction<FrozenEmail, Instant, Decision> decide) {
+        var rows = deliveries.lock(key);
+        if (rows.isEmpty()) return new Change(Outcome.UNCHANGED, null, 0);
+        var group = FrozenEmail.from(key, rows);
+        if (group == null) return new Change(Outcome.INVALID, null, 0);
+        var decision = decide.apply(group, deliveries.now());
+        if (decision == null) return new Change(Outcome.UNCHANGED, null, group.state().attempts());
+        var next = decision.state();
+        if (next == null) return new Change(decision.outcome(), null, group.state().attempts());
+        if (deliveries.save(key, next) != rows.size()) {
+            throw new IllegalStateException("Frozen email membership changed");
+        }
+        var token = decision.outcome() == Outcome.CLAIMED ? next.owner() : null;
+        return new Change(decision.outcome(), token, next.attempts());
+    }
+
+    private Change locked(Supplier<Change> work) {
         try {
             return transaction.execute(tx -> {
                 deliveries.limitWait();
-                var rows = deliveries.lock(key);
-                if (rows.isEmpty()) return new Change(Outcome.UNCHANGED, null, 0);
-                var group = FrozenEmail.from(key, rows);
-                if (group == null) return new Change(Outcome.INVALID, null, 0);
-                var decision = decide.apply(group, deliveries.now());
-                if (decision == null) return new Change(Outcome.UNCHANGED, null, group.state().attempts());
-                var next = decision.state();
-                if (next == null) return new Change(decision.outcome(), null, group.state().attempts());
-                if (deliveries.save(key, next) != rows.size()) {
-                    throw new IllegalStateException("Frozen email membership changed");
-                }
-                var token = decision.outcome() == Outcome.CLAIMED ? next.owner() : null;
-                return new Change(decision.outcome(), token, next.attempts());
+                return work.get();
             });
         } catch (CannotAcquireLockException busy) {
             return new Change(Outcome.BUSY, null, 0);

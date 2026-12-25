@@ -89,4 +89,21 @@ public interface ReminderJobs {
             WHERE id=#{job.id} AND status=#{job.status} AND status IN ('PENDING','FAILED','PROCESSING')
             """)
     int finish(Job job, String status);
+
+    @Select(SELECT_JOB + """
+            WHERE subject_type=#{type} AND subject_id=#{subject} AND node=#{node}
+              AND generation::text=#{generation} FOR UPDATE
+            """)
+    Optional<Job> lockOriginal(String type, UUID subject, String node, String generation);
+
+    // A retained event must agree with the clock. The Inbox survives Outbox retention.
+    @Select("""
+            SELECT EXISTS (SELECT FROM inbox WHERE consumer='reminder-v1' AND event_id=#{source}
+                              AND processed_at<=#{createdAt})
+              AND NOT EXISTS (SELECT FROM outbox WHERE event_id=#{source}
+                  AND (event_type,aggregate_type,aggregate_id,deliver_at,payload->>'node',payload->>'generation')
+                   IS DISTINCT FROM ('ReminderDue',#{job.subjectType},#{job.subjectId},#{job.dueAt},
+                                     #{job.node},#{job.generation}::text))
+            """)
+    boolean recorded(UUID source, Instant createdAt, Job job);
 }
