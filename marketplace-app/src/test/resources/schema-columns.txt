@@ -2,6 +2,7 @@ cancellation_events.actor_id uuid
 cancellation_events.actor_role text
 cancellation_events.occurred_at timestamptz
 cancellation_events.trade_id uuid
+cancellation_events.window_us bigint
 categories.code text
 categories.enabled boolean
 categories.id uuid

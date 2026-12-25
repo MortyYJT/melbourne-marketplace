@@ -54,7 +54,7 @@ class CatalogMigrationTests extends AppInfrastructure {
         assertThat(jdbc.queryForList("SELECT id::text FROM catalog.suburbs", String.class)).containsExactly(existing);
         jdbc.update("DELETE FROM catalog.suburbs WHERE id::text=?", existing);
 
-        assertThat(latest.migrate().migrationsExecuted).isEqualTo(3);
+        assertThat(latest.migrate().migrationsExecuted).isEqualTo(4);
         assertThat(latest.migrate().migrationsExecuted).isZero();
         assertThat(jdbc.queryForObject("""
                 SELECT count(*)=572 AND count(DISTINCT postcode)=284

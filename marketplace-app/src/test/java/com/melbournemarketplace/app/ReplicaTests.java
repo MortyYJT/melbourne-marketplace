@@ -83,7 +83,7 @@ class ReplicaTests extends AppInfrastructure {
                 assertThat(tables).isEqualTo(26);
                 assertThat(jdbc.queryForList("""
                         SELECT version FROM flyway_schema_history WHERE success ORDER BY installed_rank
-                        """, String.class)).containsExactly("1", "2", "3", "4", "5", "6", "7", "8");
+                        """, String.class)).containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9");
                 assertThat(jdbc.queryForObject("""
                         SELECT (SELECT count(*) FROM suburbs)=572 AND (SELECT count(*) FROM suburb_distances)=327184
                         """, Boolean.class)).isTrue();
