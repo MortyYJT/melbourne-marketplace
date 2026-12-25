@@ -1,7 +1,8 @@
+import {retryWrite} from './market.js';
 import {createClient} from '../app/client.js';
 
-const csrfKey = 'market-demo-csrf';
-const loginKey = 'market-demo-login';
+const csrfKey = 'market-v1-csrf';
+const loginKey = 'market-v1-login';
 let session;
 export let user;
 
@@ -76,7 +77,17 @@ const client = createClient({token: () => session?.accessToken, identity: () => 
 
 export async function request(path, method, body) {
   if (session && Date.parse(session.expiresAt) <= Date.now() + 15000) await refresh();
-  return client.request('/api/v1' + path, method, body);
+  const send = () => client.request('/api/v1' + path, method, body);
+  try {
+    return await (method && method !== 'GET' ? retryWrite(send) : send());
+  } catch (error) {
+    if (error.status === 401) forget();
+    throw error;
+  }
+}
+
+export async function saveProfile(fields) {
+  user = await request('/users/me', 'PATCH', fields);
 }
 
 export const post = (path, body) => request(path, 'POST', body);
@@ -86,10 +97,12 @@ export async function upload({image, thumb}, key) {
   const body = new FormData();
   body.append('image', image, 'image.jpg');
   body.append('thumb', thumb, 'thumb.jpg');
-  const response = await fetch('/api/v1/photos', {
-    method: 'POST', body, credentials: 'omit',
-    headers: {Authorization: 'Bearer ' + session.accessToken, 'Idempotency-Key': key}
+  return retryWrite(async () => {
+    const response = await fetch('/api/v1/photos', {
+      method: 'POST', body, credentials: 'omit',
+      headers: {Authorization: 'Bearer ' + session.accessToken, 'Idempotency-Key': key}
+    });
+    if (!response.ok) throw Object.assign(new Error('照片上传失败，请检查所选照片后重试。'), {status: response.status});
+    return (await response.json()).photoId;
   });
-  if (!response.ok) throw new Error('照片上传失败，请检查所选照片后重试。');
-  return (await response.json()).photoId;
 }
