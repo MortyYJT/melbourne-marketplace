@@ -70,7 +70,12 @@ export function suburbField(label, name, index, current, empty) {
     menu.hidden = false;
     trigger.setAttribute('aria-expanded', 'true');
     const rect = trigger.getBoundingClientRect();
-    menu.classList.toggle('above', innerHeight - rect.bottom < 320 && rect.top > innerHeight - rect.bottom);
+    const header = document.querySelector('.site-header').getBoundingClientRect();
+    const above = rect.top - Math.max(0, header.bottom);
+    const below = innerHeight - rect.bottom;
+    const upwards = below < 350 && above > below;
+    menu.classList.toggle('above', upwards);
+    menu.style.maxHeight = (upwards ? above : below) - 16 + 'px';
     const left = Math.min(rect.left, innerWidth - menu.offsetWidth - 12);
     menu.style.left = Math.max(12, left) - rect.left + 'px';
     search.value = '';
