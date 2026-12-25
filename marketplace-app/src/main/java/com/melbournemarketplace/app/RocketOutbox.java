@@ -18,6 +18,7 @@ import org.springframework.stereotype.Component;
 @Component
 @ConditionalOnProperty(name = "marketplace.mq.enabled", havingValue = "true")
 final class RocketOutbox implements AutoCloseable {
+    static final int SEND_TIMEOUT_MS = 1500;
     private final OutboxSender sender;
     private final DefaultMQProducer producer;
     private final String topic;
@@ -27,6 +28,9 @@ final class RocketOutbox implements AutoCloseable {
                  @Value("${marketplace.mq.topic}") String topic,
                  @Value("${marketplace.mq.lookahead-seconds:43200}") int lookaheadSeconds) {
         if (names.isBlank() || topic.isBlank()) throw new IllegalArgumentException("Missing RocketMQ configuration");
+        if (lookaheadSeconds < 1 || lookaheadSeconds > 43200) {
+            throw new IllegalArgumentException("Timer window must be between one second and twelve hours");
+        }
         this.sender = sender;
         this.topic = topic;
         this.lookaheadSeconds = lookaheadSeconds;
@@ -34,8 +38,8 @@ final class RocketOutbox implements AutoCloseable {
         producer.setNamesrvAddr(names);
         producer.setInstanceName(UUID.randomUUID().toString());
         producer.setVipChannelEnabled(false);
-        producer.setSendMsgTimeout(1500);
-        producer.setMqClientApiTimeout(1500);
+        producer.setSendMsgTimeout(SEND_TIMEOUT_MS);
+        producer.setMqClientApiTimeout(SEND_TIMEOUT_MS);
         // The outbox owns the entire retry budget, including lost acknowledgements.
         producer.setRetryTimesWhenSendFailed(0);
         producer.setRetryAnotherBrokerWhenNotStoreOK(false);

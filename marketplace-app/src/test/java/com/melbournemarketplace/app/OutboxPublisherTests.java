@@ -18,6 +18,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.boot.convert.ApplicationConversionService;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.ApplicationContext;
@@ -49,7 +50,13 @@ class OutboxPublisherTests extends AppInfrastructure {
 
     private ApplicationContextRunner enabled() {
         return new ApplicationContextRunner().withUserConfiguration(OutboxPublisher.class)
+                .withInitializer(ctx -> ctx.getBeanFactory().setConversionService(ApplicationConversionService.getSharedInstance()))
                 .withPropertyValues("marketplace.outbox.publisher.enabled=true");
+    }
+
+    private ApplicationContextRunner withProducer(RocketOutbox rocket) {
+        return enabled().withPropertyValues("marketplace.mq.enabled=true")
+                .withBean(RocketOutbox.class, () -> rocket);
     }
 
     private void ready(ConfigurableApplicationContext context) {
@@ -69,8 +76,8 @@ class OutboxPublisherTests extends AppInfrastructure {
         enabled().run(ctx -> assertThat(ctx).hasFailed());
         for (var setting : new String[] {"marketplace.outbox.lease-seconds=1",
                 "marketplace.outbox.publisher.idle=0ms"}) {
-            enabled().withBean(RocketOutbox.class, () -> mock(RocketOutbox.class)).withPropertyValues(setting)
-                    .run(ctx -> assertThat(ctx).hasFailed());
+            withProducer(mock(RocketOutbox.class)).withPropertyValues(setting)
+                    .run(ctx -> assertThat(ctx.getStartupFailure()).hasRootCauseInstanceOf(IllegalArgumentException.class));
         }
     }
 
@@ -106,7 +113,7 @@ class OutboxPublisherTests extends AppInfrastructure {
             }
             return new Batch(1, 1, 0, 0, 0);
         });
-        enabled().withBean(RocketOutbox.class, () -> rocket).run(ctx -> {
+        withProducer(rocket).run(ctx -> {
             assertThat(calls.get()).isZero();
             ready(ctx.getSourceApplicationContext());
             assertThat(done.await(13, TimeUnit.SECONDS)).isTrue();
@@ -122,26 +129,24 @@ class OutboxPublisherTests extends AppInfrastructure {
     void automaticTransportOnlySeesCommittedEvents() throws Exception {
         try (var fixture = new RocketFixture()) {
             fixture.start();
-            try (var rocket = new RocketOutbox(sender, fixture.address(), fixture.topic, 120)) {
-                rocket.start();
-                enabled().withBean(RocketOutbox.class, () -> rocket).run(ctx -> {
-                    ready(ctx.getSourceApplicationContext());
-                    transactions.executeWithoutResult(tx -> {
-                        enqueue();
-                        tx.setRollbackOnly();
-                    });
-                    var event = enqueue();
-                    var received = fixture.observer.poll(10000);
-                    assertThat(received).hasSize(1);
-                    var message = received.getFirst();
-                    assertThat(message.getKeys()).isEqualTo(event.toString());
-                    assertThat(message.getTags()).isEqualTo("ListingChanged");
-                    assertThat(message.getProperty(MessageConst.PROPERTY_TIMER_DELIVER_MS)).isNull();
-                    for (int round = 0; round < 100 && !sent(event); round++) Thread.sleep(20);
-                    assertThat(sent(event)).isTrue();
-                    assertThat(db.queryForObject("SELECT count(*) FROM outbox", Integer.class)).isOne();
+            var rocket = new RocketOutbox(sender, fixture.address(), fixture.topic, 120);
+            withProducer(rocket).run(ctx -> {
+                ready(ctx.getSourceApplicationContext());
+                transactions.executeWithoutResult(tx -> {
+                    enqueue();
+                    tx.setRollbackOnly();
                 });
-            }
+                var event = enqueue();
+                var received = fixture.observer.poll(10000);
+                assertThat(received).hasSize(1);
+                var message = received.getFirst();
+                assertThat(message.getKeys()).isEqualTo(event.toString());
+                assertThat(message.getTags()).isEqualTo("ListingChanged");
+                assertThat(message.getProperty(MessageConst.PROPERTY_TIMER_DELIVER_MS)).isNull();
+                for (int round = 0; round < 100 && !sent(event); round++) Thread.sleep(20);
+                assertThat(sent(event)).isTrue();
+                assertThat(db.queryForObject("SELECT count(*) FROM outbox", Integer.class)).isOne();
+            });
         }
     }
 
