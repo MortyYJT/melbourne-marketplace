@@ -51,7 +51,7 @@ class CancellationWindowUpgradeTests extends AppInfrastructure {
                 assertThat(risk.countAt(actor, expiry).total()).isZero();
             }
         });
-        for (var invalid : new String[]{"NULL", "0", "-1"}) {
+        for (var invalid : new String[]{"NULL", "0", "-1", "9007199254740993"}) {
             assertThatThrownBy(() -> jdbc.update("UPDATE risk_v8.cancellation_events SET window_us=" + invalid))
                     .isInstanceOf(DataIntegrityViolationException.class);
         }

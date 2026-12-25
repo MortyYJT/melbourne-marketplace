@@ -3,6 +3,7 @@ package com.melbournemarketplace.app;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.melbournemarketplace.user.CancellationRisk;
+import com.melbournemarketplace.user.UserAccounts;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
@@ -19,6 +20,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @DirtiesContext
 class CancellationWindowTests extends ReservationHttpSupport {
     @Autowired CancellationRisk risk;
+    @Autowired TransactionTemplate transactions;
 
     @Test
     void aNewCancellationUsesTheWriterWindowAndReplaysItsOriginalDecision() throws Exception {
@@ -37,15 +39,20 @@ class CancellationWindowTests extends ReservationHttpSupport {
     }
 
     @Test
-    void expiryOrderControlsClearanceEvenWithTiesAndLateRepair(@Autowired TransactionTemplate transactions) throws Exception {
+    void expiryOrderControlsClearanceEvenWithTiesAndLateRepair() throws Exception {
         var start = Instant.parse("2026-09-24T00:00:00Z");
         for (int n = 1; n <= 7; n++) {
             if (n > 1) arrange();
             var at = start.plusSeconds(n * 3600L);
+            long micros = switch (n) {
+                case 1 -> 5_184_000_000_000L;
+                case 7 -> 4_000_001L;
+                default -> 2_592_000_000_000L;
+            };
             jdbc.update("""
                     INSERT INTO cancellation_events(trade_id,actor_id,actor_role,occurred_at,window_us)
                     VALUES (?,?,'SELLER',?,?)
-                    """, trade, owner, Timestamp.from(at), n == 1 ? 5_184_000_000_000L : n == 7 ? 4_000_001L : 2_592_000_000_000L);
+                    """, trade, owner, Timestamp.from(at), micros);
         }
         transactions.executeWithoutResult(tx -> {
             jdbc.execute("SET LOCAL TIME ZONE 'Australia/Melbourne'");
@@ -53,14 +60,44 @@ class CancellationWindowTests extends ReservationHttpSupport {
             var seventh = start.plusSeconds(7 * 3600);
             assertThat(risk.countAt(owner, seventh).total()).isEqualTo(7);
             assertThat(risk.countAt(owner, seventh).nextExpiryAt()).isEqualTo(seventh.plusNanos(4_000_001_000L));
-            var exit = Instant.parse("2026-10-24T02:00:00Z");
-            boundary(exit, 5);
-            setHours(start.plusSeconds(2 * 3600), 1440);
-            exit = exit.plusSeconds(3600);
-            boundary(exit, 5);
-            setHours(start.plusSeconds(4 * 3600), 719);
-            boundary(exit, 4);
+            boundary(Instant.parse("2026-10-24T02:00:00Z"), 5);
         });
+        var exit = Instant.parse("2026-10-24T03:00:00Z");
+        setHours(start.plusSeconds(2 * 3600), 1440);
+        boundary(exit, 5);
+        setHours(start.plusSeconds(4 * 3600), 719);
+        boundary(exit, 4);
+    }
+
+    @Test
+    void aNewSixthCancellationAtTheExactExitClosesBeforeReopening(
+            @Autowired RiskPeriods periods, @Autowired UserAccounts users) throws Exception {
+        var start = Instant.parse("2026-04-04T15:59:30Z");
+        var exit = start.plusSeconds(90).plusNanos(1_000);
+        for (int i = 0; i < 7; i++) {
+            if (i > 0) arrange();
+            // Isolate the risk transaction with controlled decision instants and real trade references.
+            var now = i == 6 ? exit : start.plusSeconds(i);
+            transactions.executeWithoutResult(tx -> {
+                users.lock(owner).orElseThrow();
+                periods.recordLocked(owner, trade, "SELLER", periods.lockCurrent(owner), now, "boundary");
+            });
+        }
+        assertThat(risk.countAt(owner, exit).total()).isEqualTo(6);
+        assertThat(jdbc.queryForList("""
+                SELECT event_type FROM outbox WHERE aggregate_id=? AND aggregate_type='RISK'
+                ORDER BY aggregate_version
+                """, String.class, owner)).containsExactly("RiskFlagStarted", "RiskFlagEnded", "RiskFlagStarted");
+        assertThat(jdbc.queryForList("""
+                SELECT occurred_at FROM outbox WHERE aggregate_id=? AND aggregate_type='RISK'
+                ORDER BY aggregate_version
+                """, Timestamp.class, owner)).containsExactly(Timestamp.from(start.plusSeconds(5)),
+                        Timestamp.from(exit), Timestamp.from(exit));
+        assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM risk_flag_periods old JOIN risk_flag_periods current_period
+                  ON old.user_id=current_period.user_id AND old.ended_at=current_period.started_at
+                WHERE old.user_id=? AND old.ended_at=? AND current_period.ended_at IS NULL
+                """, Integer.class, owner, Timestamp.from(exit))).isOne();
     }
 
     private void setHours(Instant at, int hours) {
@@ -74,8 +111,8 @@ class CancellationWindowTests extends ReservationHttpSupport {
         assertThat(risk.countAt(owner, before).nextExpiryAt()).isEqualTo(at);
         assertThat(risk.countAt(owner, at).total()).isEqualTo(remaining);
         assertThat(risk.countAt(owner, at.plusNanos(1_000)).total()).isEqualTo(remaining);
-        assertThat(risk.flagged(List.of(owner), null, before)).containsExactly(owner);
-        assertThat(risk.flagged(List.of(owner), null, at)).isEmpty();
-        assertThat(risk.sixthLatest(owner, at.plusSeconds(10_000_000))).isEqualTo(at);
+        assertThat(risk.flagged(List.of(owner), before)).containsExactly(owner);
+        assertThat(risk.flagged(List.of(owner), at)).isEmpty();
+        assertThat(risk.sixthLatestExpiry(owner, at.plusSeconds(10_000_000))).isEqualTo(at);
     }
 }
