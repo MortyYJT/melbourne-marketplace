@@ -53,7 +53,7 @@ to read and explain every line. Write code a strong junior engineer can follow.
 
 ## Git
 - Work only on your task branch / worktree. Small, focused commits with clear messages.
-- Commit author must be `MortyYJT <MortyYJT@users.noreply.github.com>`. Never write a real name.
+- Use the configured Git identity. Personal identities are allowed for commits, PRs and merges.
 - Never commit secrets, `.env` files, or absolute local paths.
 - Only the lead pushes task branches and opens, updates or merges their PRs into
   `main`. Never push directly to `main`, force push or bypass branch rules.
