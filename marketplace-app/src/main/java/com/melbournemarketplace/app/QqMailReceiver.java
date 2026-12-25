@@ -5,6 +5,7 @@ import com.melbournemarketplace.user.UserAccounts;
 import jakarta.mail.AuthenticationFailedException;
 import jakarta.mail.Message;
 import jakarta.mail.MessagingException;
+import jakarta.mail.SendFailedException;
 import jakarta.mail.Session;
 import jakarta.mail.Transport;
 import jakarta.mail.internet.InternetAddress;
@@ -63,16 +64,25 @@ final class QqMailReceiver implements EmailReceiver {
     @Override
     public Observation submit(Envelope envelope) {
         try {
-            var message = message(envelope);
-            try (var smtp = session.getTransport("smtp")) {
-                smtp.connect("smtp.qq.com", 465, address, code);
-                return deliver(smtp, message, envelope);
-            }
-        } catch (AuthenticationFailedException denied) {
-            return new Observation(envelope, Verdict.PERMANENT_REFUSAL, null);
-        } catch (MessagingException uncertain) {
+            return submit(envelope, session.getTransport("smtp"));
+        } catch (MessagingException unavailable) {
             return new Observation(envelope, Verdict.UNCERTAIN, null);
         }
+    }
+
+    Observation submit(Envelope envelope, Transport smtp) {
+        Observation reply = null;
+        try (smtp) {
+            var mail = message(envelope);
+            smtp.connect("smtp.qq.com", 465, address, code);
+            reply = deliver(smtp, mail, envelope);
+        } catch (MessagingException failure) {
+            // A failed QUIT cannot revoke a reply to the preceding delivery.
+            if (reply != null) return reply;
+            var verdict = failure instanceof AuthenticationFailedException ? Verdict.PERMANENT_REFUSAL : Verdict.UNCERTAIN;
+            return new Observation(envelope, verdict, null);
+        }
+        return reply;
     }
 
     MimeMessage message(Envelope envelope) throws MessagingException {
@@ -88,7 +98,7 @@ final class QqMailReceiver implements EmailReceiver {
         return mail;
     }
 
-    static Observation deliver(Transport smtp, MimeMessage mail, Envelope envelope) {
+    private static Observation deliver(Transport smtp, MimeMessage mail, Envelope envelope) {
         try {
             smtp.sendMessage(mail, mail.getAllRecipients());
             // SMTP has no Resend-style provider UUID. Record the submitted Message-ID only after acceptance.
@@ -98,6 +108,9 @@ final class QqMailReceiver implements EmailReceiver {
             int status = switch (failure) {
                 case SMTPSendFailedException rejected -> rejected.getReturnCode();
                 case SMTPAddressFailedException rejected -> rejected.getReturnCode();
+                // Angus wraps a refusal of the sole RCPT TO in SendFailedException.
+                case SendFailedException failed when failed.getNextException() instanceof SMTPAddressFailedException address
+                        -> address.getReturnCode();
                 default -> 0;
             };
             var verdict = switch (status / 100) {
