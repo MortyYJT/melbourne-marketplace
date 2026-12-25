@@ -25,6 +25,7 @@ import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.containers.GenericContainer;
+import org.testcontainers.containers.PostgreSQLContainer;
 
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
@@ -32,6 +33,7 @@ import org.testcontainers.containers.GenericContainer;
         "spring.datasource.hikari.connection-init-sql=SET search_path TO cache_listener"
 })
 class ListingCacheListenerTests extends ListingHttpSupport {
+    private static final PostgreSQLContainer<?> database = new PostgreSQLContainer<>("postgres:17");
     private static final GenericContainer<?> redis = new GenericContainer<>("redis:7.4").withExposedPorts(6379);
     @Autowired ApplicationContext app;
     @Autowired ListingCache cache;
@@ -39,6 +41,13 @@ class ListingCacheListenerTests extends ListingHttpSupport {
 
     @DynamicPropertySource
     static void configure(DynamicPropertyRegistry properties) {
+        // Use a separate pool target so this extra Spring context cannot exhaust the shared test server.
+        database.withCreateContainerCmdModifier(cmd -> cmd.getHostConfig().withPublishAllPorts(false)
+                .withPortBindings(new PortBinding(Ports.Binding.bindIp("127.0.0.1"), ExposedPort.tcp(5432))));
+        database.start();
+        properties.add("spring.datasource.hikari.jdbc-url", database::getJdbcUrl);
+        properties.add("spring.datasource.hikari.username", database::getUsername);
+        properties.add("spring.datasource.hikari.password", database::getPassword);
         redis.withCreateContainerCmdModifier(cmd -> cmd.getHostConfig().withPublishAllPorts(false)
                 .withPortBindings(new PortBinding(Ports.Binding.bindIp("127.0.0.1"), ExposedPort.tcp(6379))));
         redis.start();
@@ -49,6 +58,7 @@ class ListingCacheListenerTests extends ListingHttpSupport {
     @AfterAll
     static void stop() {
         redis.stop();
+        database.stop();
     }
 
     private ObjectNode published(UUID listing) throws Exception {
