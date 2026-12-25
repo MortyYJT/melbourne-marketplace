@@ -51,18 +51,25 @@ public class OutboxSender {
 
     @Transactional(propagation = Propagation.NEVER)
     public Batch dispatchWithTimers(int limit, int lookaheadSeconds, BrokerTransport broker) {
-        return dispatch(limit, body -> broker.send(new Delivery(null, null, body, null)));
+        if (lookaheadSeconds < 1 || lookaheadSeconds > 43200) {
+            throw new IllegalArgumentException("Timer window must be between one second and twelve hours");
+        }
+        return run(limit, lookaheadSeconds, broker);
     }
 
     private enum Result { SENT, PENDING, FAILED, STALE }
 
     @Transactional(propagation = Propagation.NEVER)
     public Batch dispatch(int limit, Transport transport) {
+        return run(limit, 0, delivery -> transport.send(delivery.envelope()));
+    }
+
+    private Batch run(int limit, int lookaheadSeconds, BrokerTransport broker) {
         if (limit < 1 || limit > 20) throw new IllegalArgumentException("Batch size must be 1 to 20");
-        var claims = transaction.execute(tx -> claim(limit));
+        var claims = transaction.execute(tx -> claim(limit, lookaheadSeconds));
         int sent = 0, pending = 0, failed = 0, stale = 0;
         for (var claim : claims) {
-            switch (deliver(claim, transport)) {
+            switch (deliver(claim, lookaheadSeconds, broker)) {
                 case SENT -> sent++;
                 case PENDING -> pending++;
                 case FAILED -> failed++;
@@ -72,15 +79,18 @@ public class OutboxSender {
         return new Batch(claims.size(), sent, pending, failed, stale);
     }
 
-    private List<Claim> claim(int limit) {
+    private List<Claim> claim(int limit, int lookaheadSeconds) {
         var now = queue.now();
         var ids = new ArrayList<>(queue.expired(now, limit));
         if (ids.size() < limit) ids.addAll(queue.due(now, limit - ids.size()));
         if (ids.size() < limit) ids.addAll(queue.immediate(now, limit - ids.size()));
+        if (lookaheadSeconds > 0 && ids.size() < limit) {
+            ids.addAll(queue.timers(now, now.plusSeconds(lookaheadSeconds), limit - ids.size()));
+        }
         return ids.isEmpty() ? List.of() : queue.claim(ids, leaseSeconds);
     }
 
-    private Result deliver(Claim claim, Transport transport) {
+    private Result deliver(Claim claim, int lookaheadSeconds, BrokerTransport broker) {
         if (claim.attempts() >= MAX_ATTEMPTS) return finish(claim, Result.FAILED, "RETRY_EXHAUSTED", 0);
         String envelope;
         try {
@@ -88,10 +98,14 @@ public class OutboxSender {
         } catch (EventEnvelope.Invalid invalid) {
             return finish(claim, Result.FAILED, "INVALID_ENVELOPE", 0);
         }
-        if (transaction.execute(tx -> queue.beginAttempt(claim)) == 0) return Result.STALE;
+        Instant checked = transaction.execute(tx -> queue.beginAttempt(claim, lookaheadSeconds));
+        if (checked == null) return Result.STALE;
+        // A target may elapse while waiting behind another message in this batch.
+        var timer = claim.deliverAt() != null && claim.deliverAt().isAfter(checked) ? claim.deliverAt() : null;
+        var delivery = new Delivery(claim.eventId(), claim.eventType(), envelope, timer);
         boolean accepted;
         try {
-            accepted = transport.send(envelope);
+            accepted = broker.send(delivery);
         } catch (RuntimeException unavailable) {
             // Transport exceptions may contain credentials or the entire message.
             accepted = false;

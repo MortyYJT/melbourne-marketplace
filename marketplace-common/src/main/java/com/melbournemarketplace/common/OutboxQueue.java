@@ -5,7 +5,6 @@ import java.util.List;
 import java.util.UUID;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Options;
-import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
 
@@ -40,6 +39,24 @@ interface OutboxQueue {
             """)
     List<UUID> immediate(Instant now, int limit);
 
+    String RESERVATION_TIMER = """
+            (event_type='ReservationExpiryCheck'
+             OR (event_type='ReminderDue' AND payload->>'node'='RESERVATION_LAST_2H'))
+            """;
+
+    // Writers initially set next_attempt_at to the deadline. After an attempt it gates retries.
+    @Select("""
+            SELECT event_id FROM outbox
+            WHERE deliver_at>#{now} AND deliver_at<=#{through}
+              AND ((status='SENDING' AND lease_until<=#{now})
+                OR (status='PENDING' AND (next_attempt_at IS NULL OR next_attempt_at<=#{now}
+                    OR (attempts=0 AND next_attempt_at=deliver_at))))
+              AND
+            """ + RESERVATION_TIMER + """
+            ORDER BY deliver_at,event_id LIMIT #{limit} FOR UPDATE SKIP LOCKED
+            """)
+    List<UUID> timers(Instant now, Instant through, int limit);
+
     @Options(useCache = false, flushCache = Options.FlushCachePolicy.TRUE)
     @Select(value = """
             <script>
@@ -68,10 +85,14 @@ interface OutboxQueue {
             """;
 
     // Charge the attempt before transport so a lost reply also counts against the retry budget.
-    @Update(OWNED + """
+    @Options(useCache = false, flushCache = Options.FlushCachePolicy.TRUE)
+    @Select(value = OWNED + """
             UPDATE outbox o SET attempts=attempts+1
-            """ + LIVE + " AND (o.deliver_at IS NULL OR o.deliver_at<=c.checked_at)")
-    int beginAttempt(@Param("claim") Claim claim);
+            """ + LIVE + """
+            AND (o.deliver_at IS NULL OR o.deliver_at<=c.checked_at
+                 OR (o.deliver_at<=c.checked_at+#{lookaheadSeconds}*interval '1 second' AND
+            """ + RESERVATION_TIMER + ")) RETURNING c.checked_at", affectData = true)
+    Instant beginAttempt(Claim claim, int lookaheadSeconds);
 
     @Update(OWNED + """
             UPDATE outbox o SET status=#{status},lease_owner=NULL,lease_until=NULL,last_error=#{error},
