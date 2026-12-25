@@ -17,11 +17,16 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestControllerAdvice(assignableTypes = {ListingController.class, OfferController.class, TradeController.class, PhotoController.class,
-        CatalogController.class, RiskController.class, ListingPageController.class, PublicListingController.class})
+        CatalogController.class, RiskController.class, ListingPageController.class, PublicListingController.class,
+        NotificationController.class})
 final class CommandHttp {
     static int pageLimit(HttpServletRequest request) {
+        return pageLimit(request, Set.of("limit", "cursor"));
+    }
+
+    static int pageLimit(HttpServletRequest request, Set<String> allowed) {
         var parameters = request.getParameterMap();
-        if (!Set.of("limit", "cursor").containsAll(parameters.keySet())
+        if (!allowed.containsAll(parameters.keySet())
                 || parameters.values().stream().anyMatch(values -> values.length != 1)) throw DraftRequest.malformed();
         var size = request.getParameter("limit");
         if (size != null && !size.matches("[1-9][0-9]?|100")) throw DraftRequest.malformed();
@@ -56,7 +61,9 @@ final class CommandHttp {
                 return error(response, 403, "FORBIDDEN", "This action is not allowed.", false);
             }
             if (status.getStatusCode().value() == 404) {
-                return error(response, 404, "NOT_FOUND", "Listing not found.", false);
+                String message = request.getServletPath().startsWith(NotificationController.PATH + "/")
+                        ? "Notification not found." : "Listing not found.";
+                return error(response, 404, "NOT_FOUND", message, false);
             }
             if (status.getStatusCode().value() == 422) {
                 return error(response, 422, "VALIDATION_FAILED", "Invalid request data.", false);
