@@ -11,8 +11,10 @@ arrange a handover and confirm completion. Payment takes place offline.
   <img alt="Campus marketplace with fictional items" src="docs/screenshots/campus-market.jpg">
 </picture>
 
-The storefront follows your system's light or dark appearance. Page changes,
-filters and photo browsing respect the reduced motion preference.
+The red shopping bag with two arrows opens the market homepage. The storefront
+starts in your system's light or dark appearance. Use the sun or moon in the
+header to switch for the current page session. Navigation, filters and photo
+browsing respect the reduced motion preference.
 
 ## Try the desktop preview
 
