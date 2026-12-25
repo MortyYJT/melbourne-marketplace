@@ -10,7 +10,6 @@ import com.melbournemarketplace.trade.OfferNegotiations;
 import com.melbournemarketplace.trade.OfferNegotiations.Parties;
 import com.melbournemarketplace.trade.OfferNegotiations.Round;
 import com.melbournemarketplace.trade.OfferNegotiations.State;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
@@ -22,14 +21,16 @@ final class OfferResponses {
     private final DraftListings listings;
     private final OfferNegotiations offers;
     private final OfferExpiry expiry;
+    private final OfferRoundLifetime lifetime;
     private final OfferReceipts receipts;
     private final Outbox outbox;
 
     OfferResponses(DraftListings listings, OfferNegotiations offers, OfferExpiry expiry,
-                   OfferReceipts receipts, Outbox outbox) {
+                   OfferReceipts receipts, Outbox outbox, OfferRoundLifetime lifetime) {
         this.listings = listings;
         this.offers = offers;
         this.expiry = expiry;
+        this.lifetime = lifetime;
         this.receipts = receipts;
         this.outbox = outbox;
     }
@@ -118,7 +119,7 @@ final class OfferResponses {
         long version = offer.version() + 1;
         if (request.appends()) {
             number++;
-            deadline = now.plus(Duration.ofHours(72));
+            deadline = lifetime.deadline(now);
             offers.append(id, number, actor, request.action(), request.amountCents(), request.message(), now, deadline);
             outbox.offerRoundAdded(Ids.newId(), id, version, number, request.action(), recipient, trace, now);
         } else {

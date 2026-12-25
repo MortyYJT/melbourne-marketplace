@@ -7,7 +7,6 @@ import com.melbournemarketplace.common.Ids;
 import com.melbournemarketplace.common.Outbox;
 import com.melbournemarketplace.listing.DraftListings;
 import com.melbournemarketplace.trade.OfferSubmissions;
-import java.time.Duration;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -20,13 +19,15 @@ final class OfferSubmission {
     private final OfferSubmissions offers;
     private final Outbox outbox;
     private final OfferExpiry expiry;
+    private final OfferRoundLifetime lifetime;
 
     OfferSubmission(OfferReceipts receipts, DraftListings listings, OfferSubmissions offers,
-                    Outbox outbox, OfferExpiry expiry) {
+                    Outbox outbox, OfferExpiry expiry, OfferRoundLifetime lifetime) {
         this.receipts = receipts;
         this.listings = listings;
         this.offers = offers;
         this.expiry = expiry;
+        this.lifetime = lifetime;
         this.outbox = outbox;
     }
 
@@ -64,7 +65,7 @@ final class OfferSubmission {
         }
 
         var id = Ids.newId();
-        var deadline = now.plus(Duration.ofHours(72));
+        var deadline = lifetime.deadline(now);
         offers.submit(id, listing, item.contentVersion(), buyer, item.sellerId(), request.amountCents(),
                 request.message(), now, deadline);
         outbox.offerSubmitted(Ids.newId(), id, item.sellerId(), correlationId, now);
