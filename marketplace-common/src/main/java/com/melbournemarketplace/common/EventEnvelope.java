@@ -21,6 +21,35 @@ public final class EventEnvelope {
     public record ReservationCheck(UUID eventId, UUID listingId, UUID tradeId, long expectedVersion,
                                    Instant deadline, String correlationId) {}
 
+    public record Fact(UUID eventId, String eventType, String aggregateType, UUID aggregateId,
+                       long aggregateVersion, Instant occurredAt, JsonNode payload) {
+        public UUID reference(String name) {
+            return UUID.fromString(payload.get(name).textValue());
+        }
+    }
+
+    public static Fact fact(ObjectMapper json, String key, byte[] body) {
+        require(body != null);
+        try {
+            var root = json.reader().with(DeserializationFeature.FAIL_ON_READING_DUP_TREE_KEY,
+                    DeserializationFeature.FAIL_ON_TRAILING_TOKENS).readTree(body);
+            require(root != null && root.isObject() && root.path("payload").isObject());
+            fields(root, "eventId", "eventType", "schemaVersion", "aggregateType", "aggregateId", "aggregateVersion",
+                    "occurredAt", "correlationId", "payload");
+            require(uuid(root, "eventId").equals(key));
+            require(number(root, "schemaVersion") == 1);
+            var trace = root.path("correlationId").textValue();
+            require(trace != null && trace.matches("[A-Za-z0-9._-]{1,64}"));
+            var fact = new Fact(UUID.fromString(key), root.path("eventType").asText(),
+                    root.path("aggregateType").asText(), UUID.fromString(uuid(root, "aggregateId")),
+                    number(root, "aggregateVersion"), time(root, "occurredAt"), root.get("payload"));
+            validateFact(fact);
+            return fact;
+        } catch (IOException invalid) {
+            throw new Invalid();
+        }
+    }
+
     private static JsonNode timedEnvelope(ObjectMapper json, String key, byte[] body, String type) {
         require(body != null);
         try {
@@ -108,17 +137,37 @@ public final class EventEnvelope {
     // Only the public event fields may leave the outbox. Free text stays in the business tables.
     private static void validate(Claim claim, JsonNode p, ObjectNode root) {
         switch (claim.eventType()) {
+            case "ReservationExpiryCheck" -> {
+                fields(p, "tradeId", "listingId", "expectedVersion", "dueAt");
+                identity(claim.aggregateType(), claim.aggregateId(), "TRADE", p, "tradeId");
+                uuid(p, "listingId");
+                timed(claim, p, root, "RESERVATION_EXPIRE", number(p, "expectedVersion"));
+            }
+            case "ReminderDue" -> {
+                var node = reminderNode(p);
+                identity(claim.aggregateType(), claim.aggregateId(), p.path("subjectType").textValue(), p, "subjectId");
+                if (p.has("validUntil")) time(p, "validUntil");
+                timed(claim, p, root, node, number(p, "generation"));
+            }
+            default -> validateFact(new Fact(claim.eventId(), claim.eventType(), claim.aggregateType(),
+                    claim.aggregateId(), claim.aggregateVersion(), claim.occurredAt(), p));
+        }
+    }
+
+    private static void validateFact(Fact fact) {
+        var p = fact.payload();
+        switch (fact.eventType()) {
             case "ListingChanged", "ListingOfflined", "ListingRenewed" -> {
                 fields(p, "listingId", "contentVersion", "readVersion", "expiryGeneration", "reason");
-                identity(claim, "LISTING", p, "listingId");
+                identity(fact.aggregateType(), fact.aggregateId(), "LISTING", p, "listingId");
                 number(p, "contentVersion");
-                require(number(p, "readVersion") == claim.aggregateVersion());
+                require(number(p, "readVersion") == fact.aggregateVersion());
                 number(p, "expiryGeneration");
                 code(p, "reason");
             }
             case "OfferSubmitted", "OfferRoundAdded", "OfferEnded" -> {
                 fields(p, "offerId", "recipientId", "round", "action", "reason");
-                identity(claim, "OFFER", p, "offerId");
+                identity(fact.aggregateType(), fact.aggregateId(), "OFFER", p, "offerId");
                 uuid(p, "recipientId");
                 number(p, "round");
                 code(p, "action");
@@ -126,10 +175,10 @@ public final class EventEnvelope {
             }
             case "ReservationCreated", "ReservationConfirmed", "ReservationEnded" -> {
                 fields(p, "tradeId", "listingId", "version", "status", "reason");
-                identity(claim, "TRADE", p, "tradeId");
+                identity(fact.aggregateType(), fact.aggregateId(), "TRADE", p, "tradeId");
                 uuid(p, "listingId");
-                require(number(p, "version") == claim.aggregateVersion());
-                switch (claim.eventType()) {
+                require(number(p, "version") == fact.aggregateVersion());
+                switch (fact.eventType()) {
                     case "ReservationCreated" -> oneOf(p, "status", "PENDING_CONFIRMATION");
                     case "ReservationConfirmed" -> oneOf(p, "status", "RESERVED");
                     default -> oneOf(p, "status", "CANCELLED", "EXPIRED");
@@ -138,28 +187,16 @@ public final class EventEnvelope {
             }
             case "CompletionReported", "TradeCompleted", "CompletionClosed" -> {
                 fields(p, "tradeId", "version", "actorRole", "completionDueAt");
-                identity(claim, "TRADE", p, "tradeId");
-                require(number(p, "version") == claim.aggregateVersion());
+                identity(fact.aggregateType(), fact.aggregateId(), "TRADE", p, "tradeId");
+                require(number(p, "version") == fact.aggregateVersion());
                 oneOf(p, "actorRole", "BUYER", "SELLER", "SYSTEM");
                 if (p.has("completionDueAt")) time(p, "completionDueAt");
             }
             case "RiskFlagStarted", "RiskFlagEnded" -> {
                 fields(p, "userId", "periodId", "action");
-                identity(claim, "RISK", p, "userId");
+                identity(fact.aggregateType(), fact.aggregateId(), "RISK", p, "userId");
                 uuid(p, "periodId");
-                oneOf(p, "action", claim.eventType().equals("RiskFlagStarted") ? "START" : "END");
-            }
-            case "ReservationExpiryCheck" -> {
-                fields(p, "tradeId", "listingId", "expectedVersion", "dueAt");
-                identity(claim, "TRADE", p, "tradeId");
-                uuid(p, "listingId");
-                timed(claim, p, root, "RESERVATION_EXPIRE", number(p, "expectedVersion"));
-            }
-            case "ReminderDue" -> {
-                var node = reminderNode(p);
-                identity(claim, p.path("subjectType").textValue(), p, "subjectId");
-                if (p.has("validUntil")) time(p, "validUntil");
-                timed(claim, p, root, node, number(p, "generation"));
+                oneOf(p, "action", fact.eventType().equals("RiskFlagStarted") ? "START" : "END");
             }
             default -> throw new Invalid();
         }
@@ -171,8 +208,8 @@ public final class EventEnvelope {
         root.put("node", node).put("generation", generation).set("dueAt", p.get("dueAt"));
     }
 
-    private static void identity(Claim claim, String type, JsonNode p, String field) {
-        require(type.equals(claim.aggregateType()) && claim.aggregateId().toString().equalsIgnoreCase(uuid(p, field)));
+    private static void identity(String actual, UUID id, String type, JsonNode p, String field) {
+        require(type.equals(actual) && id.toString().equalsIgnoreCase(uuid(p, field)));
     }
 
     private static void fields(JsonNode p, String... names) {
