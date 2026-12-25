@@ -132,4 +132,42 @@ class NotificationHttpTests extends DraftHttpSupport {
         api.expect(request(otherToken(), "GET", "notifications?cursor=" + cursor), 400);
         api.expect(request(access, "GET", "trades/mine?cursor=" + cursor), 400);
     }
+
+    @Test
+    void failedCommitLeavesTheNotificationUnreadUntilRetry() throws Exception {
+        var id = insert("N08");
+        var path = "notifications/" + id + "/read";
+        jdbc.execute("""
+                CREATE FUNCTION fail_read() RETURNS trigger LANGUAGE plpgsql AS $$
+                BEGIN
+                    RAISE EXCEPTION 'Deferred read failure' USING ERRCODE='23514';
+                END $$;
+                CREATE CONSTRAINT TRIGGER fail_read AFTER UPDATE ON notifications
+                DEFERRABLE INITIALLY DEFERRED FOR EACH ROW
+                WHEN (NEW.id = '%s') EXECUTE FUNCTION fail_read()
+                """.formatted(id));
+        try {
+            error(request(access, "PUT", path), 503, "DEPENDENCY_UNAVAILABLE", true);
+            assertThat(page("?unread=true").required("items").size()).isOne();
+        } finally {
+            jdbc.execute("DROP TRIGGER fail_read ON notifications; DROP FUNCTION fail_read()");
+        }
+        assertThat(request(access, "PUT", path).statusCode()).isEqualTo(204);
+        assertThat(page("?unread=false").required("items").size()).isOne();
+    }
+
+    @Test
+    void unreadContinuationSkipsNewerArrivalsAndNewlyReadItemsWithoutLosingOlderOnes() throws Exception {
+        for (int i = 0; i < 3; i++) insert("N01");
+        var ids = jdbc.queryForList("SELECT id::text FROM notifications WHERE user_id=? ORDER BY id DESC", String.class, owner);
+        var cursor = page("?limit=1&unread=true").required("nextCursor").asText();
+        var newest = insert("N02");
+        jdbc.update("UPDATE notifications SET created_at=created_at+interval '1 microsecond' WHERE id=?", newest);
+        assertThat(request(access, "PUT", "notifications/" + ids.get(1) + "/read").statusCode()).isEqualTo(204);
+        var rest = page("?unread=true&cursor=" + cursor).required("items");
+        assertThat(rest.size()).isOne();
+        assertThat(rest.required(0).required("notificationId").asText()).isEqualTo(ids.getLast());
+        assertThat(page("?unread=true").required("items").required(0).required("notificationId").asText())
+                .isEqualTo(newest.toString());
+    }
 }
