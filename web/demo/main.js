@@ -176,6 +176,17 @@ const paths = {
   message: 'M5 18a9 9 0 1 1 5 3l-7 1zM8 11h8M8 15h4',
   trades: 'M3 7h17l-4-4M21 17H4l4 4',
   filter: 'M3 6h5m4 0h9M3 17h10m4 0h4M8 4h4v4H8zM13 15h4v4h-4z',
+  previous: 'M15 5l-7 7 7 7',
+  next: 'M9 5l7 7-7 7',
+  camera: 'M8 6l2-3h4l2 3h4a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2zM16 13a4 4 0 1 1-8 0 4 4 0 1 1 8 0',
+  image: 'M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM3 17l5-5 4 4 4-5 5 6M11 8a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0',
+  tag: 'M3 4a1 1 0 0 1 1-1h8l9 9-9 9-9-9zM9 8a1 1 0 1 1-2 0 1 1 0 1 1 2 0',
+  sheet: 'M5 3h14v18H5zM9 8h6m-6 4h6m-6 4h4',
+  eye: 'M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7zM15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0',
+  heart: 'M12 21 3.8 13C-2 7 6 0 12 6c6-6 14 1 8.2 7z',
+  info: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M12 11v5m0-9v.5',
+  check: 'M4 12l5 5L20 6',
+  send: 'M21 3 3 10l8 3 3 8zM11 13 21 3',
   expand: 'M8 3H3v5M16 3h5v5M3 16v5h5M21 16v5h-5',
   moon: 'M21 14A9 9 0 1 1 10 3a8 8 0 0 0 11 11Z',
   sun: 'M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19m0-14-1.5 1.5m-11 11L5 19',
@@ -228,6 +239,14 @@ function photo(image, alt = '') {
   }) : glyph('other', 44));
 }
 
+function priceModeLabel(mode) {
+  return mode && mode !== 'FREE' && h('span', {class: 'mode ' + mode}, modes[mode]);
+}
+
+function sectionHeading(symbol, text) {
+  return h('h2', {class:'listing-heading'}, icon(symbol, 20), text);
+}
+
 function card(item, returnTo = '') {
   const where = suburbs[item.suburbId]?.replace(/ \d{4}$/, '');
   const distance = item.distanceMeters == null ? '' : ' · ' + (item.distanceMeters / 1000).toFixed(1) + ' km';
@@ -239,7 +258,7 @@ function card(item, returnTo = '') {
     item.status !== 'AVAILABLE' && label(states[item.status]),
     box('card__body', box('card__title', name),
       box('card-cost', box(item.priceMode === 'FREE' ? 'card__price free' : 'card__price', price(item.priceCents)),
-        item.priceMode && item.priceMode !== 'FREE' && h('span', {class: 'mode ' + item.priceMode}, modes[item.priceMode])),
+        priceModeLabel(item.priceMode)),
       box('card__meta', where && [icon('location', 14), where, distance],
         h('span', null, wear[item.appearance]))));
 }
@@ -348,8 +367,10 @@ function photoEditor(photos, update) {
   const grid = box('photo-grid');
   const inputFile = input('photo', {required: false, type: 'file', accept: 'image/jpeg,image/png,image/webp', multiple: true});
   const count = note('');
+  const addPhoto = h('label', {class:'upload'}, icon('camera', 26), '添加照片', inputFile);
   function draw() {
     count.textContent = photos.length + ' / 9 张';
+    addPhoto.hidden = photos.length >= 9;
     fill(grid, photos.map((entry, i) => box('photo-tile', box('photo-tile__img', entry.preview),
       i === 0 && label('封面'), box('actions', i !== 0 && button('设为封面', () => {
         photos.unshift(...photos.splice(i, 1));
@@ -363,7 +384,7 @@ function photoEditor(photos, update) {
         }
         draw();
         update();
-      })))));
+      })))), addPhoto);
   }
   draw();
   inputFile.onchange = () => {
@@ -379,15 +400,15 @@ function photoEditor(photos, update) {
     draw();
   };
   inputFile.className = 'visually-hidden';
-  return box('stack', box('panel__status', h('label', {class:'upload'}, icon('add'), '添加照片', inputFile),
-    note('支持 JPEG、PNG、WebP'), count), grid);
+  return box('photo-editor', grid,
+    box('photo-caption', note('支持 JPEG、PNG、WebP'), count));
 }
 
 async function sell(id) {
   const [item] = await Promise.all([id && request('/listings/' + id), catalog()]);
   if (item && !item.allowedActions.includes('editListing')) throw new Error('仅可编辑自己的草稿或已下架商品。');
   const photos = (item?.images || []).map(image => ({id: image.photoId, preview: h('img', {src: image.url, alt: ''})}));
-  const status = note('第一张照片将作为封面。');
+  const status = note('第一张照片将作为封面');
   const amount = input('price', {inputMode: 'decimal', required: false, placeholder: '0.00',
     value: item?.priceCents == null ? '' : dollars(item.priceCents)});
   const priceMode = select('priceMode', {NEGOTIABLE: '可议价', FIXED: '一口价', FREE: '免费'}, item?.priceMode);
@@ -429,8 +450,8 @@ async function sell(id) {
 
   const summary = box('sell-preview');
   const editor = form('editor', save, box('stack',
-    box('panel', h('h2', null, '商品照片'), photoEditor(photos, update), status),
-    box('panel', h('h2', null, '基本信息'),
+    box('panel', box('photo-heading', sectionHeading('image', '商品照片'), status), photoEditor(photos, update)),
+    box('panel', sectionHeading('sheet', '基本信息'),
       field('标题', input('title', {required:false, value:item?.title || '', placeholder:'例如，木质双层书架'})),
       field('商品描述', h('textarea', {class:'input textarea', name:'description', value:item?.description || '',
         placeholder:'介绍尺寸、使用情况或需要留意的地方'})),
@@ -440,25 +461,29 @@ async function sell(id) {
         field('功能', select('functionStatus', functions, item?.functionStatus))),
       field('功能说明（功能异常时必填）', optional('functionNote')),
       box('row', field('品牌（选填）', optional('brand')), field('型号（选填）', optional('model')))),
-    box('panel', h('h2', null, '价格与交接'),
+    box('panel', sectionHeading('tag', '价格与交接'),
       box('row', field('计价方式', priceMode), field('价格（澳元）', amount)),
       field('原价（澳元，选填）', input('originalPrice', {required:false, inputMode:'decimal',
         value:item?.originalPriceCents == null ? '' : dollars(item.originalPriceCents)})),
       box('stack', '交接方式', checks('delivery', delivery, deliveryModes)))),
-    box('panel preview-pane', h('h2', null, '发布预览'), summary,
+    box('panel preview-pane', sectionHeading('eye', '发布预览'), summary,
       note(preview ? '静态预览仅供体验，图片和表单不会上传。' : '发布后展示 30 天，可在到期前续期。' +
         (item ? '文本或价格留空将保留原值。' : '')),
       box('actions', submit(item ? '保存修改' : '保存草稿', {class:'btn', value:'save', disabled:preview}),
-        submit('发布商品', {value:'publish', disabled:preview}))));
+        submit([icon('send'), '发布商品'], {value:'publish', disabled:preview}))));
   function update() {
     const fields = new FormData(editor);
     const cost = priceMode.value === 'FREE' ? '免费' : amount.value ? 'A$' + amount.value : '待填写价格';
     const options = fields.getAll('delivery').map(mode => delivery[mode]).join('、');
-    fill(summary, photo(photos[0] && {url: photos[0].preview.src}),
+    const cover = photos.length ? photo({url: photos[0].preview.src}) :
+      box('photo empty-cover', icon('image', 36), '添加照片后显示封面');
+    fill(summary, cover,
       box('card__body', box('card__title', fields.get('title') || '商品标题'),
-        box('card-cost', box('card__price', cost), label(modes[priceMode.value])),
-        note([suburbs[fields.get('suburbId')], wear[fields.get('appearance')]].join(' · ')), note(options),
-        h('p', {class:'prose'}, fields.get('description'))));
+        box('card-cost', box('card__price', cost), priceModeLabel(priceMode.value)),
+        box('card__meta', icon('location', 14), suburbs[fields.get('suburbId')],
+          h('span', null, wear[fields.get('appearance')])),
+        options && box('card__meta', icon('trades', 14), options),
+        fields.get('description') && h('p', {class:'prose'}, fields.get('description'))));
   }
   editor.oninput = update;
   editor.onchange = update;
@@ -490,21 +515,22 @@ function proposalFields(value, readOnly) {
 
 function purchase(item) {
   const action = purchaseAction(item.priceMode);
-  if (item.sample) return box('sample-info', h('strong', null, '演示商品，仅供浏览'),
+  const actionIcon = icon(item.priceMode === 'NEGOTIABLE' ? 'message' : 'trades');
+  if (item.sample) return box('sample-info', h('strong', null, icon('info', 17), '演示商品，仅供浏览'),
     note('图片为示意图，商品和卖家均为虚构。此处不接受交易或收藏。'),
-    h('button', {class:primary, disabled:true}, action + '（演示）'));
+    h('button', {class:primary, disabled:true}, actionIcon, action + '（演示）'));
   if (item.sellerId === user?.userId) return management(item);
   if (item.status !== 'AVAILABLE') return link('查看我的交易', 'deals', primary);
-  if (!user) return link('登录后' + action, 'login?next=' + item.listingId, primary);
+  if (!user) return link([actionIcon, '登录后' + action], 'login?next=' + item.listingId, primary);
   const negotiate = item.priceMode === 'NEGOTIABLE';
-  return form('panel', async ({amount, message}) => {
+  return form('panel purchase', async ({amount, message}) => {
     await post('/listings/' + item.listingId + '/offers', offer(item, amount, message));
     toast(negotiate ? '出价已提交' : '申请已提交');
     go('deals');
   }, negotiate ? proposalFields(item.priceCents, false) : [
     input('amount', {type:'hidden', value:dollars(item.priceCents)}),
     field('给卖家留言（选填）', input('message', {required:false, placeholder:'例如，周六上午可以自提'})), note(disclosure)],
-  box('actions', submit(action), button('收藏', async () => {
+  box('actions', submit([actionIcon, action]), button([icon('heart'), '收藏'], async () => {
     await request('/favorites/' + item.listingId, 'PUT');
     toast('已添加到我的收藏');
   }), link('查看收藏', 'favorites')));
@@ -541,8 +567,13 @@ function gallery(images, name) {
     dialog.showModal();
   }
   show(0);
-  return box('gallery', h('button', {class:'enlarge', 'aria-label':'放大图片', onclick:expand},
-    hero, count, h('span', {class:'magnify'}, icon('expand'))), images.length > 1 && thumbs);
+  const arrow = (direction, text, delta) => h('button', {type:'button', class:'gallery-arrow ' + direction,
+    'aria-label':text, onclick:() => show(index + delta)}, icon(direction, 20));
+  return box('gallery', box('gallery-stage',
+    h('button', {class:'enlarge', 'aria-label':'放大图片', onclick:expand},
+      hero, count, h('span', {class:'magnify'}, icon('expand'))),
+    images.length > 1 && [arrow('previous', '上一张照片', -1), arrow('next', '下一张照片', 1)]),
+    images.length > 1 && thumbs);
 }
 
 async function detail(id, sample, params) {
@@ -551,20 +582,22 @@ async function detail(id, sample, params) {
   const owner = sample ? '校园集市演示账号' : item.sellerId === user?.userId ? '我发布的商品' : '卖家 ' + item.sellerId.slice(-6);
   const name = item.title || '未命名商品';
   const facts = [
-    ['所在区域', suburbs[item.suburbId]], ['交接方式', item.deliveryModes?.map(mode => delivery[mode]).join('、')],
-    ['外观', wear[item.appearance]], ['功能', functions[item.functionStatus]], ['品牌', item.brand], ['型号', item.model]
+    ['location', '所在区域', suburbs[item.suburbId]],
+    ['trades', '交接方式', item.deliveryModes?.map(mode => delivery[mode]).join('、')],
+    ['eye', '外观', wear[item.appearance]], ['check', '功能', functions[item.functionStatus]],
+    ['tag', '品牌', item.brand], ['grid', '型号', item.model]
   ];
-  return box('stack', box('crumbs', link('返回集市', params.size ? 'market?' + params : 'market'),
-    categories[item.categoryId] && '  /  ' + categories[item.categoryId]),
+  return box('stack', box('crumbs', link([icon('previous', 16), '返回集市'], params.size ? 'market?' + params : 'market'),
+    categories[item.categoryId]),
     box('detail', gallery(item.images || [], name), box('detail__right',
-      box('head', box('seller', icon('user'), owner, label(sample ? '演示' : states[item.status])),
+      box('head', box('seller', box('seller-icon', icon('user')), owner, label(sample ? '演示' : states[item.status])),
         h('h1', {class:'detail__title'}, name),
-        box('detail__price', price(item.priceCents), item.priceMode && label(modes[item.priceMode]),
+        box('detail__price', price(item.priceCents), priceModeLabel(item.priceMode),
           item.originalPriceCents != null && h('del', null, '原价 ' + price(item.originalPriceCents)))),
-      h('dl', {class:'facts'}, facts.filter(([,value]) => value).map(([key,value]) =>
-        h('div', null, h('dt', null, key), h('dd', null, value)))),
-      box('copy', h('p', {class:'prose'}, item.description), item.functionNote && note(item.functionNote),
-        item.sellerRisk && note('卖家近期有多次取消记录。')),
+      h('dl', {class:'facts'}, facts.filter(([,,value]) => value).map(([symbol,key,value]) =>
+        h('div', null, h('dt', null, icon(symbol, 17), key), h('dd', null, value)))),
+      box('copy', item.description && [sectionHeading('sheet', '商品描述'), h('p', {class:'prose'}, item.description)],
+        item.functionNote && note(item.functionNote), item.sellerRisk && note('卖家近期有多次取消记录。')),
       purchase(item), item.expiresAt && item.status === 'AVAILABLE' && note('展示至 ' + time(item.expiresAt)))));
 }
 

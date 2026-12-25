@@ -50,7 +50,14 @@ try {
     await page.locator('.toggle').click();
     await page.waitForFunction(() => document.querySelector('.filter-drawer').offsetHeight === 0);
     assert.equal(await page.locator('.toggle').getAttribute('aria-expanded'), 'false');
-    await page.locator('a[href="#sample/sofa"]').click();
+    const sofa = page.locator('a[href="#sample/sofa"]');
+    const mode = await sofa.locator('.mode').innerText();
+    await sofa.click();
+    assert.equal(await page.locator('.detail__price .mode').innerText(), mode);
+    await page.getByRole('button', {name: '下一张照片'}).click();
+    assert.equal(await page.locator('.count').innerText(), '2 / 2');
+    await page.getByRole('button', {name: '上一张照片'}).click();
+    assert.equal(await page.locator('.count').innerText(), '1 / 2');
     await page.locator('.gallery__thumb').last().click();
     await contrast(page, colorScheme + ' detail');
     await page.locator('.enlarge').click();
@@ -59,6 +66,17 @@ try {
     await page.locator('a[href="#sell"]').click();
     await page.locator('.sell-preview').waitFor();
     await contrast(page, colorScheme + ' editor');
+    await page.locator('[name=photo]').setInputFiles(['web/demo/photos/sofa.jpg', 'web/demo/photos/sofa-2.jpg']);
+    await page.getByRole('button', {name: '设为封面'}).click();
+    assert.equal(await page.locator('.sell-preview img').getAttribute('src'),
+      await page.locator('.photo-tile img').first().getAttribute('src'));
+    await page.locator('[name=priceMode]').selectOption('FIXED');
+    assert.equal(await page.locator('.sell-preview .mode.FIXED').innerText(), '一口价');
+    await contrast(page, colorScheme + ' with photos');
+    await page.locator('[name=priceMode]').selectOption('FREE');
+    assert.equal(await page.locator('.sell-preview .card__price').innerText(), '免费');
+    assert.equal(await page.locator('.sell-preview .mode').count(), 0);
+    assert.ok(await page.locator('[value=publish]').isDisabled());
     const names = await page.evaluate(() => window.motion);
     for (const name of ['page-in', 'filters', 'photo-in', 'viewer-in']) {
       if (!names.includes(name)) failures.push([colorScheme, 'Missing animation', name]);

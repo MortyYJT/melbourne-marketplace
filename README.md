@@ -27,7 +27,8 @@ python3 -m http.server 8000 --bind 127.0.0.1 --directory web
 Open [the local preview](http://127.0.0.1:8000/demo.html?preview).
 Search for `bike` or `自行车`, select a suburb and radius, or set a maximum
 price of zero to find free items. Open the sofa to try the [photo gallery](docs/screenshots/item.jpg).
-The publish editor supports cover selection, removal and a live preview.
+The [publish editor](docs/screenshots/publish.jpg) supports cover selection,
+photo removal and a live preview using the same price labels as the catalog.
 Static preview mode skips session restoration and disables uploads and writes.
 
 All 40 examples are fictional and labeled 演示. They cover 20 Melbourne
