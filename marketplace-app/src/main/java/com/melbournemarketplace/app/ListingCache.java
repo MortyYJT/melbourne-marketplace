@@ -1,0 +1,191 @@
+package com.melbournemarketplace.app;
+
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.fasterxml.jackson.databind.json.JsonMapper;
+import jakarta.annotation.PreDestroy;
+import java.io.IOException;
+import java.net.InetAddress;
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.Collections;
+import java.util.List;
+import java.util.Objects;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.TimeUnit;
+import org.redisson.Redisson;
+import org.redisson.api.RScript;
+import org.redisson.api.RedissonClient;
+import org.redisson.client.RedisException;
+import org.redisson.client.codec.StringCodec;
+import org.redisson.config.Config;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+
+/** Public content only. The caller must independently verify live visibility and the current revision. */
+@Component
+final class ListingCache implements AutoCloseable {
+    sealed interface Target { UUID listingId(); }
+
+    record Revision(UUID listingId, long contentVersion, long readVersion) implements Target {
+        Revision {
+            Objects.requireNonNull(listingId);
+            if (contentVersion <= 0 || readVersion <= 0) throw new IllegalArgumentException("Invalid listing revision");
+        }
+    }
+
+    record AbsenceCheck(UUID listingId) implements Target {
+        AbsenceCheck { Objects.requireNonNull(listingId); }
+    }
+
+    sealed interface Reply {}
+
+    record Lease(Target target, UUID token) implements Reply {
+        String owner() {
+            long content = target instanceof Revision r ? r.contentVersion() : 0;
+            return token + ":" + content + ":" + version(target);
+        }
+    }
+
+    record Content(Revision revision, String title, String description, UUID categoryId,
+                   UUID suburbId, String priceMode, long priceCents) implements Reply {
+        Content {
+            Objects.requireNonNull(revision);
+            Objects.requireNonNull(categoryId);
+            Objects.requireNonNull(suburbId);
+            if (title.isBlank() || description.isBlank() || !Set.of("FIXED", "FREE", "NEGOTIABLE").contains(priceMode)
+                    || priceCents < 0 || priceCents > 9_007_199_254_740_991L || priceMode.equals("FREE") != (priceCents == 0)) {
+                throw new IllegalArgumentException("Invalid public listing content");
+            }
+        }
+    }
+
+    enum Result implements Reply {
+        MISS, BUSY, STALE, ABSENT, DISABLED, UNAVAILABLE, STORED, LOST, ADVANCED, UNCHANGED, RELEASED
+    }
+
+    private static final JsonMapper JSON = JsonMapper.builder()
+            .enable(DeserializationFeature.FAIL_ON_MISSING_CREATOR_PROPERTIES,
+                    DeserializationFeature.FAIL_ON_NULL_CREATOR_PROPERTIES, DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES,
+                    DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
+            .disable(DeserializationFeature.ACCEPT_FLOAT_AS_INT).build();
+
+    private final RedissonClient client;
+    private final String script;
+
+    ListingCache(@Value("${marketplace.listings.cache.redis-address:}") String address,
+                 @Value("${marketplace.listings.cache.redis-password:}") String password,
+                 @Value("${marketplace.auth.redis-address}") String auth,
+                 @Value("${marketplace.listings.cache.timeout:300ms}") Duration timeout) throws IOException {
+        script = new ClassPathResource("cache/listing.lua").getContentAsString(StandardCharsets.UTF_8);
+        if (address.isBlank()) {
+            client = null;
+            return;
+        }
+        var endpoint = URI.create(address);
+        var authEndpoint = URI.create(auth);
+        if (endpoint.getPort() == authEndpoint.getPort() && !Collections.disjoint(
+                List.of(InetAddress.getAllByName(endpoint.getHost())), List.of(InetAddress.getAllByName(authEndpoint.getHost())))) {
+            throw new IllegalArgumentException("Use a separate Redis server for public listings");
+        }
+        long ms = timeout.toMillis();
+        if (ms < 1 || ms > 1000) throw new IllegalArgumentException("Cache timeout must be 1 to 1000 milliseconds");
+        // Keep the optional client private so it cannot participate in authentication bean selection.
+        var config = new Config().setLazyInitialization(true).setThreads(2).setNettyThreads(2);
+        var server = config.useSingleServer().setAddress(address).setConnectTimeout((int) ms)
+                .setTimeout((int) ms).setRetryAttempts(0).setConnectionMinimumIdleSize(1).setConnectionPoolSize(8);
+        if (!password.isEmpty()) server.setPassword(password);
+        client = Redisson.create(config);
+    }
+
+    Reply read(Target target) {
+        return decode(target, execute(target.listingId(), "read", version(target), "", "", 0));
+    }
+
+    Reply begin(Target target) {
+        var lease = new Lease(target, UUID.randomUUID());
+        var raw = execute(target.listingId(), "begin", version(target), lease.owner(), "", 0);
+        var reply = decode(target, raw);
+        if (reply == Result.MISS) return lease;
+        if (raw.startsWith("value:")) release(lease);
+        return reply;
+    }
+
+    Result fill(Lease lease, Content content) {
+        if (!lease.target().equals(content.revision())) throw new IllegalArgumentException("Revision mismatch");
+        return store(lease, encode(content), ThreadLocalRandom.current().nextInt(4000, 6001));
+    }
+
+    /** Only after a definitive missing row. Release the lease instead on denial or a failed load. */
+    Result confirmMissing(Lease lease) {
+        if (!(lease.target() instanceof AbsenceCheck)) throw new IllegalArgumentException("Expected absence probe");
+        return store(lease, "absent:" + lease.target().listingId(), 500);
+    }
+
+    private Result store(Lease lease, String body, int ttl) {
+        var target = lease.target();
+        return Result.valueOf(execute(target.listingId(), "fill", version(target), lease.owner(), body, ttl));
+    }
+
+    Result release(Lease lease) {
+        var target = lease.target();
+        return Result.valueOf(execute(target.listingId(), "release", version(target), lease.owner(), "", 0));
+    }
+
+    Result invalidate(UUID listingId, long readVersion) {
+        if (readVersion <= 0) throw new IllegalArgumentException("Invalid read version");
+        return Result.valueOf(execute(listingId, "invalidate", Long.toString(readVersion), "", "", 0));
+    }
+
+    private static String version(Target target) {
+        return target instanceof Revision r ? Long.toString(r.readVersion()) : "0";
+    }
+
+    private static String encode(Content value) {
+        try {
+            return JSON.writeValueAsString(value);
+        } catch (JsonProcessingException failure) {
+            throw new IllegalStateException("Cannot encode public listing content", failure);
+        }
+    }
+
+    private static Reply decode(Target target, String raw) {
+        if (!raw.startsWith("value:")) return Result.valueOf(raw);
+        var body = raw.substring(6);
+        if (target instanceof AbsenceCheck) {
+            return body.equals("absent:" + target.listingId()) ? Result.ABSENT : Result.MISS;
+        }
+        try {
+            var content = JSON.readValue(body, Content.class);
+            // Reject coercions, duplicate fields and unexpected wire shapes from an untrusted cache.
+            if (content != null && target.equals(content.revision()) && body.equals(encode(content))) return content;
+        } catch (JsonProcessingException malformed) {
+            return Result.MISS;
+        }
+        return Result.MISS;
+    }
+
+    private String execute(UUID id, String operation, String version, String owner, String payload, int ttl) {
+        if (client == null) return Result.DISABLED.name();
+        if (TransactionSynchronizationManager.isActualTransactionActive()) {
+            throw new IllegalStateException("Listing cache operations must run outside business transactions");
+        }
+        try {
+            return client.getScript(StringCodec.INSTANCE).eval(RScript.Mode.READ_WRITE, script, RScript.ReturnType.VALUE,
+                    List.of("v1:listing:public:" + id), operation, version, owner, payload, Integer.toString(ttl));
+        } catch (RedisException unavailable) {
+            return Result.UNAVAILABLE.name();
+        }
+    }
+
+    @Override
+    @PreDestroy
+    public void close() {
+        if (client != null) client.shutdown(0, 1, TimeUnit.SECONDS);
+    }
+}

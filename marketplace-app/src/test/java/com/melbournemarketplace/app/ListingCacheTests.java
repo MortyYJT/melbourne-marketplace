@@ -29,7 +29,7 @@ class ListingCacheTests {
     private final String key = "v1:listing:public:" + id;
 
     @BeforeAll
-    static void start() {
+    static void start() throws Exception {
         redis.withCreateContainerCmdModifier(cmd -> cmd.getHostConfig().withPublishAllPorts(false)
                 .withPortBindings(new PortBinding(Ports.Binding.bindIp("127.0.0.1"), ExposedPort.tcp(6379))));
         redis.start();
@@ -62,7 +62,7 @@ class ListingCacheTests {
     }
 
     @Test
-    void optInNeverBorrowsAnAuthenticationConnection() {
+    void optInNeverBorrowsAnAuthenticationConnection() throws Exception {
         String auth = "redis://127.0.0.1:6379";
         try (var disabled = new ListingCache("", "", auth, Duration.ofMillis(250))) {
             assertThat(disabled.read(revision)).isEqualTo(DISABLED);
@@ -145,6 +145,28 @@ class ListingCacheTests {
     }
 
     @Test
+    void aLostFieldDeadlineCannotExtendTheCachedContent() throws Exception {
+        var desk = content(revision);
+        assertThat(cache.fill(begin(revision), desk)).isEqualTo(STORED);
+        command("HPERSIST", key, "FIELDS", "1", "payload");
+        assertThat(cache.read(revision)).isEqualTo(MISS);
+        assertThat(cache.fill(begin(revision), desk)).isEqualTo(STORED);
+        assertThat(cache.read(revision)).isEqualTo(desk);
+    }
+
+    @Test
+    void anInFlightAbsenceCannotReplaceANewlyPublishedRevision() {
+        var absent = begin(new AbsenceCheck(id));
+        assertThat(cache.invalidate(id, 1)).isEqualTo(ADVANCED);
+        var owner = begin(revision);
+        assertThat(cache.confirmMissing(absent)).isEqualTo(LOST);
+        var desk = content(revision);
+        assertThat(cache.fill(owner, desk)).isEqualTo(STORED);
+        assertThat(cache.confirmMissing(absent)).isEqualTo(LOST);
+        assertThat(cache.read(revision)).isEqualTo(desk);
+    }
+
+    @Test
     void invalidBodiesCannotBecomeHitsAndAreRebuildable() throws Exception {
         var desk = content(revision);
         assertThat(cache.fill(begin(revision), desk)).isEqualTo(STORED);
@@ -153,6 +175,7 @@ class ListingCacheTests {
                 valid.replace("\"readVersion\":2", "\"readVersion\":2.1"),
                 valid.replaceFirst("\\{", "{\"sellerRisk\":true,"), valid + " {}")) {
             command("HSET", key, "payload", wrong);
+            command("HPEXPIRE", key, "5000", "FIELDS", "1", "payload");
             assertThat(cache.read(revision)).isEqualTo(MISS);
             assertThat(cache.fill(begin(revision), desk)).isEqualTo(STORED);
         }
