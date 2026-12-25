@@ -36,7 +36,7 @@ interface OutboxQueue {
     @Select("""
             SELECT event_id FROM outbox
             WHERE status='PENDING' AND next_attempt_at IS NULL AND (deliver_at IS NULL OR deliver_at<=#{now})
-            ORDER BY event_id LIMIT #{limit} FOR UPDATE SKIP LOCKED
+            ORDER BY next_attempt_at,event_id LIMIT #{limit} FOR UPDATE SKIP LOCKED
             """)
     List<UUID> immediate(Instant now, int limit);
 
