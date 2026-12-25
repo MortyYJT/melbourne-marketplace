@@ -142,8 +142,9 @@ public class OutboxSender {
         return result;
     }
 
+    /** Explicit recovery of a verified exhausted transport attempt. Invalid envelopes stay parked. */
     @Transactional
     public boolean replay(UUID event) {
-        return queue.replay(event) == 1;
+        return queue.replay(event, MAX_ATTEMPTS) == 1;
     }
 }

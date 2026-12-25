@@ -107,7 +107,7 @@ interface OutboxQueue {
     @Update("""
             UPDATE outbox SET status='PENDING',attempts=0,last_error=NULL,
                    next_attempt_at=greatest(clock_timestamp(),deliver_at)
-            WHERE event_id=#{event} AND status='FAILED'
+            WHERE event_id=#{event} AND status='FAILED' AND last_error='RETRY_EXHAUSTED' AND attempts=#{limit}
             """)
-    int replay(UUID event);
+    int replay(UUID event, int limit);
 }
