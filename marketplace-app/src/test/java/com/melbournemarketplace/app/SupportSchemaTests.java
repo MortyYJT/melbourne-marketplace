@@ -10,7 +10,9 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+// Constraint fixtures include open risk periods without the cancellation history required by the scanner.
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+        properties = {"spring.flyway.schemas=support_constraints", "spring.datasource.hikari.schema=support_constraints"})
 class SupportSchemaTests extends AppInfrastructure {
     @Autowired JdbcTemplate jdbc;
 
