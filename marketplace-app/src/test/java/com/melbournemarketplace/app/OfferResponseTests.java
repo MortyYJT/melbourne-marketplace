@@ -2,7 +2,6 @@ package com.melbournemarketplace.app;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.fasterxml.jackson.databind.JsonNode;
 import com.melbournemarketplace.trade.OfferNegotiations;
 import java.net.URI;
 import java.net.http.HttpRequest;

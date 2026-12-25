@@ -75,6 +75,16 @@ export function complete(trade) {
   return {expectedTradeVersion: trade.version};
 }
 
+export function marketRoute(params, changes) {
+  const next = new URLSearchParams(params);
+  next.delete('cursor');
+  for (const [key, value] of Object.entries(changes)) {
+    if (value) next.set(key, value);
+    else next.delete(key);
+  }
+  return next.size ? 'market?' + next : 'market';
+}
+
 export function queryFor(fields) {
   if (!fields.suburb && (fields.sort === 'DISTANCE' || fields.radiusMeters)) throw new Error('请先选择出发区域。');
   const query = new URLSearchParams();

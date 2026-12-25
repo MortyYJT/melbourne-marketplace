@@ -10,12 +10,13 @@ target/
 !.env.example
 node_modules/
 web/dist/
+web/.hallmark/
 benchmarks/results/tmp/
 .worktrees/
 .taskboard/
 .cindy-worktrees/
 deploy/jars/
-deploy/tests/__pycache__/
+__pycache__/
 deploy/prepared/
 
 # Internal working notes (handoff, decisions) stay local; they are not published.
