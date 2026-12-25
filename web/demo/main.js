@@ -209,7 +209,8 @@ function card(item, returnTo = '') {
   const distance = item.distanceMeters == null ? '' : ' · ' + (item.distanceMeters / 1000).toFixed(1) + ' km';
   const name = item.title || '未命名商品';
   const route = item.sample ? 'sample/' + item.id : 'listing/' + item.listingId;
-  return h('a', {class: 'card', href: '#' + route + returnTo, 'aria-label': name},
+  const accessibleName = item.sample ? '演示商品，' + name + '，' + price(item.priceCents) : name;
+  return h('a', {class: 'card', href: '#' + route + returnTo, 'aria-label': accessibleName},
     photo(item.cover), item.sample && h('span', {class:'sample-mark'}, '演示'),
     item.status !== 'AVAILABLE' && label(states[item.status]),
     box('card__body', box('card__title', name),
