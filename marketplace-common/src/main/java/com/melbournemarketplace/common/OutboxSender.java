@@ -7,6 +7,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.IntFunction;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -24,6 +26,9 @@ public class OutboxSender {
     private final TransactionTemplate transaction;
     private final ObjectMapper json;
     private final int leaseSeconds;
+    // Ordinary calls must not advance the timer dispatcher past its turn.
+    private final AtomicInteger ordinaryStart = new AtomicInteger();
+    private final AtomicInteger timerStart = new AtomicInteger();
 
     OutboxSender(OutboxQueue queue, PlatformTransactionManager manager, ObjectMapper json,
                  @Value("${marketplace.outbox.lease-seconds:30}") int leaseSeconds) {
@@ -81,11 +86,25 @@ public class OutboxSender {
 
     private List<Claim> claim(int limit, int lookaheadSeconds) {
         var now = queue.now();
-        var ids = new ArrayList<>(queue.expired(now, limit));
-        if (ids.size() < limit) ids.addAll(queue.due(now, limit - ids.size()));
-        if (ids.size() < limit) ids.addAll(queue.immediate(now, limit - ids.size()));
-        if (lookaheadSeconds > 0 && ids.size() < limit) {
-            ids.addAll(queue.timers(now, now.plusSeconds(lookaheadSeconds), limit - ids.size()));
+        var scans = new ArrayList<IntFunction<List<UUID>>>();
+        scans.add(capacity -> queue.expired(now, capacity));
+        scans.add(capacity -> queue.due(now, capacity));
+        scans.add(capacity -> queue.immediate(now, capacity));
+        if (lookaheadSeconds > 0) {
+            scans.add(capacity -> queue.timers(now, now.plusSeconds(lookaheadSeconds), capacity));
+        }
+
+        var cursor = lookaheadSeconds > 0 ? timerStart : ordinaryStart;
+        int start = cursor.get();
+        var ids = new ArrayList<UUID>(limit);
+        for (int offset = 0; offset < scans.size(); offset++) {
+            int index = (start + offset) % scans.size();
+            ids.addAll(scans.get(index).apply(limit - ids.size()));
+            if (ids.size() == limit) {
+                // Resume after the class that filled the batch, unless a concurrent caller already moved on.
+                cursor.compareAndSet(start, (index + 1) % scans.size());
+                break;
+            }
         }
         return ids.isEmpty() ? List.of() : queue.claim(ids, leaseSeconds);
     }
