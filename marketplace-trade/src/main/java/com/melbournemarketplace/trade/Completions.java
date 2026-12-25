@@ -23,8 +23,8 @@ public interface Completions {
 
     @Update("""
             UPDATE trades SET status='PENDING_COMPLETION',version=version+1,updated_at=#{now},
-                buyer_confirmed_at=CASE WHEN buyer_id=#{actor} THEN #{now} END,
-                seller_confirmed_at=CASE WHEN seller_id=#{actor} THEN #{now} END,completion_due_at=#{due}
+                buyer_confirmed_at=CASE WHEN buyer_id=#{actor} THEN #{now}::timestamptz END,
+                seller_confirmed_at=CASE WHEN seller_id=#{actor} THEN #{now}::timestamptz END,completion_due_at=#{due}
             WHERE id=#{trade.id} AND version=#{trade.version} AND status='RESERVED'
             """)
     int report(Active trade, UUID actor, Instant now, Instant due);

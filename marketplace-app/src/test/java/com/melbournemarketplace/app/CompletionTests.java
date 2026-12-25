@@ -2,6 +2,8 @@ package com.melbournemarketplace.app;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.melbournemarketplace.trade.Completions;
+import com.melbournemarketplace.trade.Reservations;
 import java.net.http.HttpResponse;
 import java.sql.Timestamp;
 import java.time.Duration;
@@ -10,7 +12,9 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class CompletionTests extends ReservationHttpSupport {
@@ -125,6 +129,52 @@ class CompletionTests extends ReservationHttpSupport {
                   AND l.offline_reason='COMPLETION_TIMEOUT' AND l.active_trade_id IS NULL AND l.remaining_us IS NULL
                   AND NOT EXISTS (SELECT FROM reminder_jobs WHERE subject_id=t.id AND status<>'SKIPPED')
                   AND NOT EXISTS (SELECT FROM cancellation_events WHERE trade_id=t.id)
+                """, Integer.class, trade)).isOne();
+    }
+
+    @ParameterizedTest
+    @ValueSource(longs = {-1, 0, 1})
+    void exactlyOneDatabaseTransitionIsLegalAtEachMicrosecond(long offset, @Autowired Reservations trades,
+            @Autowired Completions completions, @Autowired TransactionTemplate transactions) throws Exception {
+        var reserved = api.expect(confirm(buyer, request("PHONE"), fresh()), 200);
+        var first = Instant.parse(reserved.get("reservedAt").asText()).plusSeconds(1);
+        var due = first.plus(Duration.ofDays(7));
+        transactions.executeWithoutResult(tx -> {
+            var active = trades.lockTrade(listing, trade).orElseThrow();
+            assertThat(completions.report(active, owner, first, due)).isOne();
+            var pendingSale = trades.lockTrade(listing, trade).orElseThrow();
+            var now = due.plusNanos(offset * 1000);
+            var until = now.plus(Duration.ofDays(7));
+            assertThat(completions.complete(pendingSale, owner, now, until)).isZero();
+            if (offset < 0) {
+                assertThat(completions.close(pendingSale, now)).isZero();
+                assertThat(completions.complete(pendingSale, active.buyerId(), now, until)).isOne();
+            } else {
+                assertThat(completions.complete(pendingSale, active.buyerId(), now, until)).isZero();
+                assertThat(completions.close(pendingSale, now)).isOne();
+            }
+            tx.setRollbackOnly();
+        });
+    }
+
+    @Test
+    void expiryRequiresTheOriginalSelectionVersionAndDeadline(@Autowired TradeCompletion completion) throws Exception {
+        api.expect(confirm(buyer, request("PHONE"), fresh()), 200);
+        var reported = api.expect(report(buyer, 2, key), 200);
+        var original = Instant.parse(reported.get("completionDueAt").asText());
+        assertThat(completion.expireIfDue(listing, trade, 3, original, "early")).isFalse();
+        var due = jdbc.queryForObject("""
+                UPDATE trades SET completion_due_at=buyer_confirmed_at+interval '1 microsecond'
+                WHERE id=? RETURNING completion_due_at
+                """, Timestamp.class, trade).toInstant();
+        assertThat(completion.expireIfDue(listing, trade, 3, original, "wrong-time")).isFalse();
+        assertThat(completion.expireIfDue(listing, trade, 2, due, "wrong-version")).isFalse();
+        assertThat(completion.expireIfDue(listing, trade, 3, due, "scan")).isTrue();
+        assertThat(completion.expireIfDue(listing, trade, 3, due, "repeated")).isFalse();
+        assertThat(api.expect(report(buyer, 2, key), 200)).isEqualTo(reported);
+        assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM trade_status_history
+                WHERE trade_id=? AND trade_version=4 AND to_status='CLOSED' AND correlation_id='scan'
                 """, Integer.class, trade)).isOne();
     }
 }

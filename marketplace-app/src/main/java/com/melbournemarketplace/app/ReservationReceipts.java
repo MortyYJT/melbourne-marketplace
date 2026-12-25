@@ -24,9 +24,28 @@ import org.springframework.web.server.ResponseStatusException;
 final class ReservationReceipts {
     @JsonInclude(JsonInclude.Include.NON_NULL)
     record Result(UUID tradeId, String status, long version, Instant reservationDueAt, Instant reservedAt,
-                  Instant endedAt, String endReason) {
+                  Instant endedAt, String endReason, Instant completionDueAt, Instant buyerConfirmedAt,
+                  Instant sellerConfirmedAt, Instant completedAt) {
+        Result(UUID trade, String status, long version, Instant due, Instant reservedAt, Instant endedAt, String reason) {
+            this(trade, status, version, due, reservedAt, endedAt, reason, null, null, null, null);
+        }
+
         Result(UUID trade, String status, long version, Instant due, Instant reservedAt) {
             this(trade, status, version, due, reservedAt, null, null);
+        }
+
+        boolean withoutReports() {
+            return completionDueAt == null && buyerConfirmedAt == null && sellerConfirmedAt == null && completedAt == null;
+        }
+
+        boolean matchesReport(boolean buyer) {
+            var own = buyer ? buyerConfirmedAt : sellerConfirmedAt;
+            var other = buyer ? sellerConfirmedAt : buyerConfirmedAt;
+            if (reservedAt == null || completionDueAt == null || own == null || !own.isBefore(completionDueAt)
+                    || own.isBefore(reservedAt) || endReason != null) return false;
+            if ("PENDING_COMPLETION".equals(status)) return other == null && completedAt == null && endedAt == null;
+            return "COMPLETED".equals(status) && other != null && !other.isAfter(own) && !other.isBefore(reservedAt)
+                    && own.equals(completedAt) && own.equals(endedAt);
         }
 
         Result(UUID trade, Instant due) {
@@ -36,7 +55,8 @@ final class ReservationReceipts {
 
     enum Rejection {
         STALE_VERSION, LISTING_OCCUPIED, LISTING_NOT_AVAILABLE, OFFER_ENDED, NOT_YOUR_TURN,
-        DEADLINE_PASSED, VALIDATION_FAILED, FORBIDDEN, TRADE_NOT_CANCELLABLE, NOT_PENDING_CONFIRMATION
+        DEADLINE_PASSED, VALIDATION_FAILED, FORBIDDEN, TRADE_NOT_CANCELLABLE, NOT_PENDING_CONFIRMATION,
+        TRADE_NOT_RESERVED, ALREADY_REPORTED
     }
 
     record Decision(Result accepted, Rejection rejected) {
@@ -90,7 +110,7 @@ final class ReservationReceipts {
                 trade.equals(result.tradeId()) && "RESERVED".equals(result.status())
                 && result.version() == request.expectedTradeVersion() + 1 && result.reservedAt() != null
                 && result.reservedAt().isBefore(result.reservationDueAt())
-                && result.endedAt() == null && result.endReason() == null);
+                && result.endedAt() == null && result.endReason() == null && result.withoutReports());
     }
 
     Result end(UUID actor, UUID trade, String requestKey, ReservationEndRequest request, String code,
@@ -100,7 +120,14 @@ final class ReservationReceipts {
         return execute(key, trade, path, request, end, result ->
                 trade.equals(result.tradeId()) && "CANCELLED".equals(result.status())
                 && result.version() == request.expectedTradeVersion() + 1 && result.endedAt() != null
-                && code.equals(result.endReason()));
+                && code.equals(result.endReason()) && result.withoutReports());
+    }
+
+    Result complete(UUID actor, UUID trade, String requestKey, long version, boolean buyer, Supplier<Decision> report) {
+        var key = new Key(actor, "complete", requestKey);
+        var path = TradeController.PATH + "/" + trade + "/confirm-completion";
+        return execute(key, trade, path, version, report, result ->
+                trade.equals(result.tradeId()) && result.version() == version + 1 && result.matchesReport(buyer));
     }
 
     private Result execute(Key key, UUID target, String path, Object request, Supplier<Decision> select,
