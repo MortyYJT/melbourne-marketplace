@@ -82,7 +82,7 @@ svg { flex-shrink: 0; }
 .filter-form .select, .price-range .input { min-height: 34px; width: auto; border-color: var(--line-2); }
 .filter-form .select { max-width: 210px; color: var(--ink); cursor: pointer; }
 .filter-line .select { padding-inline: 10px; }
-.filter-line [name="suburb"] { width: 150px; }
+.filter-line .suburb-trigger { width: 184px; }
 .toggle, .refresh { background: none; border: 0; padding: 4px; font-size: 14px; cursor: pointer; color: var(--ink-2); }
 .toggle { margin-left: auto; }
 .toggle:hover, .refresh:hover, .toggle[aria-expanded="true"] { color: var(--action); }
@@ -214,7 +214,7 @@ details[open] > summary { margin-bottom: 12px; }
   .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .detail { grid-template-columns: 1fr; padding: 16px; }
   .results { flex-wrap: wrap; }
-  .filter-line [name="suburb"] { max-width: 155px; }
+  .filter-line .suburb-trigger { max-width: 155px; }
   .site-header { position: static; }
   #search { order: 3; flex-basis: 100%; }
 }
@@ -428,3 +428,44 @@ details[open] > summary { margin-bottom: 12px; }
   *, *::before, *::after { transition-property: none !important; animation-name: none !important; }
   .card:hover .photo img { scale: none; }
 }
+
+/* A compact local directory shared by the market, listing editor and profile. */
+.suburb-picker { position: relative; min-width: 0; }
+.suburb-trigger, .suburb-search, .suburb-heading, .suburb-list [role=option] {
+  display: flex; align-items: center; gap: 8px;
+}
+.suburb-trigger { cursor: pointer; text-align: left; white-space: nowrap; }
+.suburb-trigger span { flex: 1; overflow: hidden; text-overflow: ellipsis; }
+.suburb-trigger svg { flex: none; color: var(--ink-3); }
+.suburb-trigger svg:last-child { rotate: 90deg; transition: rotate 160ms ease; }
+.suburb-trigger[aria-expanded=true] svg:last-child { rotate: -90deg; }
+.suburb-picker .suburb-trigger[aria-expanded=true] { border-color: var(--action); }
+.suburb-menu {
+  position: absolute; z-index: var(--z-dropdown); top: calc(100% + 7px); left: 0;
+  width: min(372px, 100vw - 24px); padding: 14px; border-radius: var(--r-box);
+  border: 1px solid var(--line-2); background: var(--raised); color: var(--ink);
+  box-shadow: var(--shadow-float); white-space: normal; font-size: 14px; font-weight: 400;
+}
+.suburb-menu.above { top: auto; bottom: calc(100% + 7px); }
+@media (prefers-reduced-motion: no-preference) {
+  .suburb-menu { animation: page-in 140ms ease-out; }
+}
+.suburb-search { background: var(--panel); border-radius: var(--r-control); padding: 0 11px; color: var(--ink-3); }
+.suburb-search:focus-within { box-shadow: inset 0 0 0 1px var(--line-strong); }
+.suburb-search input {
+  flex: 1; min-width: 0; height: 38px; font-size: 14px; color: var(--ink);
+  padding: 0; background: transparent; outline: none; border: none;
+}
+.suburb-search input::placeholder { color: var(--ink-3); }
+.suburb-heading { justify-content: space-between; min-height: 38px; color: var(--ink-3); font-size: 13px; }
+.suburb-heading button { background: transparent; color: var(--action); border: 0; padding: 4px 0 4px 8px; cursor: pointer; }
+.suburb-list { max-height: min(224px, 35vh); overflow-y: auto; overscroll-behavior: contain; }
+.suburb-list.common { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.suburb-list [role=option] {
+  min-height: 38px; padding: 6px 10px; border-radius: 6px; cursor: pointer;
+  justify-content: space-between; text-align: left; line-height: 1.3;
+}
+.suburb-list.common [role=option] { background: var(--panel); }
+.suburb-list small { font-size: 12px; font-variant-numeric: tabular-nums; color: var(--ink-3); }
+.suburb-list [role=option]:is(:hover, .active, [aria-selected=true]) { background: var(--action-soft); color: var(--action); }
+.suburb-list [aria-selected=true] { box-shadow: inset 0 0 0 1px var(--action); }
