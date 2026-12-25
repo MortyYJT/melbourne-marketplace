@@ -1,6 +1,7 @@
 package com.melbournemarketplace.common;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.apache.ibatis.annotations.Mapper;
@@ -26,6 +27,46 @@ public interface ReminderJobs {
                     || (status.equals("FAILED") && nextAttemptAt == null);
         }
     }
+
+    record Candidate(UUID id, Instant clock) {}
+
+    // Discovery never takes a job lock ahead of the listing and trade.
+    @Select("""
+            <script>
+            SELECT id,due_at AS clock FROM reminder_jobs
+            WHERE status='PENDING' AND due_at &lt;= #{cutoff} AND created_at &lt;= #{cutoff}
+              AND (next_attempt_at IS NULL OR next_attempt_at &lt;= #{cutoff})
+            <if test="after != null">AND (due_at,id) > (#{after.clock},#{after.id})</if>
+            ORDER BY due_at,id LIMIT #{limit}
+            </script>
+            """)
+    List<Candidate> pending(Instant cutoff, Candidate after, int limit);
+
+    @Select("""
+            <script>
+            SELECT id,lease_until AS clock FROM reminder_jobs
+            WHERE status='PROCESSING' AND lease_until &lt;= #{cutoff} AND due_at &lt;= #{cutoff}
+              AND created_at &lt;= #{cutoff} AND (next_attempt_at IS NULL OR next_attempt_at &lt;= #{cutoff})
+            <if test="after != null">AND (lease_until,id) > (#{after.clock},#{after.id})</if>
+            ORDER BY lease_until,id LIMIT #{limit}
+            </script>
+            """)
+    List<Candidate> abandoned(Instant cutoff, Candidate after, int limit);
+
+    // The retry index covers PENDING only. Seek FAILED rows by primary key and leave parked failures alone.
+    @Select("""
+            <script>
+            SELECT id,next_attempt_at AS clock FROM reminder_jobs
+            WHERE status='FAILED' AND next_attempt_at &lt;= #{cutoff}
+              AND due_at &lt;= #{cutoff} AND created_at &lt;= #{cutoff}
+            <if test="after != null">AND id > #{after.id}</if>
+            ORDER BY id LIMIT #{limit}
+            </script>
+            """)
+    List<Candidate> retryable(Instant cutoff, Candidate after, int limit);
+
+    @Update("SET LOCAL lock_timeout = '25ms'")
+    void limitScanWait();
 
     String SELECT_JOB = """
             SELECT id,subject_type,subject_id,node,generation,due_at,valid_until,status,next_attempt_at,lease_until

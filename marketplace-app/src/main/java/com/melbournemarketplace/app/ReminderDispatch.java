@@ -60,7 +60,8 @@ public class ReminderDispatch {
     private Result dispatch(Job candidate, UUID event) {
         try {
             return transaction.execute(tx -> {
-                inbox.limitLockWait();
+                if (event == null) jobs.limitScanWait();
+                else inbox.limitLockWait();
                 if (event != null && inbox.record("reminder-v1", event) == 0) return Result.HANDLED;
                 var result = process(candidate, event == null ? candidate.id() : event);
                 if (result == Result.RETRY || result == Result.UNMATCHED) tx.setRollbackOnly();
