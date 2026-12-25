@@ -2,8 +2,10 @@ package com.melbournemarketplace.app;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.melbournemarketplace.trade.ReservationCandidates;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
@@ -20,7 +22,8 @@ import org.springframework.boot.test.context.SpringBootTest;
 class ReservationScanTests extends ReservationHttpSupport {
     @Test
     void scheduledWakeWithoutBrokerRestoresTheExactPauseOnce() throws Exception {
-        var due = elapse(trade);
+        jdbc.update("UPDATE listings SET remaining_us=600123456 WHERE id=?", listing);
+        var due = moveDeadline(trade);
         awaitExpiry(trade);
         assertThat(jdbc.queryForObject("""
                 SELECT count(*) FROM trades t JOIN listings l ON l.id=t.listing_id
@@ -42,13 +45,12 @@ class ReservationScanTests extends ReservationHttpSupport {
         arrange();
         try (var connection = source.getConnection();
              var lock = connection.prepareStatement("SELECT id FROM listings WHERE id=? FOR UPDATE")) {
-            elapseBalance(head);
             connection.setAutoCommit(false);
             lock.setObject(1, head);
             try (var rows = lock.executeQuery()) {
                 assertThat(rows.next()).isTrue();
                 moveDeadline(first);
-                elapse(trade);
+                moveDeadline(trade);
                 awaitExpiry(trade);
                 assertThat(status(first)).isEqualTo("PENDING_CONFIRMATION");
             }
@@ -57,13 +59,49 @@ class ReservationScanTests extends ReservationHttpSupport {
         awaitExpiry(first);
     }
 
-    private void elapseBalance(UUID id) {
-        jdbc.update("UPDATE listings SET remaining_us=600123456 WHERE id=?", id);
+    @Test
+    void discoveryUsesAnInclusiveCutoffAndSeeksWithinTiedDeadlines(@Autowired ReservationCandidates candidates)
+            throws Exception {
+        var first = trade;
+        arrange();
+        var due = Instant.parse(pending.get("reservationDueAt").asText());
+        jdbc.update("UPDATE trades SET reservation_due_at=? WHERE id=?", Timestamp.from(due), first);
+        assertThat(candidates.page(due.minusNanos(1000), null, 1)).isEmpty();
+        var head = candidates.page(due, null, 1).getFirst();
+        var tail = candidates.page(due, head, 1).getFirst();
+        assertThat(head.id().toString()).isLessThan(tail.id().toString());
+        assertThat(List.of(head.id(), tail.id())).containsExactlyInAnyOrder(first, trade);
+        assertThat(candidates.page(due, tail, 1)).isEmpty();
     }
 
-    private Instant elapse(UUID id) {
-        elapseBalance(listing);
-        return moveDeadline(id);
+    @Test
+    void aFailedCommitLeavesNoPartialEffectsAndDoesNotStopLaterPages() throws Exception {
+        var failed = trade;
+        arrange();
+        jdbc.execute("""
+                CREATE FUNCTION block_expiry() RETURNS trigger LANGUAGE plpgsql AS $$
+                BEGIN
+                  RAISE EXCEPTION 'test commit failure';
+                END $$
+                """);
+        try {
+            jdbc.execute("""
+                    CREATE CONSTRAINT TRIGGER expiry_fault AFTER INSERT ON trade_status_history
+                    DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (NEW.trade_id='%s' AND NEW.action='EXPIRE')
+                    EXECUTE FUNCTION block_expiry()
+                    """.formatted(failed));
+            moveDeadline(failed);
+            moveDeadline(trade);
+            awaitExpiry(trade);
+            assertThat(status(failed)).isEqualTo("PENDING_CONFIRMATION");
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM trade_status_history WHERE trade_id=?",
+                    Integer.class, failed)).isOne();
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM outbox WHERE aggregate_id=? AND event_type='ReservationEnded'",
+                    Integer.class, failed)).isZero();
+        } finally {
+            jdbc.execute("DROP FUNCTION block_expiry() CASCADE");
+        }
+        awaitExpiry(failed);
     }
 
     private Instant moveDeadline(UUID id) {
