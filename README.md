@@ -2,10 +2,52 @@
 
 [![CI](https://github.com/MortyYJT/melbourne-marketplace/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/MortyYJT/melbourne-marketplace/actions/workflows/ci.yml)
 
-Melbourne Marketplace helps people in Melbourne arrange local second-hand sales
-and free pickups. The [v1.0 requirements](docs/PRD.md) and [roadmap](docs/ROADMAP.md)
-describe the rebuild. Follow the [architecture](docs/ARCHITECTURE.md) and
-[API contracts](docs/contracts/README.md) for new work.
+The v1 application pairs a Chinese desktop storefront with a Java 21 API.
+Melbourne students and residents can find nearby items, negotiate in AUD,
+arrange a handover and confirm completion. Payment takes place offline.
+
+![Campus marketplace with fictional items](docs/screenshots/campus-market.jpg)
+
+## Try the desktop preview
+
+From the repository root, run the following command with Python 3.
+
+```sh
+python3 -m http.server 8000 --bind 127.0.0.1 --directory web
+```
+
+Open [the local preview](http://127.0.0.1:8000/demo.html?preview).
+Search for `bike` or `自行车`, select a suburb and radius, or set a maximum
+price of zero to find free items. Open the sofa to try the [photo gallery](docs/screenshots/item.jpg).
+The publish editor supports cover selection, removal and a live preview.
+Static preview mode skips session restoration and disables uploads and writes.
+
+All 40 examples are fictional and labeled 演示. They cover 20 Melbourne
+suburbs and eight categories, with 20 negotiable, 15 fixed-price and five free
+items. The [images and location data](docs/demo-photos.md) are served locally.
+No example creates a database row, seller account, favorite or offer.
+
+## Use the full marketplace
+
+The [v1 Nginx entry point](deploy/v1.nginx.conf) serves `web/demo.html` at
+`/`, proxies `/api/v1/` and forwards signed photo requests. Open the root
+without the preview flag for real account actions. Real results appear first.
+The optional examples share the filters and appear separately on the first
+page. Uncheck 显示演示商品 for API results alone.
+
+- Set a contact method in the personal center. Manage listings, favorites,
+  outgoing offers and trades there.
+- Publish with one to nine photos. Buyers can request a fixed-price purchase,
+  make an offer or request free pickup. Sellers see offers by listing.
+- Compare each negotiation round with the original price. After acceptance,
+  the buyer confirms the reservation. Only then are selected contacts shared.
+  Both parties confirm after the offline handover.
+- The trade center counts down to server deadlines. Refresh after the other
+  party acts. Messages support unread filtering, categories on the current
+  page and links back to the relevant record.
+
+See the [requirements](docs/PRD.md), [architecture](docs/ARCHITECTURE.md),
+[API contracts](docs/contracts/README.md) and [release gates](docs/ROADMAP.md).
 
 ## Build and test
 
@@ -16,8 +58,10 @@ from the repository root.
 ```sh
 java -version
 ./mvnw -B verify
+node --test web/demo/*.test.mjs
 ```
 
+Use Node.js 22 or newer for the browser logic tests.
 The root reactor builds seven modules. Only `marketplace-app` produces a Spring
 Boot executable. Flyway migrations create 26 tables on a fresh database.
 The tests cover concurrent startup, cross-module rollback, account sessions
@@ -53,6 +97,43 @@ A direct HTTP smoke test can verify that an anonymous request to
 `GET /api/v1/users/me` returns 401 without a session cookie. Browser testing
 of secure refresh cookies requires HTTPS at the configured origin.
 
+### Photos and background services
+
+For uploads, set `MARKETPLACE_STORAGE_ENDPOINT` to a private S3-compatible
+service and `MARKETPLACE_STORAGE_PUBLIC_ENDPOINT` to the browser-facing
+HTTPS origin. Set `MARKETPLACE_STORAGE_BUCKET` to `market-photos` for the
+included proxy, provision that bucket and supply
+`MARKETPLACE_STORAGE_ACCESS_KEY` and `MARKETPLACE_STORAGE_SECRET_KEY`.
+See [the v1 service configuration](deploy/compose.v1.yaml) for the separate
+listing cache, RocketMQ, outbox and scan switches. The stack expects an
+external edge network, mounted keys and a packaged application.
+The static preview needs none of these services.
+
+### Optional email delivery
+
+The [Resend adapter](https://resend.com/docs/api-reference/emails/send-email)
+uses the existing authorized delivery queue and the recipient's account
+address. It sends a notification summary with a link to the inbox. Private
+contact values and negotiation messages are excluded. Supply configuration
+outside the checkout through the runtime environment.
+
+| Variable | Purpose |
+| --- | --- |
+| `MARKETPLACE_EMAIL_DRAIN_ENABLED` | Defaults to false. Explicitly enable only after checking pending deliveries. |
+| `MARKETPLACE_EMAIL_TOKEN` | Resend API key with sending permission |
+| `MARKETPLACE_EMAIL_FROM` | Sender address on a verified Resend domain |
+
+Missing or blank credentials leave the transport inactive. Delivery uses the
+frozen queue key for idempotency. An ambiguous response remains UNKNOWN for
+manual review because lookup by queue key is unavailable. Provider acceptance
+does not establish inbox delivery.
+
+### Acceptance still pending
+
+External email delivery awaits credentials and a controlled end-to-end check.
+Mobile-specific design, production rollout and performance validation are
+outside this desktop release. The static examples illustrate browsing only.
+
 ### Existing contact rows
 
 Migration V5 adds `contact_value_not_blank` with `NOT VALID`. PostgreSQL
@@ -75,6 +156,6 @@ and 11911. Use an isolated Docker host. See the [baseline evidence](docs/testing
 for the file mode dependency and the [contract checks](docs/contracts/README.md)
 for the HTTP and event examples.
 
-The former web client, deployment scripts and [performance report](docs/REPORT.md)
+The former web client, legacy deployment scripts and [performance report](docs/REPORT.md)
 refer to the historical services. Reproduce the original layout from Git commit
 `9993a57`. Keep those environments and credentials separate from v1.0.

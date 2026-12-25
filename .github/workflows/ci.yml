@@ -54,7 +54,7 @@ jobs:
       - name: i18n tables, HTTP client and photo handling
         run: |
           node scripts/tests/i18n-keys.mjs
-          node --test scripts/tests/client.test.mjs
+          node --test scripts/tests/client.test.mjs web/demo/*.test.mjs
           node scripts/tests/photos.test.mjs
       - name: Validate v1 HTTP and event examples
         run: |
