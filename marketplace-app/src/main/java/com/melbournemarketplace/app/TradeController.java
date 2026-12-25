@@ -24,13 +24,29 @@ class TradeController {
     private final TradeContacts contacts;
     private final ReservationEnd ending;
     private final TradeCompletion completion;
+    private final TradeViews views;
 
     TradeController(ReservationConfirmation confirmation, TradeContacts contacts, ReservationEnd ending,
-                    TradeCompletion completion) {
+                    TradeCompletion completion, TradeViews views) {
         this.confirmation = confirmation;
         this.contacts = contacts;
         this.ending = ending;
         this.completion = completion;
+        this.views = views;
+    }
+
+    @GetMapping(PATH + "/mine")
+    TradeViews.Page mine(@AuthenticationPrincipal Jwt access, HttpServletRequest request, HttpServletResponse response) {
+        response.setHeader("Cache-Control", "no-store");
+        return views.page(UUID.fromString(access.getSubject()), CommandHttp.pageLimit(request), request.getParameter("cursor"));
+    }
+
+    @GetMapping(PATH + "/{id}")
+    TradeView detail(@AuthenticationPrincipal Jwt access, @PathVariable String id,
+                     HttpServletRequest request, HttpServletResponse response) {
+        response.setHeader("Cache-Control", "no-store");
+        if (!request.getParameterMap().isEmpty()) throw DraftRequest.malformed();
+        return views.detail(UUID.fromString(access.getSubject()), DraftRequest.uuid(id));
     }
 
     @GetMapping(PATH + "/{id}/contacts")
