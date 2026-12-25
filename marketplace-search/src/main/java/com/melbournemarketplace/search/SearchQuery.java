@@ -1,68 +1,67 @@
 package com.melbournemarketplace.search;
 
-import jakarta.validation.constraints.*;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.stream.Collectors;
 
-public record SearchQuery(
-        @Size(max = 200) String q,
-        @Size(max = 40) @Pattern(regexp = "[a-z][a-z0-9-]*") String category,
-        @Min(0) @Max(9007199254740991L) Long minPriceCents,
-        @Min(0) @Max(9007199254740991L) Long maxPriceCents,
-        Condition condition,
-        Status status,
-        @Size(max = 100) String originSuburb,
-        @DecimalMin("0.1") @DecimalMax("100") Double radiusKm,
-        Sort sort,
-        @Min(1) @Max(100) Integer size,
-        @Size(max = 16384) String cursor) {
-    public enum Sort {
-        RELEVANCE,
-        DISTANCE,
-        NEWEST
+final class SearchQuery {
+    private final Map<String, Set<String>> alternatives = new HashMap<>();
+
+    SearchQuery(List<ListingSearch.Equivalent> equivalents) {
+        for (var pair : equivalents) {
+            var words = SearchText.words(pair.alternative());
+            if (words.size() == 1) {
+                alternatives.computeIfAbsent(pair.term(), key -> new TreeSet<>()).add(words.getFirst());
+            }
+        }
     }
 
-    public enum Condition {
-        NEW,
-        LIKE_NEW,
-        GOOD,
-        FAIR,
-        POOR
+    String expression(List<String> words) {
+        var clauses = new LinkedHashSet<String>();
+        for (var word : words) {
+            if (SearchText.han(word)) {
+                splitHan(word, clauses);
+            } else {
+                clauses.add(clause(word));
+            }
+        }
+        return String.join(" & ", clauses);
     }
 
-    public enum Status {
-        AVAILABLE,
-        RESERVED,
-        SOLD
+    // Prefer the longest enabled term at each boundary and keep the surrounding text as phrases.
+    private void splitHan(String text, Set<String> clauses) {
+        int start = 0;
+        int offset = 0;
+        while (offset < text.length()) {
+            String match = "";
+            for (var term : alternatives.keySet()) {
+                if (term.length() > match.length() && text.startsWith(term, offset)) match = term;
+            }
+            if (match.isEmpty()) {
+                offset += Character.charCount(text.codePointAt(offset));
+            } else {
+                if (start < offset) clauses.add(literal(text.substring(start, offset)));
+                clauses.add(clause(match));
+                offset += match.length();
+                start = offset;
+            }
+        }
+        if (start < offset) clauses.add(literal(text.substring(start)));
     }
 
-    public SearchQuery {
-        q = q == null || q.isBlank() ? null : q.trim();
-        sort = sort == null ? Sort.RELEVANCE : sort;
-        size = size == null ? 20 : size;
+    private String clause(String word) {
+        var terms = new TreeSet<>(alternatives.getOrDefault(word, Set.of()));
+        terms.add(word);
+        return terms.stream().map(SearchQuery::literal).collect(Collectors.joining(" | ", "(", ")"));
     }
 
-    @AssertTrue(message = "minPriceCents must not exceed maxPriceCents")
-    public boolean isPriceRangeValid() {
-        return minPriceCents == null || maxPriceCents == null || minPriceCents <= maxPriceCents;
-    }
-
-    @AssertTrue(message = "Geo queries require originSuburb; unused originSuburb is not accepted")
-    public boolean isGeoValid() {
-        return (radiusKm != null || sort == Sort.DISTANCE)
-                == (originSuburb != null && !originSuburb.isBlank());
-    }
-
-    SearchQuery withoutCursor() {
-        return new SearchQuery(
-                q,
-                category,
-                minPriceCents,
-                maxPriceCents,
-                condition,
-                status,
-                originSuburb,
-                radiusKm,
-                sort,
-                size,
-                null);
+    private static String literal(String word) {
+        if (!SearchText.han(word)) return "'" + word + "'";
+        return word.codePoints().mapToObj(c -> "'" + Character.toString(c) + "'")
+                .collect(Collectors.joining(" <-> ", "(", ")"));
     }
 }

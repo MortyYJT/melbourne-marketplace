@@ -1,0 +1,232 @@
+cancellation_events.actor_id uuid
+cancellation_events.actor_role text
+cancellation_events.occurred_at timestamptz
+cancellation_events.trade_id uuid
+cancellation_events.window_us bigint
+categories.code text
+categories.enabled boolean
+categories.id uuid
+categories.name_en text
+categories.name_zh text
+categories.parent_id uuid nullable
+email_deliveries.attempts integer
+email_deliveries.batch_key text nullable
+email_deliveries.created_at timestamptz
+email_deliveries.id uuid
+email_deliveries.last_error text nullable
+email_deliveries.lease_owner uuid nullable
+email_deliveries.lease_until timestamptz nullable
+email_deliveries.next_attempt_at timestamptz nullable
+email_deliveries.notification_id uuid
+email_deliveries.provider_id text nullable
+email_deliveries.sent_at timestamptz nullable
+email_deliveries.status text
+favorites.created_at timestamptz
+favorites.listing_id uuid
+favorites.user_id uuid
+idempotency_keys.claim_token uuid nullable
+idempotency_keys.created_at timestamptz
+idempotency_keys.expires_at timestamptz
+idempotency_keys.lease_until timestamptz nullable
+idempotency_keys.operation text
+idempotency_keys.request_hash text
+idempotency_keys.request_key text
+idempotency_keys.resource_id uuid nullable
+idempotency_keys.response_body jsonb nullable
+idempotency_keys.response_code integer nullable
+idempotency_keys.status text
+idempotency_keys.user_id uuid
+inbox.consumer text
+inbox.event_id uuid
+inbox.processed_at timestamptz
+listing_version_images.listing_id uuid
+listing_version_images.photo_id uuid
+listing_version_images.position smallint
+listing_version_images.superseded_at timestamptz nullable
+listing_version_images.version_no bigint
+listing_versions.appearance text nullable
+listing_versions.brand text nullable
+listing_versions.category_id uuid nullable
+listing_versions.created_at timestamptz
+listing_versions.delivery_modes text[]
+listing_versions.description text nullable
+listing_versions.function_note text nullable
+listing_versions.function_status text nullable
+listing_versions.listing_id uuid
+listing_versions.model text nullable
+listing_versions.original_price_cents bigint nullable
+listing_versions.price_cents bigint nullable
+listing_versions.price_mode text nullable
+listing_versions.search_vector tsvector
+listing_versions.suburb_id uuid nullable
+listing_versions.title text nullable
+listing_versions.version_no bigint
+listings.active_trade_id uuid nullable
+listings.content_version bigint
+listings.created_at timestamptz
+listings.expires_at timestamptz nullable
+listings.expiry_generation bigint
+listings.id uuid
+listings.offline_reason text nullable
+listings.published_at timestamptz nullable
+listings.read_version bigint
+listings.remaining_us bigint nullable
+listings.sale_source text nullable
+listings.seller_id uuid
+listings.status text
+listings.updated_at timestamptz
+notifications.business_key text
+notifications.created_at timestamptz
+notifications.event_id uuid
+notifications.id uuid
+notifications.payload jsonb
+notifications.read_at timestamptz nullable
+notifications.subject_id uuid
+notifications.type text
+notifications.user_id uuid
+offer_rounds.action text
+offer_rounds.actor_id uuid
+offer_rounds.amount_cents bigint
+offer_rounds.expires_at timestamptz
+offer_rounds.message text nullable
+offer_rounds.occurred_at timestamptz
+offer_rounds.offer_id uuid
+offer_rounds.round_no integer
+offers.buyer_id uuid
+offers.created_at timestamptz
+offers.current_round integer
+offers.expires_at timestamptz
+offers.id uuid
+offers.listing_id uuid
+offers.listing_version_no bigint
+offers.seller_id uuid
+offers.status text
+offers.updated_at timestamptz
+offers.version bigint
+outbox.aggregate_id uuid
+outbox.aggregate_type text
+outbox.aggregate_version bigint
+outbox.attempts integer
+outbox.correlation_id text
+outbox.deliver_at timestamptz nullable
+outbox.event_id uuid
+outbox.event_type text
+outbox.last_error text nullable
+outbox.lease_owner uuid nullable
+outbox.lease_until timestamptz nullable
+outbox.next_attempt_at timestamptz nullable
+outbox.occurred_at timestamptz
+outbox.payload jsonb
+outbox.schema_version integer
+outbox.sent_at timestamptz nullable
+outbox.status text
+photos.bytes bigint
+photos.created_at timestamptz
+photos.height integer
+photos.id uuid
+photos.image_cleanup_at timestamptz nullable
+photos.image_status text
+photos.object_key text
+photos.owner_id uuid
+photos.ready_at timestamptz nullable
+photos.request_hash text
+photos.request_key text
+photos.thumb_cleanup_at timestamptz nullable
+photos.thumb_key text
+photos.thumb_status text
+photos.width integer
+refresh_families.created_at timestamptz
+refresh_families.id uuid
+refresh_families.revoked_at timestamptz nullable
+refresh_families.user_id uuid
+refresh_tokens.consumed_at timestamptz nullable
+refresh_tokens.expires_at timestamptz
+refresh_tokens.family_id uuid
+refresh_tokens.issued_at timestamptz
+refresh_tokens.token_hash text
+reminder_jobs.attempts integer
+reminder_jobs.created_at timestamptz
+reminder_jobs.due_at timestamptz
+reminder_jobs.generation bigint
+reminder_jobs.id uuid
+reminder_jobs.lease_owner uuid nullable
+reminder_jobs.lease_until timestamptz nullable
+reminder_jobs.next_attempt_at timestamptz nullable
+reminder_jobs.node text
+reminder_jobs.status text
+reminder_jobs.subject_id uuid
+reminder_jobs.subject_type text
+reminder_jobs.trigger_source_id uuid nullable
+reminder_jobs.valid_until timestamptz nullable
+risk_flag_periods.ended_at timestamptz nullable
+risk_flag_periods.id uuid
+risk_flag_periods.started_at timestamptz
+risk_flag_periods.threshold integer
+risk_flag_periods.trigger_count integer
+risk_flag_periods.user_id uuid
+search_synonyms.enabled boolean
+search_synonyms.group_id uuid
+search_synonyms.language text
+search_synonyms.normalized_term text
+search_synonyms.term text
+search_synonyms.updated_at timestamptz
+suburb_distances.dataset_version text
+suburb_distances.distance_m integer
+suburb_distances.origin_id uuid
+suburb_distances.target_id uuid
+suburbs.code text
+suburbs.dataset_version text
+suburbs.id uuid
+suburbs.latitude double precision
+suburbs.longitude double precision
+suburbs.name text
+suburbs.postcode text
+trade_contact_grants.channel text
+trade_contact_grants.granted_at timestamptz
+trade_contact_grants.owner_id uuid
+trade_contact_grants.trade_id uuid
+trade_status_history.action text
+trade_status_history.actor_id uuid nullable
+trade_status_history.actor_type text
+trade_status_history.correlation_id text
+trade_status_history.from_status text nullable
+trade_status_history.occurred_at timestamptz
+trade_status_history.reason text nullable
+trade_status_history.to_status text
+trade_status_history.trade_id uuid
+trade_status_history.trade_version bigint
+trade_status_history.trigger_source text
+trades.accepted_round integer
+trades.amount_cents bigint
+trades.buyer_confirmed_at timestamptz nullable
+trades.buyer_id uuid
+trades.completed_at timestamptz nullable
+trades.completion_due_at timestamptz nullable
+trades.contact_until timestamptz nullable
+trades.created_at timestamptz
+trades.end_actor_id uuid nullable
+trades.end_reason text nullable
+trades.ended_at timestamptz nullable
+trades.id uuid
+trades.listing_id uuid
+trades.listing_version_no bigint
+trades.offer_id uuid
+trades.reservation_due_at timestamptz
+trades.reserved_at timestamptz nullable
+trades.seller_confirmed_at timestamptz nullable
+trades.seller_id uuid
+trades.status text
+trades.updated_at timestamptz
+trades.version bigint
+user_contacts.channel text
+user_contacts.contact_value text
+user_contacts.created_at timestamptz
+user_contacts.updated_at timestamptz
+user_contacts.user_id uuid
+users.created_at timestamptz
+users.default_suburb_id uuid nullable
+users.display_name text
+users.email text
+users.id uuid
+users.password_hash text
+users.updated_at timestamptz

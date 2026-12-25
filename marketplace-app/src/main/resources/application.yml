@@ -1,0 +1,22 @@
+spring:
+  application:
+    name: marketplace-app
+  servlet:
+    multipart:
+      resolve-lazily: true
+      max-file-size: 512KB
+      max-request-size: 640KB
+      file-size-threshold: 640KB
+  jackson:
+    deserialization:
+      fail-on-reading-dup-tree-key: true
+      fail-on-trailing-tokens: true
+  datasource:
+    hikari:
+      transaction-isolation: TRANSACTION_READ_COMMITTED
+  flyway:
+    locations: classpath:db/migration
+    clean-disabled: true
+
+mybatis-plus:
+  type-handlers-package: com.melbournemarketplace.app.mybatis

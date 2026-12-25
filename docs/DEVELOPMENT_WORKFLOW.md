@@ -53,6 +53,7 @@ MERGED is terminal. Record it only after confirming the change on remote main.
    `MortyYJT/melbourne-marketplace`. Check the target repository, main base,
    latest base and head SHAs, authors and diff. Do not publish local notes or logs.
    Recheck changed code and its integration with the latest base.
+   Personal identities are allowed on local and hosting-service commits, PRs and merges.
 5. Require independent PASS, local acceptance, successful required CI including
    the PR workflow, and all repository rules. Merge only this task's PR into
    main with the expected head SHA. Never force push, push main directly or

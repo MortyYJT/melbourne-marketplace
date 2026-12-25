@@ -2,142 +2,160 @@
 
 [![CI](https://github.com/MortyYJT/melbourne-marketplace/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/MortyYJT/melbourne-marketplace/actions/workflows/ci.yml)
 
-Melbourne Marketplace helps people in Melbourne arrange local second-hand sales
-and free pickups. The [v1.0 requirements](docs/PRD.md) and [roadmap](docs/ROADMAP.md)
-describe the rebuild. Follow the [architecture](docs/ARCHITECTURE.md) and
-[API contracts](docs/contracts/README.md) for new work.
+The v1 application pairs a Chinese desktop storefront with a Java 21 API.
+Melbourne students and residents can find nearby items, negotiate in AUD,
+arrange a handover and confirm completion. Payment takes place offline.
 
-## Historical build at `9993a57`
+![Campus marketplace with fictional items](docs/screenshots/campus-market.jpg)
 
-The following instructions describe the original multi-service build. Its
-[measurements](docs/REPORT.md) apply only to that implementation. Use an isolated
-environment for reproduction. The rebuild has its own database and release gates.
+## Try the desktop preview
 
-## Prerequisites
-
-- JDK 21 (Eclipse Temurin recommended).
-- A POSIX shell with `curl` or `wget` and `unzip` on macOS/Linux; PowerShell on Windows.
-- Internet access for the first Maven Wrapper build. Global Maven is not required.
-- Docker with Compose for PostgreSQL, Redis, RocketMQ and Testcontainers; the local dev script starts its own stack. Python 3 and OpenSSL are also needed for that script.
-
-Install Temurin locally on Apple Silicon macOS without changing system Java:
+From the repository root, run the following command with Python 3.
 
 ```sh
-mkdir -p "$HOME/.local/jdks/temurin-21"
-curl -fL 'https://api.adoptium.net/v3/binary/latest/21/ga/mac/aarch64/jdk/hotspot/normal/eclipse' -o /tmp/temurin-21.tar.gz
-tar -xzf /tmp/temurin-21.tar.gz -C "$HOME/.local/jdks/temurin-21" --strip-components=1
-export JAVA_HOME="$HOME/.local/jdks/temurin-21/Contents/Home"
-export PATH="$JAVA_HOME/bin:$PATH"
+python3 -m http.server 8000 --bind 127.0.0.1 --directory web
+```
+
+Open [the local preview](http://127.0.0.1:8000/demo.html?preview).
+Search for `bike` or `自行车`, select a suburb and radius, or set a maximum
+price of zero to find free items. Open the sofa to try the [photo gallery](docs/screenshots/item.jpg).
+The publish editor supports cover selection, removal and a live preview.
+Static preview mode skips session restoration and disables uploads and writes.
+
+All 40 examples are fictional and labeled 演示. They cover 20 Melbourne
+suburbs and eight categories, with 20 negotiable, 15 fixed-price and five free
+items. The [images and location data](docs/demo-photos.md) are served locally.
+No example creates a database row, seller account, favorite or offer.
+
+## Use the full marketplace
+
+The [v1 Nginx entry point](deploy/v1.nginx.conf) serves `web/demo.html` at
+`/`, proxies `/api/v1/` and forwards signed photo requests. Open the root
+without the preview flag for real account actions. Real results appear first.
+The optional examples share the filters and appear separately on the first
+page. Uncheck 显示演示商品 for API results alone.
+
+- Set a contact method in the personal center. Manage listings, favorites,
+  outgoing offers and trades there.
+- Publish with one to nine photos. Buyers can request a fixed-price purchase,
+  make an offer or request free pickup. Sellers see offers by listing.
+- Compare each negotiation round with the original price. After acceptance,
+  the buyer confirms the reservation. Only then are selected contacts shared.
+  Both parties confirm after the offline handover.
+- The trade center counts down to server deadlines. Refresh after the other
+  party acts. Messages support unread filtering, categories on the current
+  page and links back to the relevant record.
+
+See the [requirements](docs/PRD.md), [architecture](docs/ARCHITECTURE.md),
+[API contracts](docs/contracts/README.md) and [release gates](docs/ROADMAP.md).
+
+## Build and test
+
+Use JDK 21, Docker and the Maven wrapper. The integration tests start disposable
+PostgreSQL 17 and Redis 7.4 containers and generate their own test keys. Run
+from the repository root.
+
+```sh
 java -version
-```
-
-On other systems, point `JAVA_HOME` at your JDK 21 installation. Reapply these exports in each new shell (or add them to your own shell configuration).
-
-## Build and run
-
-```sh
 ./mvnw -B verify
-scripts/dev-up.sh
-# Open http://localhost:8088/   (Chinese by default; the header toggle switches to English)
+node --test web/demo/*.test.mjs
 ```
 
-In another terminal:
+Use Node.js 22 or newer for the browser logic tests.
+The root reactor builds seven modules. Only `marketplace-app` produces a Spring
+Boot executable. Flyway migrations create 26 tables on a fresh database.
+The tests cover concurrent startup, cross-module rollback, account sessions
+and changes to contact channels. See the [roadmap](docs/ROADMAP.md) for the
+remaining browser and release checks.
+
+## Run the application locally
+
+Use an isolated PostgreSQL 17 database and a dedicated Redis 7.4 instance for
+authentication. Flyway runs at startup. Keep test credentials and key files
+outside the checkout. Do not connect to an existing installation.
+
+| Environment variable | Value |
+| --- | --- |
+| `SPRING_DATASOURCE_URL` | PostgreSQL JDBC URL for the disposable database |
+| `SPRING_DATASOURCE_USERNAME` | Database role with permission to apply migrations |
+| `SPRING_DATASOURCE_PASSWORD` | Password for that role |
+| `MARKETPLACE_AUTH_PUBLIC_KEY` | File URI for the RSA public key in X.509 PEM format |
+| `MARKETPLACE_AUTH_PRIVATE_KEY` | File URI for the matching PKCS#8 PEM private key |
+| `MARKETPLACE_AUTH_ORIGIN` | Exact trusted HTTPS origin, including any non-default port, with no path or trailing slash |
+| `MARKETPLACE_AUTH_REDIS_ADDRESS` | URI of the authentication Redis instance |
+| `MARKETPLACE_AUTH_REDIS_PASSWORD` | Redis password if the instance requires one |
+
+Use a key pair of at least 2048 bits. Replicas must share the same key pair,
+trusted origin, database and authentication Redis. After the build, supply
+the settings above and start the packaged application on loopback.
 
 ```sh
-curl --fail http://localhost:8088/api/v1/health
-# Aggregate status UP with user/listing/trade readings.
+java -jar marketplace-app/target/marketplace-app-*.jar --server.address=127.0.0.1
 ```
 
-Use `./mvnw -pl marketplace-user -am verify` to build one service and its reactor dependencies. Stop the local stack with `scripts/dev-compose.sh down`. On Windows use `mvnw.cmd -B verify`.
+A direct HTTP smoke test can verify that an anonymous request to
+`GET /api/v1/users/me` returns 401 without a session cookie. Browser testing
+of secure refresh cookies requires HTTPS at the configured origin.
 
-## Modules
+### Photos and background services
 
-| Module | Role | HTTP port / stack |
-|---|---|---|
-| `marketplace-common` | Shared technical library (plain JAR, no domain types) | — |
-| `marketplace-gateway` | Gateway | 8080 / WebFlux (Netty) |
-| `marketplace-user` | Accounts and identity | 8081 / MVC (Tomcat) |
-| `marketplace-listing` | Listing metadata and public projections | 8082 / MVC (Tomcat) |
-| `marketplace-trade` | Authoritative tradability and trades | 8083 / MVC (Tomcat) |
-| `marketplace-search` | Derived search index (local only) | 8084 / MVC (Tomcat) |
+For uploads, set `MARKETPLACE_STORAGE_ENDPOINT` to a private S3-compatible
+service and `MARKETPLACE_STORAGE_PUBLIC_ENDPOINT` to the browser-facing
+HTTPS origin. Set `MARKETPLACE_STORAGE_BUCKET` to `market-photos` for the
+included proxy, provision that bucket and supply
+`MARKETPLACE_STORAGE_ACCESS_KEY` and `MARKETPLACE_STORAGE_SECRET_KEY`.
+See [the v1 service configuration](deploy/compose.v1.yaml) for the separate
+listing cache, RocketMQ, outbox and scan switches. The stack expects an
+external edge network, mounted keys and a packaged application.
+The static preview needs none of these services.
 
-Each application exposes `/actuator/health`. Service tests use isolated Testcontainers; Docker must be running. The parent POM manages versions, while each module declares the libraries it actually uses; see [ADR-001](docs/adr/ADR-001-version-matrix.md) for the selected versions and remaining compatibility work.
+### Optional email delivery
 
-## Live deployment
+The [Resend adapter](https://resend.com/docs/api-reference/emails/send-email)
+uses the existing authorized delivery queue and the recipient's account
+address. It sends a notification summary with a link to the inbox. Private
+contact values and negotiation messages are excluded. Supply configuration
+outside the checkout through the runtime environment.
 
-The [server-lite deployment guide](deploy/README.md) describes the static landing page, nginx ingress through the existing Caddy network, four bounded-memory JVM containers, health verification and rollback. It is a single-node deployment (not highly available) with PostgreSQL, Redis and RocketMQ, each JVM capped at 384 MiB with governance enabled. Releases are built from committed snapshots with `deploy/ship.sh`; see that guide for activation, health checks and rollback.
+| Variable | Purpose |
+| --- | --- |
+| `MARKETPLACE_EMAIL_DRAIN_ENABLED` | Defaults to false. Explicitly enable only after checking pending deliveries. |
+| `MARKETPLACE_EMAIL_TOKEN` | Resend API key with sending permission |
+| `MARKETPLACE_EMAIL_FROM` | Sender address on a verified Resend domain |
 
-## Run the full stack locally
+Missing or blank credentials leave the transport inactive. Delivery uses the
+frozen queue key for idempotency. An ambiguous response remains UNKNOWN for
+manual review because lookup by queue key is unavailable. Provider acceptance
+does not establish inbox delivery.
 
-Requirements: Docker with Compose, JDK 21 (`JAVA_HOME`), Python 3, curl and OpenSSL.
-On the project's macOS setup, the script also finds the existing Temurin 21 under
-`$HOME/.local/jdks/temurin-21/Contents/Home`. No Node, frontend build or Nacos is needed.
+### Acceptance still pending
+
+External email delivery awaits credentials and a controlled end-to-end check.
+Mobile-specific design, production rollout and performance validation are
+outside this desktop release. The static examples illustrate browsing only.
+
+### Existing contact rows
+
+Migration V5 adds `contact_value_not_blank` with `NOT VALID`. PostgreSQL
+checks new and updated values immediately. Earlier rows are left intact.
+An existing blank value does not count toward a trade's contact coverage.
+The owner can replace or remove it without changing the original grant.
+
+## Reproducing the earlier implementation
+
+The earlier services live under `marketplace-legacy` while their regression
+coverage moves into the new modules. They have a separate reactor. CI still
+runs their checks, including the broker restart and search fixtures.
 
 ```sh
-scripts/dev-up.sh
-# Open http://localhost:8088/   (Chinese by default; the header toggle switches to English)
-scripts/seed-dev-data.py          # Optional: a dozen listings for the local stack (refuses non-local URLs)
+(umask 022 && ./mvnw -B -f marketplace-legacy/pom.xml verify)
 ```
 
-This builds the backend JARs and runtime images, generates local-only signing keys
-and credentials, starts PostgreSQL/Redis/RocketMQ, provisions databases/topics,
-and waits for the aggregate health check. Only nginx is published, on loopback;
-the isolated `marketplace-dev` project can coexist with dev core/Testcontainers.
-Use `DEV_PORT=8090 scripts/dev-up.sh` to choose another browser port. Generated
-configuration, secrets and JARs stay in git-ignored `scripts/target/`; keep that
-folder with its credentials while keeping the database volumes.
+Run one copy of that suite at a time. The broker test needs ports 19876, 11909
+and 11911. Use an isolated Docker host. See the [baseline evidence](docs/testing/v1-baseline.md)
+for the file mode dependency and the [contract checks](docs/contracts/README.md)
+for the HTTP and event examples.
 
-```sh
-scripts/dev-compose.sh logs --tail=80
-scripts/dev-compose.sh down       # Stop; preserve local data and credentials.
-scripts/dev-up.sh                 # Rebuild/restart; reuse the same data.
-```
-
-Use two browser profiles/private windows for a seller and buyer: register,
-list/publish, offer/accept, then the buyer marks the trade as paid and both accounts
-confirm the handover. The site also supports editing,
-unpublish, withdraw/reject and cancellation. Public browse uses the existing
-category/suburb/condition/price/status filters, sorting and pagination. Keyword,
-full-text and geo search exist only in the local Search service; the live site
-has no search route. Images are opaque references with no upload
-or preview endpoint. Access/refresh tokens live in the browser's localStorage, shared by all tabs; the
-access token (15 minutes) is refreshed silently and rotated once across tabs, and a rejected refresh ends the session.
-
-Every mutation includes a UUID Idempotency-Key. Auth and listing PATCH still have
-the unkeyed semantics documented in their contracts. On an uncertain keyed result,
-retry the unchanged action in the same page: the client retains the original key.
-There are no automatic mutation retries. Navigation and retries use live snapshots;
-listing state may briefly lag Trade while MQ updates its projection. The system
-never handles money: payment is settled between buyer and seller, and a cancelled
-trade is not refunded by the site.
-
-## End-to-end verification
-
-```sh
-scripts/e2e.sh                    # Default http://localhost:8088
-scripts/e2e.sh https://market.mortyyjt.site
-node --test scripts/tests/client.test.mjs     # Node check for the UI HTTP client
-node scripts/tests/i18n-keys.mjs              # both string tables match; every key used exists
-node scripts/tests/motion-css.mjs             # only transform/opacity animate, durations are motion tokens
-node scripts/tests/photos.test.mjs            # photo compression limits, upload failures, photo list (no browser)
-node scripts/tests/web-headers.mjs            # CSP and cache headers (needs the local stack)
-# Browser smoke test (needs the local stack and a Chromium in the Playwright cache):
-#   mkdir -p /tmp/pw && (cd /tmp/pw && npm i playwright-core) && PW_MODULE=/tmp/pw/node_modules/playwright-core node scripts/tests/browser-smoke.mjs
-```
-
-The curl + Python E2E creates unique seller/buyer accounts and two listings.
-It completes register/login → create/publish → offer/accept → RESERVED → buyer marks
-as paid → both handovers → SOLD, then cancels a paid trade and checks the
-AVAILABLE projection. It polls only GETs, fails non-zero on
-an unexpected response, and does not print credentials/tokens. At the end it
-unpublishes AVAILABLE listings and archives its DRAFT/OFFLINE/SOLD listings,
-preserving SOLD authority state and trade history. Cleanup also runs
-on failure; RESERVED listings are left intact and reported. Accounts and transaction
-history remain. The public URL command is an explicit write, not a read-only health check.
-
-If Playwright and Chromium are already installed, the optional
-`node scripts/tests/browser-smoke.mjs [base-url]` check exercises the visible UI
-with separate seller/buyer sessions and desktop/mobile viewports. It creates test
-records too. `PLAYWRIGHT_MODULE` and `PLAYWRIGHT_EXECUTABLE` can select existing
-installations; there is no browser dependency for normal startup or the curl E2E.
-Screenshots are written under ignored `scripts/target/screenshots/`.
+The former web client, legacy deployment scripts and [performance report](docs/REPORT.md)
+refer to the historical services. Reproduce the original layout from Git commit
+`9993a57`. Keep those environments and credentials separate from v1.0.

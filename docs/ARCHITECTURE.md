@@ -52,14 +52,19 @@ for B can commit A's cleanup with a failed receipt. Unexpected failures roll bac
 
 Nginx forwards to app replicas. Spring Security validates RS256 tokens. Use BCrypt,
 in-memory browser access tokens and a path-limited HttpOnly, Secure, SameSite
-refresh cookie. Serialize rotation across tabs. Check CSRF and origin on refresh
+refresh cookie. Access tokens last 15 minutes. Each refresh token lasts 14 days
+from issuance. Serialize rotation across tabs. Lock the family before checking
+the refresh token. Commit family revocation on reuse of a consumed token. At
+logout revoke the family and deny the access token for its remaining lifetime. Check CSRF and origin on refresh
 and logout. Reject requests that require unavailable authentication state.
 
 Use separate Redis instances for authentication and the listing cache. Apply shared
 limits through Redis and Lua, with Sentinel for local isolation. Verify live state,
 time and read version even on cache hits. Authorize private object signatures and
 contacts separately. Bound database fallback on cache failure. Use PostgreSQL for
-bilingual search and precomputed directed suburb distances.
+bilingual search and precomputed directed suburb distances. Use a GIN index on
+`listing_versions.search_vector` and restrict results to the current, live and
+unexpired version. Check plans with historical versions present.
 
 Deliver committed events through leased outbox claims. Deduplicate by consumer
 and event ID, and use business uniqueness across different IDs. Revalidate timed
