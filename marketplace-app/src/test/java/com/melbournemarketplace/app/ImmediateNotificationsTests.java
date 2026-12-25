@@ -1,10 +1,13 @@
 package com.melbournemarketplace.app;
 
-import static com.melbournemarketplace.app.ImmediateNotifications.Result.*;
+import static com.melbournemarketplace.app.ImmediateNotifications.Result.APPLIED;
+import static com.melbournemarketplace.app.ImmediateNotifications.Result.DUPLICATE;
+import static com.melbournemarketplace.app.ImmediateNotifications.Result.UNMATCHED;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import java.sql.Timestamp;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -15,12 +18,16 @@ class ImmediateNotificationsTests extends ReservationHttpSupport {
     @Autowired ImmediateNotifications notifications;
 
     private ObjectNode fact(UUID subject, String type) throws Exception {
+        return fact(subject, type, 0);
+    }
+
+    private ObjectNode fact(UUID subject, String type, int offset) throws Exception {
         return (ObjectNode) json.readTree(jdbc.queryForObject("""
                 SELECT jsonb_build_object('eventId',event_id,'aggregateId',aggregate_id,'aggregateType',aggregate_type,
                     'eventType',event_type,'aggregateVersion',aggregate_version,'schemaVersion',schema_version,
                     'occurredAt',occurred_at,'correlationId',correlation_id,'payload',payload)::text
-                FROM outbox WHERE aggregate_id=? AND event_type=?
-                """, String.class, subject, type));
+                FROM outbox WHERE aggregate_id=? AND event_type=? ORDER BY event_id LIMIT 1 OFFSET ?
+                """, String.class, subject, type, offset));
     }
 
     private ImmediateNotifications.Result deliver(ObjectNode event) throws Exception {
@@ -131,5 +138,54 @@ class ImmediateNotificationsTests extends ReservationHttpSupport {
                 SELECT row_to_json(n)::text FROM notifications n JOIN trades t ON n.subject_id=t.id
                 WHERE t.id=? AND n.user_id=t.buyer_id AND n.type='N13'
                 """, String.class, trade)).doesNotContain(reason);
+    }
+
+    private UUID bid(UUID item) throws Exception {
+        api.expect(command(item, "publish", 1, fresh()), 200);
+        var offer = api.expect(send(buyer, item, "offers", json.createObjectNode()
+                .put("amountCents", 100).put("expectedContentVersion", 1).toString(), fresh()), 201);
+        return UUID.fromString(offer.get("offerId").asText());
+    }
+
+    @Test
+    void retainedExpiryIdsCannotBeSwappedBetweenTheTwoRealParties(@Autowired OfferExpiry expiry) throws Exception {
+        var offer = bid(draft(valid()));
+        jdbc.update("UPDATE offers SET expires_at=created_at+interval '1 microsecond' WHERE id=?", offer);
+        jdbc.update("UPDATE offer_rounds SET expires_at=occurred_at+interval '1 microsecond' WHERE offer_id=?", offer);
+        var due = jdbc.queryForObject("SELECT expires_at FROM offers WHERE id=?", Timestamp.class, offer);
+        assertThat(expiry.expireIfDue(offer, 1, due.toInstant(), "test")).isTrue();
+        var first = fact(offer, "OfferEnded");
+        var second = fact(offer, "OfferEnded", 1);
+        assertThat(deliver(second.deepCopy().put("eventId", id(first).toString()))).isEqualTo(UNMATCHED);
+        untouched(id(first));
+        jdbc.update("DELETE FROM outbox WHERE aggregate_id=?", offer);
+        for (var event : java.util.List.of(first, second)) {
+            assertThat(deliver(event)).isEqualTo(APPLIED);
+            assertThat(jdbc.queryForList("SELECT user_id FROM notifications WHERE event_id=? AND type='N07'",
+                    UUID.class, id(event))).containsExactly(UUID.fromString(event.at("/payload/recipientId").asText()));
+        }
+    }
+
+    @Test
+    void aPreviousManualWithdrawalIsNotAnExpiredClockAfterRepublication() throws Exception {
+        var item = draft(valid());
+        var offer = bid(item);
+        api.expect(command(item, "unpublish", 2, fresh()), 200);
+        api.expect(command(item, "publish", 3, fresh()), 200);
+        var closed = fact(offer, "OfferEnded");
+        var withdrawn = fact(item, "ListingOfflined");
+        jdbc.update("DELETE FROM outbox WHERE aggregate_id IN (?,?)", item, offer);
+        var fake = withdrawn.deepCopy();
+        fake.withObject("/payload").put("reason", "EXPIRED");
+        assertThat(deliver(fake)).isEqualTo(UNMATCHED);
+        assertThat(deliver(withdrawn)).isEqualTo(UNMATCHED);
+        untouched(id(withdrawn));
+        var wrong = closed.deepCopy();
+        wrong.withObject("/payload").put("reason", "LISTING_EXPIRED");
+        assertThat(deliver(wrong)).isEqualTo(UNMATCHED);
+        untouched(id(closed));
+        assertThat(deliver(closed)).isEqualTo(APPLIED);
+        assertThat(jdbc.queryForObject("SELECT type FROM notifications WHERE event_id=?", String.class, id(closed)))
+                .isEqualTo("N22");
     }
 }
