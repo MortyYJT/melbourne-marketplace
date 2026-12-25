@@ -8,6 +8,8 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 
 import io.micrometer.core.instrument.MockClock;
+import jakarta.servlet.DispatcherType;
+import jakarta.servlet.RequestDispatcher;
 import jakarta.servlet.ServletException;
 import java.time.Duration;
 import java.util.List;
@@ -97,6 +99,22 @@ class HttpMeasurementsTests {
         var failure = new ServletException("original");
         assertThat(catchThrowable(() -> isolated.doFilter(new MockHttpServletRequest(), new MockHttpServletResponse(),
                 (req, res) -> { throw failure; }))).isSameAs(failure);
+    }
+
+    @Test
+    void classifyResponsesWithoutCountingTheirErrorDispatchAgain() throws Exception {
+        for (int code : List.of(204, 302, 400, 401, 403, 404, 405, 409, 422, 429, 500, 503)) {
+            var request = new MockHttpServletRequest();
+            var response = new MockHttpServletResponse();
+            filter.doFilter(request, response, (req, res) -> response.setStatus(code));
+            request.setDispatcherType(DispatcherType.ERROR);
+            request.setAttribute(RequestDispatcher.ERROR_REQUEST_URI, "/error");
+            filter.doFilter(request, response, (req, res) -> response.setStatus(500));
+        }
+        assertThat(metrics.snapshot()).extracting(s -> s.outcome() + "/" + s.count())
+                .containsExactlyInAnyOrder("SUCCESS/1", "OTHER/1", "VALIDATION/2", "DENIED/2",
+                        "NOT_FOUND/1", "CLIENT_ERROR/1", "CONFLICT/1", "THROTTLED/1",
+                        "SERVER_ERROR/1", "UNAVAILABLE/1");
     }
 
     @Test
