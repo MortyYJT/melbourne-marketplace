@@ -14,7 +14,6 @@ import java.util.UUID;
 import org.apache.rocketmq.client.consumer.DefaultMQPushConsumer;
 import org.apache.rocketmq.client.consumer.listener.ConsumeConcurrentlyContext;
 import org.apache.rocketmq.client.consumer.listener.ConsumeConcurrentlyStatus;
-import org.apache.rocketmq.client.consumer.listener.MessageListenerConcurrently;
 import org.apache.rocketmq.common.message.MessageExt;
 import org.apache.rocketmq.common.message.MessageQueue;
 import org.junit.jupiter.api.AfterAll;
@@ -36,6 +35,7 @@ class ListingCacheListenerTests extends ListingHttpSupport {
     private static final GenericContainer<?> redis = new GenericContainer<>("redis:7.4").withExposedPorts(6379);
     @Autowired ApplicationContext app;
     @Autowired ListingCache cache;
+    @Autowired ListingCacheListener listener;
 
     @DynamicPropertySource
     static void configure(DynamicPropertyRegistry properties) {
@@ -63,7 +63,6 @@ class ListingCacheListenerTests extends ListingHttpSupport {
 
     private void receive(String tag, String key, ObjectNode body, ConsumeConcurrentlyStatus status, int delay)
             throws Exception {
-        var listener = app.getBean("listingCacheListener", MessageListenerConcurrently.class);
         var context = new ConsumeConcurrentlyContext(new MessageQueue());
         var message = new MessageExt();
         message.setKeys(key);
