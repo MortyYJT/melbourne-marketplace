@@ -21,8 +21,8 @@ import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
-        "spring.flyway.schemas=backlog_test",
-        "spring.datasource.hikari.connection-init-sql=SET search_path TO backlog_test"
+        "spring.flyway.schemas=sender_test",
+        "spring.datasource.hikari.connection-init-sql=SET search_path TO sender_test"
 })
 class OutboxObservationsTests extends AppInfrastructure {
     private static final Instant NOW = Instant.parse("2026-02-01T00:00:00Z");
@@ -34,8 +34,8 @@ class OutboxObservationsTests extends AppInfrastructure {
 
     @BeforeEach
     void isolate() {
-        assertThat(db.queryForObject("SELECT current_schema()", String.class)).isEqualTo("backlog_test");
-        db.execute("TRUNCATE backlog_test.outbox");
+        assertThat(db.queryForObject("SELECT current_schema()", String.class)).isEqualTo("sender_test");
+        db.execute("TRUNCATE sender_test.outbox");
     }
 
     private OutboxObservations.Backlog current() {
@@ -120,7 +120,7 @@ class OutboxObservationsTests extends AppInfrastructure {
         assertThat(backlog.overdue()).isEqualTo(2);
         assertThat(backlog.oldestOverdueMicros()).isEqualTo(75);
         assertThat(backlog.oldestPendingMicros()).isEqualTo(1100);
-        db.execute("TRUNCATE backlog_test.outbox");
+        db.execute("TRUNCATE sender_test.outbox");
         add("PENDING", 1, null, null, null);
         add("FAILED", 1, null, null, null);
         var ahead = fixed();
