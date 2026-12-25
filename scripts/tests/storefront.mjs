@@ -53,6 +53,45 @@ async function checkProfile(page, colorScheme) {
   await page.locator('.profile-links a[href="#favorites"]').click();
   await page.getByText('还没有收藏商品').waitFor();
   assert.equal(await page.locator('#nav [aria-current=page]').getAttribute('href'), '#account');
+  if (colorScheme === 'light') await page.emulateMedia({reducedMotion:'no-preference'});
+  // Leave a slow response in flight while switching again. Late data must not replace the latest list.
+  const notification = {type:'N01', notificationId:'offer-1', subjectId:crypto.randomUUID(), createdAt:new Date().toISOString()};
+  let finishUnread;
+  const pending = new Promise(resolve => { finishUnread = resolve; });
+  await page.route('**/api/v1/notifications*', async route => {
+    const query = new URL(route.request().url()).searchParams;
+    if (query.has('limit')) return route.fulfill({json:{items:[]}});
+    if (query.get('unread') === 'true') await pending;
+    const readAt = query.get('unread') === 'false' ? notification.createdAt : null;
+    await route.fulfill({json:{items:[{...notification, readAt}]}});
+  });
+  await page.locator('#nav a[href="#notifications"]').click();
+  await page.locator('.notice').waitFor();
+  await page.selectOption('[name=kind]', 'offer');
+  await page.waitForURL(/kind=offer/);
+  await page.locator('.notice').waitFor();
+  const heading = await page.locator('#main h1').elementHandle();
+  const unread = page.getByRole('link', {name:'未读', exact:true});
+  await unread.click();
+  await page.waitForURL(/unread=true/);
+  assert.equal(await heading.evaluate(node => node.isConnected), true, 'keep the message heading mounted');
+  assert.equal(new URLSearchParams(new URL(page.url()).hash.split('?')[1]).get('kind'), 'offer');
+  await page.getByText('更新中…', {exact:true}).waitFor();
+  assert.equal(await heading.evaluate(node => node.isConnected), true);
+  const offset = await page.locator('.section-tabs').evaluate(strip => {
+    const line = strip.querySelector('.tab-line').getBoundingClientRect();
+    const active = strip.querySelector('[aria-current]').getBoundingClientRect();
+    return Math.abs(line.left - active.left) + Math.abs(line.width - active.width);
+  });
+  assert.ok(offset < 2, 'the underline follows the selected label');
+  await page.getByRole('link', {name:'已读', exact:true}).click();
+  await page.locator('.notice:not(.unread)').waitFor();
+  finishUnread();
+  await page.waitForLoadState('networkidle');
+  assert.equal(await page.locator('.notice.unread').count(), 0);
+  assert.equal(await page.inputValue('[name=kind]'), 'offer');
+  assert.equal(await page.locator('.section-tabs [aria-current=page]').innerText(), '已读');
+  await contrast(page, colorScheme + ' notifications');
 }
 
 try {
@@ -77,8 +116,10 @@ try {
     const scheme = () => page.evaluate(() => getComputedStyle(document.documentElement).colorScheme);
     assert.equal(await scheme(), colorScheme);
     await page.locator('#theme').click();
+    await page.waitForFunction(mode => getComputedStyle(document.documentElement).colorScheme === mode, opposite);
     assert.equal(await scheme(), opposite);
     await page.locator('#theme').click();
+    await page.waitForFunction(mode => getComputedStyle(document.documentElement).colorScheme === mode, colorScheme);
     assert.equal(await scheme(), colorScheme);
     await page.locator('.toggle').click();
     await contrast(page, colorScheme + ' market');

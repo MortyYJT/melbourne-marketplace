@@ -284,7 +284,7 @@ details[open] > summary { margin-bottom: 12px; }
   border-radius: var(--r-control); white-space: nowrap;
 }
 .profile-links svg, .page-title svg, .state > svg { color: var(--action); }
-.profile-links a:hover, .profile-links a:focus-visible, .deals a[aria-current] {
+.profile-links a:hover, .profile-links a:focus-visible {
   background: var(--action-soft); color: var(--action); border-color: transparent;
 }
 .profile-settings { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; }
@@ -342,35 +342,89 @@ details[open] > summary { margin-bottom: 12px; }
   .contact-fields { grid-template-columns: 1fr; }
 }
 
-/* Keep the masthead and category controls still when replacing results. */
+/* Section controls stay mounted while their results change. */
+.section-tabs, .inbox-tools, .inbox-tools .field { display: flex; align-items: center; }
+.section-tabs { position: relative; gap: 30px; min-width: 0; border-bottom: 1px solid var(--line-2); overflow-x: auto; }
+.section-tabs a {
+  flex: none; font-size: 15px; font-weight: 600; padding: 12px 2px; color: var(--ink-2);
+  line-height: 24px; outline-offset: -2px;
+}
+.section-tabs a:hover, .section-tabs a[aria-current] { color: var(--action); }
+.tab-line {
+  position: absolute; left: 0; bottom: 0; height: 3px;
+  background: var(--action); border-radius: 3px; pointer-events: none;
+}
+.inbox-tools { justify-content: space-between; gap: 16px; flex-wrap: wrap; border-bottom: 1px solid var(--line-2); }
+.inbox-tools .section-tabs { flex: 1 0 auto; border: 0; }
+.inbox-tools .field { gap: 10px; font-weight: 400; color: var(--ink-2); white-space: nowrap; }
+.inbox-tools select { width: auto; min-height: 34px; }
+.loading-note:not(:empty) {
+  position: fixed; z-index: var(--z-toast); top: 96px; left: 50%; translate: -50% 0;
+  padding: 6px 14px; font-size: 14px; border-radius: var(--r-control); background: var(--raised);
+  color: var(--ink-2); border: 1px solid var(--line); box-shadow: var(--shadow-float); pointer-events: none;
+}
+.btn[aria-busy=true] { opacity: 1; cursor: progress; }
+.saved { color: var(--action); }
+.saved svg { fill: currentColor; }
+.viewer-frame { display: grid; place-items: center; }
+.viewer-frame img { grid-area: 1 / 1; }
+.viewer-frame .outgoing { position: absolute; max-width: 100%; }
+.viewer .actions { position: relative; }
 @media (prefers-reduced-motion: no-preference) {
-  #main > :not(.browse, .state, dialog), .browse > .grid, .browse > .state {
-    animation: page-in var(--motion-emphasis) var(--motion-out);
+  .enter-page { animation: page-in 200ms var(--motion-out); }
+  .arrive { animation: result-in 120ms var(--motion-ease); }
+  .browse .arrive { animation-duration: 140ms; }
+  .tab-line { transition: transform 180ms var(--motion-ease), width 180ms var(--motion-ease); }
+  .section-tabs a { transition: color 140ms; }
+  .just-read strong { animation: read-text 160ms ease-out; }
+  .just-read strong::before {
+    content: ''; display: inline-block; width: 0; height: 7px; border-radius: 50%; background: var(--price);
+    vertical-align: middle; animation: clear-dot 160ms var(--motion-ease);
   }
-  .filter-drawer {
-    transition: grid-template-rows var(--motion-smooth) var(--motion-ease), opacity var(--motion-normal);
+  .saved svg { animation: favorite-in 220ms var(--motion-ease); }
+  .progress .advance { position: relative; border-top-color: var(--line); }
+  .progress .advance::after {
+    content: ''; position: absolute; top: -4px; left: 0; height: 4px; width: 100%;
+    background: var(--brand); transform-origin: left; animation: advance 260ms var(--motion-ease);
   }
+  .filter-drawer { transition: grid-template-rows var(--motion-smooth) var(--motion-ease), opacity var(--motion-normal); }
   details[open] > :not(summary) { animation: content-in var(--motion-normal) var(--motion-ease); }
-  .photo--hero img, .viewer img { animation: photo-in var(--motion-smooth) var(--motion-ease); }
-  .viewer[open] { animation: viewer-in var(--motion-smooth) var(--motion-out); }
-  .viewer[open]::backdrop { animation: veil-in var(--motion-normal) var(--motion-ease); }
+  .photo-tile.arrive { animation-duration: 180ms; }
+  .photo--hero img:not(.outgoing), .viewer img.incoming { animation: photo-in 180ms var(--motion-ease); }
+  .outgoing.fading { animation: photo-out 180ms var(--motion-ease) both; }
+  .viewer { opacity: 0; scale: .98; transition: opacity 200ms, scale 200ms, display 200ms allow-discrete, overlay 200ms allow-discrete; }
+  .viewer[open] { opacity: 1; scale: 1; animation: viewer-in 200ms var(--motion-out); }
+  .viewer::backdrop { opacity: 0; transition: opacity 200ms, display 200ms allow-discrete, overlay 200ms allow-discrete; }
+  .viewer[open]::backdrop { opacity: 1; }
+  @starting-style { .viewer[open]::backdrop { opacity: 0; } }
+  dialog.dialog, dialog.dialog[open], dialog.dialog::backdrop { transition-duration: 200ms; }
+  .toast { animation-duration: 180ms; animation-fill-mode: backwards; transition-duration: 180ms; }
   .search { transition: box-shadow var(--motion-normal) var(--motion-ease); }
   .gallery__thumb { transition: border-color var(--motion-fast), scale var(--motion-fast); }
   .gallery__thumb:active { scale: .96; }
-  .site-nav a, .btn, .categories a, .profile-links a, .card__title, .toggle, .upload {
+  .site-nav a, .btn, .profile-links a, .card__title, .toggle, .upload {
     transition: color var(--motion-fast), background-color var(--motion-fast),
       border-color var(--motion-fast), translate var(--motion-instant);
   }
+  .categories a { transition: color 160ms, background-color 160ms; }
+  .card, .card .photo img { transition-duration: 200ms; }
   @media (hover: hover) {
-    .card:hover, .card:focus-visible { translate: 0 -3px; }
-    .profile-links a:hover { translate: 0 -2px; }
+    .card:hover, .card:focus-visible, .profile-links a:hover { translate: 0 -2px; }
   }
+  :root::view-transition-old(root), :root::view-transition-old(site-header) { animation: theme-out 160ms ease-out both; z-index: 1; }
+  :root::view-transition-new(root), :root::view-transition-new(site-header) { animation: none; mix-blend-mode: normal; }
 }
-@keyframes page-in { from { opacity: 0; translate: 0 12px; } }
+@keyframes theme-out { to { opacity: 0; } }
+@keyframes page-in { from { opacity: 0; translate: 0 4px; } }
+@keyframes result-in { from { opacity: .35; } }
+@keyframes favorite-in { 0% { scale: .88; } 55% { scale: 1.18; } 100% { scale: 1; } }
+@keyframes advance { from { transform: scaleX(0); } }
+@keyframes read-text { from { color: var(--ink); } }
+@keyframes clear-dot { from { width: 7px; margin-right: 8px; } to { opacity: 0; } }
+@keyframes photo-in { from { opacity: 0; } }
+@keyframes photo-out { to { opacity: 0; } }
+@keyframes viewer-in { from { opacity: 0; scale: .98; } }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition-property: none !important; animation-name: none !important; }
   .card:hover .photo img { scale: none; }
 }
-@keyframes photo-in { from { opacity: .25; scale: 1.025; } }
-@keyframes viewer-in { from { opacity: 0; scale: .94; } }
-@keyframes veil-in { from { opacity: 0; } }
