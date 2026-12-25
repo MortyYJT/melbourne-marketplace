@@ -3,16 +3,20 @@ package com.melbournemarketplace.app;
 import static com.melbournemarketplace.app.EmailDispatch.Outcome.*;
 import static com.melbournemarketplace.app.EmailDispatch.Verdict.*;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.melbournemarketplace.app.EmailDispatch.Proof;
 import com.melbournemarketplace.notification.EmailDeliveries;
 import com.melbournemarketplace.notification.EmailDeliveries.Candidate;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class EmailDispatchTests extends DraftHttpSupport {
@@ -170,5 +174,60 @@ class EmailDispatchTests extends DraftHttpSupport {
         assertThat(dispatch.finish(single, token, new Proof(single, 1, PERMANENT_REFUSAL, null)).outcome())
                 .isEqualTo(FAILED);
         assertThat(dispatch.claim(single).outcome()).isEqualTo(UNCHANGED);
+    }
+
+    // The recorder receives only a stable key and attempt number after the marker commits.
+    private final List<Proof> ledger = new ArrayList<>();
+
+    private Proof record(String key, int attempt) {
+        assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
+        assertThat(jdbc.queryForList("""
+                SELECT notification_id FROM email_deliveries WHERE batch_key=? AND status='SENDING'
+                    AND attempts=? AND last_error='HANDOFF' ORDER BY id FOR UPDATE NOWAIT
+                """, UUID.class, key, attempt)).isEqualTo(freezer.members(key));
+        var proof = new Proof(key, attempt, ACCEPTED, UUID.randomUUID());
+        ledger.add(proof);
+        return proof;
+    }
+
+    @Test
+    void failedCommitAfterAcceptanceRequiresLookupWithoutAnotherHandoff() {
+        var key = pair();
+        var token = dispatch.claim(key).token();
+        var marker = dispatch.mark(key, token);
+        assertThat(marker.outcome()).isEqualTo(MARKED);
+        var proof = record(key, marker.attempts());
+        jdbc.execute("""
+                CREATE FUNCTION refuse_acceptance() RETURNS trigger LANGUAGE plpgsql AS $$
+                BEGIN RAISE EXCEPTION 'Deferred rejection' USING ERRCODE='23514'; END $$;
+                CREATE CONSTRAINT TRIGGER refuse_acceptance AFTER UPDATE ON email_deliveries
+                DEFERRABLE INITIALLY DEFERRED FOR EACH ROW
+                WHEN (NEW.batch_key='%s' AND NEW.status='SENT') EXECUTE FUNCTION refuse_acceptance()
+                """.formatted(key));
+        try {
+            assertThatThrownBy(() -> dispatch.finish(key, token, proof))
+                    .isInstanceOf(DataIntegrityViolationException.class);
+        } finally {
+            jdbc.execute("DROP TRIGGER refuse_acceptance ON email_deliveries; DROP FUNCTION refuse_acceptance()");
+        }
+        assertThat(dispatch.inspect(key).status()).isEqualTo("SENDING");
+        assertThat(dispatch.finish(key, token, null).outcome()).isEqualTo(UNKNOWN);
+        assertThat(dispatch.reconcile(key, ledger).outcome()).isEqualTo(SENT);
+        assertThat(dispatch.reconcile(key, ledger).outcome()).isEqualTo(UNCHANGED);
+        assertThat(ledger).hasSize(1);
+        assertThat(dispatch.inspect(key).reference()).isEqualTo(proof.reference().toString());
+    }
+
+    @Test
+    void aLostLocalReplyCanBeCheckedWithoutRepeatingTheRecorderCall() {
+        var key = pair();
+        var token = dispatch.claim(key).token();
+        var marker = dispatch.mark(key, token);
+        assertThat(marker.outcome()).isEqualTo(MARKED);
+        var proof = record(key, marker.attempts());
+        dispatch.finish(key, token, proof);
+        assertThat(dispatch.inspect(key)).isEqualTo(new EmailDispatch.Snapshot("SENT", 1, proof.reference().toString()));
+        assertThat(dispatch.finish(key, token, proof).outcome()).isEqualTo(UNCHANGED);
+        assertThat(ledger).hasSize(1);
     }
 }
