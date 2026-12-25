@@ -28,7 +28,8 @@ final class ResendReceiver implements EmailReceiver {
         @Override
         public boolean matches(ConditionContext context, AnnotatedTypeMetadata metadata) {
             var env = context.getEnvironment();
-            return !env.getProperty("marketplace.email.token", "").isBlank()
+            return "resend".equals(env.getProperty("marketplace.email.provider", "resend"))
+                    && !env.getProperty("marketplace.email.token", "").isBlank()
                     && !env.getProperty("marketplace.email.from", "").isBlank();
         }
     }

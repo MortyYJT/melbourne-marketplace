@@ -141,20 +141,26 @@ The static preview needs none of these services.
 
 ### Optional email delivery
 
-The [Resend adapter](https://resend.com/docs/api-reference/emails/send-email)
-uses the existing authorized delivery queue and the recipient's account
-address. It sends a notification summary with a link to the inbox. Private
+QQ Mail SMTP and [Resend](https://resend.com/docs/api-reference/emails/send-email)
+use the existing authorized delivery queue and the recipient's account
+address. Each adapter sends a notification summary with a link to the inbox. Private
 contact values and negotiation messages are excluded. Supply configuration
 outside the checkout through the runtime environment.
 
 | Variable | Purpose |
 | --- | --- |
 | `MARKETPLACE_EMAIL_DRAIN_ENABLED` | Defaults to false. Explicitly enable only after checking pending deliveries. |
+| `MARKETPLACE_EMAIL_PROVIDER` | Choose `qq` for QQ SMTP or `resend` (default) |
+| `MARKETPLACE_EMAIL_QQ_ADDRESS` | Full QQ sender address, also used for SMTP login |
+| `MARKETPLACE_EMAIL_QQ_CODE` | Dedicated QQ Mail SMTP authorization code, supplied only at runtime |
 | `MARKETPLACE_EMAIL_TOKEN` | Resend API key with sending permission |
 | `MARKETPLACE_EMAIL_FROM` | Sender address on a verified Resend domain |
 
-Missing or blank credentials leave the transport inactive. Delivery uses the
-frozen queue key for idempotency. An ambiguous response remains UNKNOWN for
+Missing or blank credentials leave the selected transport inactive. The two
+providers use separate credentials. QQ uses implicit TLS on `smtp.qq.com:465`
+with certificate and hostname verification. After SMTP acceptance the stored
+reference identifies the submitted Message-ID. SMTP offers no idempotency key.
+Resend uses the frozen queue key for idempotency. An ambiguous response remains UNKNOWN for
 manual review because lookup by queue key is unavailable. Provider acceptance
 does not establish inbox delivery.
 
