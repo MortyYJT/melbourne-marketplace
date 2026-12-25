@@ -129,3 +129,22 @@ export async function retryWrite(write) {
     return write();
   }
 }
+
+export function remaining(deadline, now = Date.now()) {
+  const seconds = Math.ceil((deadline - now) / 1000);
+  if (seconds <= 0) return '已到期，请刷新';
+  const days = Math.floor(seconds / 86400);
+  const clock = [Math.floor(seconds / 3600) % 24, Math.floor(seconds / 60) % 60, seconds % 60]
+    .map(value => String(value).padStart(2, '0')).join(':');
+  return '剩余 ' + (days ? days + ' 天 ' : '') + clock;
+}
+
+export function purchaseAction(mode) {
+  return {FREE: '申请领取', FIXED: '申请购买', NEGOTIABLE: '提交出价'}[mode];
+}
+
+export function comparison(asking, proposed) {
+  if (asking === 0) return '免费领取';
+  if (asking === proposed) return '与标价相同';
+  return (asking > proposed ? '低于' : '高于') + '标价 A$' + dollars(Math.abs(asking - proposed));
+}
