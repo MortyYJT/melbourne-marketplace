@@ -8,6 +8,7 @@ import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
         "spring.flyway.schemas=long_cycle_scan",
@@ -73,6 +74,69 @@ class LongCycleScanTests extends ReservationHttpSupport {
                   AND t.contact_until IS NULL AND t.completed_at IS NULL AND l.active_trade_id IS NULL
                   AND l.sale_source IS NULL AND l.offline_reason='COMPLETION_TIMEOUT'
                 """, Integer.class, trade)).isOne();
+    }
+
+    @Test
+    void simultaneousListingAndOfferDeadlinesProduceOneEndFactPerParty(@Autowired TransactionTemplate tx)
+            throws Exception {
+        var item = publish();
+        var due = submit(item);
+        var open = api.expect(send(register(), item, "offers",
+                json.createObjectNode().put("amountCents", 100).put("expectedContentVersion", 1).toString(), fresh()), 201);
+        var live = UUID.fromString(open.get("offerId").asText());
+        tx.executeWithoutResult(status -> {
+            elapseOffer(due);
+            jdbc.update("""
+                    UPDATE listings SET published_at=now()-interval '30 days', expires_at=now()-interval '1 hour'
+                    WHERE id=?
+                    """, item);
+        });
+        await(() -> offline(item));
+        assertThat(expired(due)).isTrue();
+        assertThat(jdbc.queryForObject("SELECT status FROM offers WHERE id=?", String.class, live)).isEqualTo("CLOSED");
+        assertThat(jdbc.queryForObject("""
+                SELECT count(*)=3 AND count(DISTINCT (aggregate_id,payload->>'recipientId'))=3
+                    AND count(*) FILTER(WHERE aggregate_id=? AND payload->>'reason'='OFFER_EXPIRED')=2
+                    AND count(*) FILTER(WHERE aggregate_id=? AND payload->>'reason'='LISTING_EXPIRED')=1
+                FROM outbox WHERE event_type='OfferEnded' AND aggregate_id IN (?,?)
+                """, Boolean.class, due, live, due, live)).isTrue();
+    }
+
+    @Test
+    void deferredFailureCannotCommitTheListingOrItsFactsAndDoesNotStopTheNextPage() throws Exception {
+        var failed = publish();
+        var next = publish();
+        jdbc.execute("""
+                CREATE FUNCTION fail_offline() RETURNS trigger LANGUAGE plpgsql AS $$
+                BEGIN
+                  RAISE EXCEPTION 'test commit failure';
+                END $$
+                """);
+        try {
+            jdbc.execute("""
+                    CREATE CONSTRAINT TRIGGER offline_fault AFTER INSERT ON outbox
+                    DEFERRABLE INITIALLY DEFERRED FOR EACH ROW
+                    WHEN (NEW.aggregate_id='%s' AND NEW.event_type='ListingOfflined')
+                    EXECUTE FUNCTION fail_offline()
+                    """.formatted(failed));
+            elapseListing(failed);
+            elapseListing(next);
+            await(() -> offline(next));
+            assertThat(offline(failed)).isFalse();
+            assertThat(jdbc.queryForObject("SELECT status FROM reminder_jobs WHERE subject_id=?", String.class, failed))
+                    .isEqualTo("PENDING");
+            assertThat(offlinedEvents(failed)).isZero();
+        } finally {
+            jdbc.execute("DROP TRIGGER IF EXISTS offline_fault ON outbox");
+            jdbc.execute("DROP FUNCTION fail_offline()");
+        }
+        await(() -> offline(failed));
+        assertThat(offlinedEvents(failed)).isOne();
+    }
+
+    private int offlinedEvents(UUID item) {
+        return jdbc.queryForObject("SELECT count(*) FROM outbox WHERE event_type='ListingOfflined' AND aggregate_id=?",
+                Integer.class, item);
     }
 
     private UUID publish() throws Exception {
