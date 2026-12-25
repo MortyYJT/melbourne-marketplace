@@ -252,6 +252,10 @@ themeButton.onclick = () => {
   themeTransition?.skipTransition();
   if (document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
     themeTransition = document.startViewTransition(change);
+    // Skipping a pending snapshot rejects ready, but the requested theme still applies.
+    themeTransition.ready.catch(error => {
+      if (error.name !== 'AbortError') throw error;
+    });
   } else change();
 };
 systemDark.addEventListener('change', updateThemeButton);
@@ -1010,7 +1014,14 @@ async function render() {
     else view = await market(params);
     if (index !== serial) return;
     if (results && view.classList.contains('stream')) {
+      const last = new URLSearchParams(previous.dataset.url.split('?')[1]);
+      const searchChanged = group === 'market' && last.get('q') !== params.get('q');
+      const pageChanged = last.get('cursor') !== params.get('cursor');
       updateResults(results, view, previous.dataset.url === location.hash);
+      if (searchChanged || pageChanged) {
+        if (document.activeElement === document.body) main.focus({preventScroll:true});
+        window.scrollTo(0, 0);
+      }
       previous.dataset.url = location.hash;
       return;
     }

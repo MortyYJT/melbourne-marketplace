@@ -98,6 +98,7 @@ try {
   for (const colorScheme of ['dark', 'light']) {
     const page = await browser.newPage({colorScheme, viewport: {width: 1440, height: 968}});
     page.setDefaultTimeout(5000);
+    page.on('pageerror', error => failures.push([colorScheme, error.message]));
     await page.addInitScript(axe.source);
     await page.addInitScript(() => {
       window.motion = [];
@@ -121,6 +122,17 @@ try {
     await page.locator('#theme').click();
     await page.waitForFunction(mode => getComputedStyle(document.documentElement).colorScheme === mode, colorScheme);
     assert.equal(await scheme(), colorScheme);
+    await page.evaluate(() => {
+      for (let i = 0; i < 6; i++) document.querySelector('#theme').click();
+    });
+    await page.waitForFunction(mode => getComputedStyle(document.documentElement).colorScheme === mode, colorScheme);
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    await page.fill('[name=q]', 'a');
+    await page.click('.search button');
+    await page.getByText('“a” 的搜索结果').waitFor();
+    assert.equal(await page.evaluate(() => window.scrollY), 0);
+    await page.locator('.reset').click();
+    await page.getByText('全部商品', {exact:true}).waitFor();
     await page.locator('.toggle').click();
     await contrast(page, colorScheme + ' market');
     const drawer = page.locator('.filter-drawer');
