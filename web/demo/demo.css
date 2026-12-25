@@ -1,21 +1,41 @@
 :root {
-  --action: #00775b;
-  --action-hover: #005d49;
-  --mint: #e5f5ef;
-  --ink: #172b27;
-  --ink-2: #425550;
-  --ink-3: #61716d;
-  --panel: #f4f7f6;
-  --line: #e3eae7;
-  --line-2: #d9e2df;
-  --line-strong: #b8c8c3;
-  --price: #d8411e;
-  --focus: var(--action);
+  /* Older browsers keep the paired foregrounds and surfaces from tokens.css. */
+  --mint: var(--selected);
+  --price: var(--urgent);
+  --fixed-text: var(--ink-2);
+  --fixed-bg: var(--sunken);
+  --timer-text: var(--warn);
+  --timer-bg: var(--warn-soft);
   --font-ui: "Helvetica Neue", "PingFang SC", "Microsoft YaHei", sans-serif;
   --container: 1312px;
   --control-height: 40px;
   --r-control: 8px;
   --r-box: 14px;
+}
+/* Match the shared system and explicit theme selectors. Keep each pair together. */
+@supports (color: light-dark(black, white)) {
+  :root, :root:not([data-theme="light"]) {
+    --panel: light-dark(#f4f7f6, #101616);
+    --bg: light-dark(#ffffff, #1b2424);
+    --raised: light-dark(#ffffff, #253131);
+    --ink: light-dark(#172b27, #f1f6f4);
+    --ink-2: light-dark(#425550, #c9d7d3);
+    --ink-3: light-dark(#586964, #a8bbb5);
+    --line: light-dark(#e3eae7, #303e3c);
+    --line-2: light-dark(#d9e2df, #465854);
+    --line-strong: light-dark(#879893, #768d86);
+    --action: light-dark(#006e55, #79e3bf);
+    --action-hover: light-dark(#005d49, #a0f0d5);
+    --on-action: light-dark(#ffffff, #092c23);
+    --mint: light-dark(#e5f5ef, #183e35);
+    --price: light-dark(#c53b19, #ff9775);
+    --fixed-text: light-dark(#526172, #c7daf1);
+    --fixed-bg: light-dark(#f0f3f6, #2a394a);
+    --timer-text: light-dark(#a74120, #ffba8d);
+    --timer-bg: light-dark(#fff3eb, #472e22);
+    --urgent: light-dark(#b42323, #ff9994);
+    --focus: var(--action);
+  }
 }
 body { background: var(--panel); }
 #main { padding-block: 22px; overflow-wrap: anywhere; }
@@ -32,10 +52,9 @@ svg { flex-shrink: 0; }
 #search { flex: 1; min-width: 210px; }
 .search { display: flex; align-items: center; gap: 10px; border: 2px solid var(--action); border-radius: 12px; padding: 3px 3px 3px 15px; color: var(--ink-3); }
 .search:focus-within { box-shadow: 0 0 0 3px var(--mint); }
-.search .input { min-height: 35px; padding: 0; border: 0; outline: 0; font-size: 15px; }
+.search .input { background: transparent; min-height: 35px; padding: 0; border: 0; outline: 0; font-size: 15px; }
 .search .btn { min-height: 36px; padding-inline: 26px; font-size: 15px; }
-.btn { transition: background-color .14s; }
-.btn:disabled { cursor: default; }
+.btn:disabled { cursor: default; opacity: 1; background: var(--sunken); border-color: var(--line); color: var(--ink-2); }
 .input, .select, .field, .stack, .panel, .deal { min-width: 0; }
 .browse-tools { background: var(--bg); padding-inline: 22px; border-radius: var(--r-box); }
 .categories, .categories a, .filter-line, .filter-line .field, .toggle, .more, .price-range, .choice, .seller, .deadline {
@@ -53,6 +72,9 @@ svg { flex-shrink: 0; }
 .toggle, .refresh { background: none; border: 0; padding: 4px; font-size: 14px; cursor: pointer; color: var(--ink-2); }
 .toggle { margin-left: auto; }
 .toggle:hover, .refresh:hover, .toggle[aria-expanded="true"] { color: var(--action); }
+.filter-drawer { display: grid; grid-template-rows: 1fr; }
+.filter-drawer[inert] { grid-template-rows: 0fr; opacity: 0; }
+.filter-clip { overflow: hidden; }
 .more { border-top: 1px dashed var(--line-2); justify-content: space-between; }
 .more .field { display: flex; align-items: center; gap: 8px; }
 .price-range .input { max-width: 94px; }
@@ -63,7 +85,7 @@ svg { flex-shrink: 0; }
 .results .actions { gap: 14px; }
 .sample-heading { font-size: 18px; margin-block: 26px 14px; }
 .grid { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 20px 16px; }
-.card { background: var(--bg); animation: none; border: 0; transition: box-shadow .14s; }
+.card { background: var(--bg); animation: none; border: 0; transition: translate var(--motion-normal) var(--motion-ease), box-shadow var(--motion-normal) var(--motion-ease); }
 .card:hover { background: var(--bg); box-shadow: 0 4px 16px #12372914; }
 .card .photo { aspect-ratio: 1.19; }
 .card__body { padding: 12px 14px 13px; gap: 5px; flex: 1; }
@@ -73,12 +95,12 @@ svg { flex-shrink: 0; }
 .card__price { font-size: 22px; font-weight: 700; line-height: 1.45; color: var(--price); }
 .card__price.free { color: var(--action); }
 .mode { padding: 1px 6px; font-size: 12px; background: var(--mint); color: var(--action); border-radius: 5px; }
-.FIXED { color: #526172; background: #f0f3f6; }
+.FIXED { color: var(--fixed-text); background: var(--fixed-bg); }
 .card__meta { gap: 3px; align-self: end; font-size: 12px; flex-wrap: wrap; }
 .card__meta span { margin-left: auto; }
 .sample-mark, .count, .magnify { position: absolute; background: #122622ab; color: white; font-size: 12px; padding: 2px 8px; border-radius: 6px; }
 .sample-mark { top: 10px; left: 10px; }
-.card .badge { background: white; }
+.card .badge { background: var(--bg); }
 .crumbs { color: var(--ink-3); padding-block: 0; white-space: pre-wrap; }
 .detail { background: var(--bg); padding: 26px; border-radius: 18px; gap: 36px; }
 .gallery { gap: 12px; }
@@ -90,9 +112,11 @@ svg { flex-shrink: 0; }
 .gallery__thumb[aria-pressed='true'] { border-color: var(--action); }
 .viewer { background: transparent; border: 0; max-width: 95vw; max-height: 96vh; }
 .viewer::backdrop { background: #091512de; }
+.viewer .btn:hover { background: var(--mint); color: var(--action); }
 .viewer img { max-height: 80vh; margin: auto; }
 .viewer .actions { justify-content: center; margin-top: 14px; }
 .detail__right { gap: 18px; }
+.detail__right, .deal { animation: none; }
 .detail__title { font-size: 27px; line-height: 1.35; max-width: none; }
 .detail__price { color: var(--price); display: flex; align-items: center; gap: 12px; }
 .detail__price del { font-size: 14px; color: var(--ink-3); font-weight: 400; }
@@ -158,7 +182,7 @@ details[open] > summary { margin-bottom: 12px; }
 .progress li + li { margin-left: 4px; }
 .progress .done { border-color: var(--action); color: var(--action); }
 .progress .now { font-weight: 650; color: var(--ink); border-color: #ffce30; }
-.deadline { margin-left: auto; font-size: 14px; font-variant-numeric: tabular-nums; color: #a74120; background: #fff3eb; padding: 5px 10px; border-radius: 7px; }
+.deadline { margin-left: auto; font-size: 14px; font-variant-numeric: tabular-nums; color: var(--timer-text); background: var(--timer-bg); padding: 5px 10px; border-radius: 7px; }
 .closed, .deal .summary { padding: 14px; background: var(--panel); border-radius: 10px; }
 .summary .head { gap: 4px; }
 .summary a { color: var(--action); font-weight: 600; }
@@ -180,3 +204,36 @@ details[open] > summary { margin-bottom: 12px; }
   .profile-links { grid-template-columns: repeat(2, 1fr); }
   .preview-pane { position: static; }
 }
+
+/* Keep the masthead and category controls still when replacing results. */
+@media (prefers-reduced-motion: no-preference) {
+  #main > :not(.browse, .state, dialog), .browse > .grid, .browse > .state {
+    animation: page-in var(--motion-emphasis) var(--motion-out);
+  }
+  .filter-drawer {
+    transition: grid-template-rows var(--motion-smooth) var(--motion-ease), opacity var(--motion-normal);
+  }
+  details[open] > :not(summary) { animation: content-in var(--motion-normal) var(--motion-ease); }
+  .photo--hero img, .viewer img { animation: photo-in var(--motion-smooth) var(--motion-ease); }
+  .viewer[open] { animation: viewer-in var(--motion-smooth) var(--motion-out); }
+  .viewer[open]::backdrop { animation: veil-in var(--motion-normal) var(--motion-ease); }
+  .search { transition: box-shadow var(--motion-normal) var(--motion-ease); }
+  .gallery__thumb { transition: border-color var(--motion-fast), scale var(--motion-fast); }
+  .gallery__thumb:active { scale: .96; }
+  .site-nav a, .btn, .categories a, .profile-links a, .card__title, .toggle, .upload {
+    transition: color var(--motion-fast), background-color var(--motion-fast),
+      border-color var(--motion-fast), translate var(--motion-instant);
+  }
+  @media (hover: hover) {
+    .card:hover, .card:focus-visible { translate: 0 -3px; }
+    .profile-links a:hover { translate: 0 -2px; }
+  }
+}
+@keyframes page-in { from { opacity: 0; translate: 0 12px; } }
+@media (prefers-reduced-motion: reduce) {
+  .filter-drawer { transition-property: none; }
+  .card:hover .photo img { scale: none; }
+}
+@keyframes photo-in { from { opacity: .25; scale: 1.025; } }
+@keyframes viewer-in { from { opacity: 0; scale: .94; } }
+@keyframes veil-in { from { opacity: 0; } }

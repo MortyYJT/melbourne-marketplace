@@ -6,7 +6,13 @@ The v1 application pairs a Chinese desktop storefront with a Java 21 API.
 Melbourne students and residents can find nearby items, negotiate in AUD,
 arrange a handover and confirm completion. Payment takes place offline.
 
-![Campus marketplace with fictional items](docs/screenshots/campus-market.jpg)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/campus-market-dark.jpg">
+  <img alt="Campus marketplace with fictional items" src="docs/screenshots/campus-market.jpg">
+</picture>
+
+The storefront follows your system's light or dark appearance. Page changes,
+filters and photo browsing respect the reduced motion preference.
 
 ## Try the desktop preview
 
@@ -61,7 +67,12 @@ java -version
 node --test web/demo/*.test.mjs
 ```
 
-Use Node.js 22 or newer for the browser logic tests.
+Use Node.js 22 or newer for the browser logic tests. For an optional Chromium
+check of both themes, contrast and motion, start the static preview above.
+With `playwright-core` and `axe-core` installed, run
+`CHROMIUM_PATH=/path/to/chromium node scripts/tests/storefront.mjs`.
+You can also set `PW_MODULE` and `AXE_MODULE` to the installed module directories.
+
 The root reactor builds seven modules. Only `marketplace-app` produces a Spring
 Boot executable. Flyway migrations create 26 tables on a fresh database.
 The tests cover concurrent startup, cross-module rollback, account sessions
