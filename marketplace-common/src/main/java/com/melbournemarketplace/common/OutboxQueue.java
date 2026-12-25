@@ -45,12 +45,14 @@ interface OutboxQueue {
             """;
 
     // Writers initially set next_attempt_at to the deadline. After an attempt it gates retries.
+    // Expose the same upper bound on the pending index so future arrivals stay out of this scan.
     @Select("""
             SELECT event_id FROM outbox
             WHERE deliver_at>#{now} AND deliver_at<=#{through}
               AND ((status='SENDING' AND lease_until<=#{now})
-                OR (status='PENDING' AND (next_attempt_at IS NULL OR next_attempt_at<=#{now}
-                    OR (attempts=0 AND next_attempt_at=deliver_at))))
+                OR (status='PENDING' AND next_attempt_at IS NULL)
+                OR (status='PENDING' AND next_attempt_at<=#{through}
+                    AND (next_attempt_at<=#{now} OR (attempts=0 AND next_attempt_at=deliver_at))))
               AND
             """ + RESERVATION_TIMER + """
             ORDER BY deliver_at,event_id LIMIT #{limit} FOR UPDATE SKIP LOCKED
