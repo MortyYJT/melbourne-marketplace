@@ -98,12 +98,24 @@ public interface ReminderJobs {
 
     // A retained event must agree with the clock. The Inbox survives Outbox retention.
     @Select("""
-            SELECT EXISTS (SELECT FROM inbox WHERE consumer='reminder-v1' AND event_id=#{source}
-                              AND processed_at<=#{createdAt})
-              AND NOT EXISTS (SELECT FROM outbox WHERE event_id=#{source}
-                  AND (event_type,aggregate_type,aggregate_id,deliver_at,payload->>'node',payload->>'generation')
-                   IS DISTINCT FROM ('ReminderDue',#{job.subjectType},#{job.subjectId},#{job.dueAt},
-                                     #{job.node},#{job.generation}::text))
+            SELECT EXISTS (
+                SELECT FROM inbox i JOIN reminder_jobs j ON j.id=#{job.id}
+                WHERE i.consumer='reminder-v1' AND i.event_id=#{source}
+                  AND i.processed_at BETWEEN j.created_at AND #{createdAt}
+            ) AND NOT EXISTS (
+                SELECT FROM outbox WHERE event_id=#{source} AND (
+                    (event_type,aggregate_type,aggregate_id,deliver_at,payload->>'node',payload->>'generation',
+                     payload->>'subjectType',payload->>'subjectId')
+                    IS DISTINCT FROM ('ReminderDue',#{job.subjectType},#{job.subjectId},#{job.dueAt},
+                                      #{job.node},#{job.generation}::text,#{job.subjectType},#{job.subjectId}::text)
+                    OR CASE WHEN pg_input_is_valid(payload->>'dueAt','timestamptz')
+                            THEN (payload->>'dueAt')::timestamptz<>#{job.dueAt} ELSE true END
+                    OR CASE WHEN payload->>'validUntil' IS NULL THEN #{job.validUntil}::timestamptz IS NOT NULL
+                            WHEN pg_input_is_valid(payload->>'validUntil','timestamptz')
+                            THEN (payload->>'validUntil')::timestamptz IS DISTINCT FROM #{job.validUntil}
+                            ELSE true END
+                )
+            )
             """)
     boolean recorded(UUID source, Instant createdAt, Job job);
 }

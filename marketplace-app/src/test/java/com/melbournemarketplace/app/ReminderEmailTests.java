@@ -3,7 +3,10 @@ package com.melbournemarketplace.app;
 import static com.melbournemarketplace.app.EmailDispatch.Outcome.*;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.melbournemarketplace.common.Outbox;
 import com.melbournemarketplace.common.ReminderJobs;
+import com.melbournemarketplace.listing.ReservationListings;
+import com.melbournemarketplace.notification.ReminderNotifications;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -15,11 +18,14 @@ import org.springframework.boot.test.context.SpringBootTest;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class ReminderEmailTests extends ReservationHttpSupport {
     @Autowired ReminderJobs jobs;
+    @Autowired ReminderNotifications notices;
+    @Autowired Outbox events;
+    @Autowired ReservationListings stocks;
     @Autowired ReminderDispatch reminders;
     @Autowired EmailBatchFreezer freezer;
     @Autowired EmailDispatch email;
 
-    private List<String> trigger(UUID subject, String node, boolean message) throws Exception {
+    private List<String> trigger(UUID subject, String node, boolean message) {
         var job = jdbc.queryForObject("""
                 UPDATE reminder_jobs SET due_at=statement_timestamp(),next_attempt_at=statement_timestamp()
                 WHERE subject_id=? AND node=? RETURNING id
@@ -75,7 +81,7 @@ class ReminderEmailTests extends ReservationHttpSupport {
     }
 
     @Test
-    void missingProofIsNotAnInvalidation() throws Exception {
+    void missingProofIsNotAnInvalidation() {
         var key = trigger(trade, "RESERVATION_LAST_2H", true).getFirst();
         var token = email.claim(key).token();
         jdbc.update("""
@@ -84,5 +90,51 @@ class ReminderEmailTests extends ReservationHttpSupport {
                 """, key);
         assertThat(email.review(key, token).outcome()).isEqualTo(INVALID);
         assertThat(email.inspect(key)).isEqualTo(new EmailDispatch.Snapshot("SENDING", 0, null));
+    }
+
+    @Test
+    void aRetainedEventMustMatchTheOriginalCutoff() {
+        var key = trigger(trade, "RESERVATION_LAST_2H", true).getFirst();
+        var token = email.claim(key).token();
+        var source = notices.route(key).orElseThrow().source();
+        var job = jdbc.queryForObject("SELECT id FROM reminder_jobs WHERE subject_id=?", UUID.class, trade);
+        assertThat(events.reminderDue(source, job, 1, fresh())).isOne();
+        jdbc.update("""
+                UPDATE outbox SET payload=jsonb_set(payload,'{validUntil}',
+                   to_jsonb((payload->>'validUntil')::timestamptz+interval '1 microsecond')) WHERE event_id=?
+                """, source);
+        assertThat(email.review(key, token).outcome()).isEqualTo(INVALID);
+        jdbc.update("""
+                UPDATE outbox SET payload=jsonb_set(payload,'{validUntil}',
+                   to_jsonb((payload->>'validUntil')::timestamptz-interval '1 microsecond')) WHERE event_id=?
+                """, source);
+        assertThat(email.review(key, token).outcome()).isEqualTo(MARKED);
+    }
+
+    @Test
+    void swappingTwoRecordedEventIdsAfterRetentionDoesNotProveTheSource() throws Exception {
+        var key = trigger(trade, "RESERVATION_LAST_2H", true).getFirst();
+        var item = draft(valid());
+        api.expect(command(item, "publish", 1, fresh()), 200);
+        var other = trigger(item, "LISTING_LAST_3D", true).getFirst();
+        jdbc.update("UPDATE notifications SET event_id=? WHERE id=?::uuid",
+                notices.route(key).orElseThrow().source(), other);
+        assertThat(email.review(other, email.claim(other).token()).outcome()).isEqualTo(INVALID);
+    }
+
+    @Test
+    void eligibilityIncludesDueAndExcludesExpiryToTheMicrosecond() throws Exception {
+        var item = draft(valid());
+        api.expect(command(item, "publish", 1, fresh()), 200);
+        var key = trigger(item, "LISTING_LAST_3D", false).getFirst();
+        var notice = notices.route(key).orElseThrow();
+        var job = jobs.find(notice.source()).orElseThrow();
+        var check = new ReminderEmailReview.Review(notice, job, stocks.lock(item).orElseThrow(), null);
+        assertThat(check.eligible(job.dueAt().minusNanos(1000))).isFalse();
+        assertThat(check.eligible(job.dueAt())).isTrue();
+        assertThat(check.eligible(job.dueAt().plusNanos(1000))).isTrue();
+        assertThat(check.eligible(job.validUntil().minusNanos(1000))).isTrue();
+        assertThat(check.eligible(job.validUntil())).isFalse();
+        assertThat(check.eligible(job.validUntil().plusNanos(1000))).isFalse();
     }
 }
