@@ -39,7 +39,10 @@ python3 -m http.server 8000 --bind 127.0.0.1 --directory web
 
 Open [the local preview](http://127.0.0.1:8000/demo.html?preview).
 Search for `bike` or `自行车`, select a suburb and radius, or set a maximum
-price of zero to find free items. Open the sofa to try the [photo gallery](docs/screenshots/item.jpg).
+price of zero to find free items. The suburb picker in search, listing creation
+and account settings accepts place names, postcodes and common Chinese aliases.
+Try `3128` for suburbs sharing a postcode or `墨大` for Parkville. Use the arrow
+keys and Enter to choose, or Escape to keep your previous selection. Open the sofa to try the [photo gallery](docs/screenshots/item.jpg).
 The [publish editor](docs/screenshots/publish.jpg) supports cover selection,
 photo removal and a live preview using the same price labels as the catalog.
 Static preview mode skips session restoration and disables uploads and writes.
