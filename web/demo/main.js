@@ -1,3 +1,5 @@
+import {suburbField} from './suburb-picker.js';
+import {suburbIndex} from './suburbs.js';
 import {positionLine, positions, settle, swapPhoto, updateResults} from './motion.js';
 import {icon, themeButton} from './appearance.js';
 import {h, fill} from '../app/dom.js';
@@ -145,7 +147,7 @@ function profileForm() {
     await render();
   }, sectionHeading('user', '个人资料'),
   field('昵称', input('displayName', {value: user.displayName, autoComplete:'nickname'})),
-  field('默认区域', select('defaultSuburbId', user.defaultSuburbId ? suburbs : {'':'未设置', ...suburbs}, user.defaultSuburbId)),
+  suburbField('默认区域', 'defaultSuburbId', districts, user.defaultSuburbId, user.defaultSuburbId ? null : '未设置').field,
   note('发布商品时会自动填入默认区域，你可以随时调整。'),
   submit([icon('check'), '保存资料']));
 }
@@ -192,7 +194,7 @@ async function account() {
 const preview = new URLSearchParams(location.search).has('preview');
 const modes = {NEGOTIABLE: '可议价', FIXED: '一口价', FREE: '免费送'};
 
-let categories, browseCategories, suburbs, roots;
+let categories, browseCategories, suburbs, districts, roots;
 async function catalog() {
   if (categories) return;
   const [items, places] = preview ? [groups, areas] : await Promise.all([request('/categories'), request('/suburbs')]);
@@ -200,7 +202,8 @@ async function catalog() {
   const names = items.map(c => [c.id, c.nameZh + ' · ' + c.nameEn]);
   browseCategories = Object.fromEntries(names);
   categories = Object.fromEntries(names.filter((_, i) => items[i].parentId));
-  suburbs = Object.fromEntries(places.map(s => [s.id, s.name.replace(' (Vic.)', '') + ' ' + s.postcode]));
+  districts = suburbIndex(places);
+  suburbs = Object.fromEntries(districts.map(s => [s.id, s.label]));
 }
 
 function photo(image, alt = '') {
@@ -247,7 +250,8 @@ function filters() {
   const tabs = [{id:'', code:'grid', nameZh:'全部分类'}, ...roots];
   const money = name => input(name, {inputMode:'decimal', required:false, placeholder: name === 'minPrice' ? '最低价' : '最高价',
     'aria-label': name === 'minPrice' ? '最低价（澳元）' : '最高价（澳元）'});
-  const origin = select('suburb', {'':'全部区域', ...suburbs});
+  const area = suburbField('出发地', 'suburb', districts, '', '全部区域');
+  const origin = area.value;
   const radius = select('radiusMeters', {'':'不限距离', 2000:'2 km', 5000:'5 km', 10000:'10 km', 30000:'30 km'});
   const sorting = select('sort', {'':'默认排序', NEWEST:'最近发布', RELEVANCE:'相关度', PRICE_ASC:'价格从低到高',
     PRICE_DESC:'价格从高到低', DISTANCE:'离我最近'});
@@ -262,12 +266,13 @@ function filters() {
       checks('delivery', delivery), submit('应用筛选'))));
   drawer.inert = true;
   const panel = form('filter-form', apply,
-    box('filter-line', field('出发地', origin), field('范围', radius), field('排序', sorting),
+    box('filter-line', area.field, field('范围', radius), field('排序', sorting),
       h('button', {type:'button', class:'toggle', 'aria-expanded':String(!drawer.inert), onclick(event) {
         drawer.inert = !drawer.inert;
         event.currentTarget.setAttribute('aria-expanded', String(!drawer.inert));
       }}, icon('filter', 17), '更多筛选'),
       link('重置', 'market', 'reset')), drawer);
+  panel.updateOrigin = area.update;
   for (const control of [origin, radius, sorting]) {
     control.onchange = () => {
       if (control === origin && !origin.value) {
@@ -415,7 +420,7 @@ async function sell(id) {
       field('商品描述', h('textarea', {class:'input textarea', name:'description', value:item?.description || '',
         placeholder:'介绍尺寸、使用情况或需要留意的地方'})),
       box('row', field('分类', select('categoryId', categories, item?.categoryId)),
-        field('所在区域', select('suburbId', suburbs, item?.suburbId || user?.defaultSuburbId || cbd))),
+        suburbField('所在区域', 'suburbId', districts, item?.suburbId || user?.defaultSuburbId || cbd || districts[0]?.id).field),
       box('row', field('外观', select('appearance', wear, item?.appearance)),
         field('功能', select('functionStatus', functions, item?.functionStatus))),
       field('功能说明（功能异常时必填）', optional('functionNote')),
@@ -750,7 +755,8 @@ function syncFilters(view, params) {
   }
   const form = view.querySelector('.filter-form');
   form.querySelector('.reset').hidden = !params.size;
-  for (const name of ['category','suburb','radiusMeters','sort']) {
+  form.updateOrigin(params.get('suburb'));
+  for (const name of ['category','radiusMeters','sort']) {
     form.elements[name].value = params.get(name) || '';
   }
   for (const name of ['minPrice','maxPrice']) {

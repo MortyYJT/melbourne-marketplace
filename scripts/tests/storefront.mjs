@@ -28,7 +28,7 @@ async function checkProfile(page, colorScheme) {
     '/users/me': {displayName: '校园买家', email: 'buyer@example.invalid'},
     '/users/me/contacts': [{channel: 'WECHAT', value: 'campus-demo'}],
     '/users/me/risk': {count30Days: 1, threshold: 3},
-    '/suburbs': [], '/categories': [], '/notifications': {items: []}, '/favorites': {items: []}
+    '/suburbs': [{id:'local', name:'Parkville', postcode:'3052'}], '/categories': [], '/notifications': {items: []}, '/favorites': {items: []}
   };
   await page.route('**/api/v1/**', route => {
     const path = new URL(route.request().url()).pathname.slice('/api/v1'.length);
@@ -40,6 +40,11 @@ async function checkProfile(page, colorScheme) {
   await page.locator('.auth button').click();
   await page.locator('.profile').waitFor();
   await contrast(page, colorScheme + ' account');
+  await page.locator('.profile .suburb-trigger').click();
+  const region = page.getByRole('combobox', {name:'搜索地区'});
+  await region.fill('墨大');
+  await region.press('Enter');
+  assert.equal(await page.inputValue('[name=defaultSuburbId]'), 'local');
   const background = element => getComputedStyle(element).backgroundColor;
   const brand = await page.locator('.search .btn').evaluate(background);
   const saves = page.locator('.profile form button[type=submit]');
@@ -133,6 +138,23 @@ try {
     assert.equal(await page.evaluate(() => window.scrollY), 0);
     await page.locator('.reset').click();
     await page.getByText('全部商品', {exact:true}).waitFor();
+    const area = page.locator('.suburb-trigger');
+    const region = page.getByRole('combobox', {name:'搜索地区'});
+    await area.click();
+    assert.equal(await page.locator('.suburb-list [role=option]').count(), 8);
+    await region.fill('3128');
+    await contrast(page, colorScheme + ' region search');
+    await page.locator('.suburb-list [role=option]').filter({hasText:'Box Hill South'}).click();
+    await page.waitForURL(/suburb=/);
+    assert.match(await area.innerText(), /Box Hill South/);
+    await area.click();
+    await region.fill('not-a-suburb');
+    await region.press('Escape');
+    assert.match(await area.innerText(), /Box Hill South/);
+    await page.locator('.reset').click();
+    await page.waitForURL(/#market$/);
+    await page.locator(".reset").waitFor({state:"hidden"});
+    assert.equal(await area.innerText(), '全部区域');
     await page.locator('.toggle').click();
     await contrast(page, colorScheme + ' market');
     const drawer = page.locator('.filter-drawer');
@@ -156,6 +178,11 @@ try {
     await page.locator('a[href="#sell"]').click();
     await page.locator('.sell-preview').waitFor();
     await contrast(page, colorScheme + ' editor');
+    await area.click();
+    await region.fill('Carlton');
+    await region.press('ArrowDown');
+    await region.press('Enter');
+    assert.match(await page.locator('.sell-preview').innerText(), /Carlton North 3054/);
     await page.locator('[name=photo]').setInputFiles(['web/demo/photos/sofa.jpg', 'web/demo/photos/sofa-2.jpg']);
     await page.getByRole('button', {name: '设为封面'}).click();
     assert.equal(await page.locator('.sell-preview img').getAttribute('src'),
