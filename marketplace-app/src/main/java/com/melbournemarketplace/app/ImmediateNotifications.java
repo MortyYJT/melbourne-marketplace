@@ -13,7 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class ImmediateNotifications {
-    public enum Result { APPLIED, DUPLICATE, UNMATCHED }
+    public enum Result { APPLIED, DUPLICATE, IGNORED, INVALID, UNMATCHED }
 
     private final ObjectMapper json;
     private final NotificationRecipients recipients;
@@ -31,13 +31,24 @@ public class ImmediateNotifications {
     /** Both delivery paths pass the original envelope. Storage errors propagate so callers can retry. */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public Result deliver(String key, byte[] body) {
+        return deliver(key, null, body);
+    }
+
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public Result deliver(String key, String tag, byte[] body) {
         Fact fact;
         try {
             fact = EventEnvelope.fact(json, key, body);
         } catch (EventEnvelope.Invalid invalid) {
-            return Result.UNMATCHED;
+            return tag == null ? Result.UNMATCHED : Result.INVALID;
         }
+        if (tag != null && !tag.equals(fact.eventType())) return Result.INVALID;
         inbox.limitLockWait();
+        if (!recipients.consistent(fact)) return Result.UNMATCHED;
+        if ("ListingOfflined".equals(tag)) {
+            var reason = fact.payload().get("reason").asText();
+            if (reason.equals("SELLER") || reason.equals("COMPLETION_TIMEOUT")) return Result.IGNORED;
+        }
         var delivery = recipients.resolve(fact);
         if (delivery == null) return Result.UNMATCHED;
         if (inbox.record("immediate-v1", fact.eventId()) == 0) return Result.DUPLICATE;

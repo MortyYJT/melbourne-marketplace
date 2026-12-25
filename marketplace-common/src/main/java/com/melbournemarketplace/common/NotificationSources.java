@@ -11,9 +11,10 @@ public interface NotificationSources {
     // After retention, the original envelope and domain history remain sufficient for delivery.
     @Select("""
             SELECT NOT EXISTS (SELECT FROM outbox WHERE event_id=#{fact.eventId}
-                AND (event_type,aggregate_type,aggregate_id,aggregate_version,occurred_at,payload,schema_version)
+                AND (last_error='INVALID_ENVELOPE' OR deliver_at IS NOT NULL OR
+                     (event_type,aggregate_type,aggregate_id,aggregate_version,occurred_at,payload,schema_version)
                 IS DISTINCT FROM (#{fact.eventType},#{fact.aggregateType},#{fact.aggregateId},
-                                  #{fact.aggregateVersion},#{fact.occurredAt},#{payload}::jsonb,1))
+                                  #{fact.aggregateVersion},#{fact.occurredAt},#{payload}::jsonb,1)))
             """)
     boolean consistent(EventEnvelope.Fact fact, String payload);
 

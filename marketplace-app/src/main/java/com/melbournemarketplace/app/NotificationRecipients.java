@@ -33,9 +33,12 @@ final class NotificationRecipients {
         this.risks = risks;
     }
 
+    boolean consistent(Fact fact) {
+        return sources.consistent(fact, fact.payload().toString());
+    }
+
     // No match means no Inbox entry. A later delivery of the correct fact must remain possible.
     Delivery resolve(Fact fact) {
-        if (!sources.consistent(fact, fact.payload().toString())) return null;
         return switch (fact.eventType()) {
             case "OfferSubmitted", "OfferRoundAdded", "OfferEnded" -> offer(fact);
             case "ReservationCreated", "ReservationConfirmed", "ReservationEnded",
