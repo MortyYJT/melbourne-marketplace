@@ -8,6 +8,9 @@ import jakarta.mail.MessagingException;
 import jakarta.mail.SendFailedException;
 import jakarta.mail.Transport;
 import jakarta.mail.internet.InternetAddress;
+import jakarta.mail.internet.MimeMessage;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -60,6 +63,12 @@ class MailTransportTests {
         var receiver = new QqMailReceiver(users, "sender@example.org", "placeholder", "https://market.example");
         var envelope = new Envelope("event", 1, recipient, "N01", null, List.of(UUID.randomUUID()));
         var message = receiver.message(envelope);
+        var bytes = new ByteArrayOutputStream();
+        message.writeTo(bytes);
+        var received = new MimeMessage(message.getSession(), new ByteArrayInputStream(bytes.toByteArray()));
+        var sender = (InternetAddress) received.getFrom()[0];
+        assertThat(sender.getPersonal()).isEqualTo("墨尔本集市");
+        assertThat(sender.getAddress()).isEqualTo("sender@example.org");
         assertThat(message.getAllRecipients()).containsExactly(new InternetAddress(account.email()));
         assertThat(message.getContent().toString()).contains("https://market.example/#notifications")
                 .doesNotContain(recipient.toString(), account.displayName(), "placeholder");

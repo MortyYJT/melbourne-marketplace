@@ -10,6 +10,7 @@ import jakarta.mail.Session;
 import jakarta.mail.Transport;
 import jakarta.mail.internet.InternetAddress;
 import jakarta.mail.internet.MimeMessage;
+import java.io.UnsupportedEncodingException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Properties;
@@ -88,7 +89,13 @@ final class QqMailReceiver implements EmailReceiver {
     MimeMessage message(Envelope envelope) throws MessagingException {
         var recipient = users.account(envelope.recipient()).orElseThrow().email();
         var mail = new MimeMessage(session);
-        mail.setFrom(new InternetAddress(address, true));
+        var sender = new InternetAddress(address, true);
+        try {
+            sender.setPersonal("墨尔本集市", StandardCharsets.UTF_8.name());
+        } catch (UnsupportedEncodingException failure) {
+            throw new MessagingException("Cannot encode the sender name", failure);
+        }
+        mail.setFrom(sender);
         mail.setRecipient(Message.RecipientType.TO, new InternetAddress(recipient, true));
         String summary = NotificationView.summary(envelope.node());
         mail.setSubject("Melbourne Marketplace | " + summary, "UTF-8");
