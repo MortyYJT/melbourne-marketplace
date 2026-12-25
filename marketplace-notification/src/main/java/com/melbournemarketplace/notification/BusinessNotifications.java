@@ -27,14 +27,22 @@ public interface BusinessNotifications {
     @Insert("""
             INSERT INTO notifications(id,user_id,event_id,business_key,type,subject_id,payload)
             VALUES (#{notice.id},#{notice.user},#{notice.source},#{key},#{notice.node},#{notice.subject},
-                    jsonb_build_object('subjectType',#{notice.subjectType}::text,'actionId',#{notice.action}::text))
+                    jsonb_build_object('subjectType',#{notice.subjectType}::text,'actionId',#{notice.action}::text)
+                    || CASE WHEN #{notice.node} IN ('N01','N02')
+                            THEN jsonb_build_object('listingId',#{listing}::uuid,'windowMicros',#{windowMicros}::bigint)
+                            ELSE '{}'::jsonb END)
             ON CONFLICT (user_id,business_key) DO NOTHING
             """)
-    int record(Notice notice, String key);
+    int record(Notice notice, String key, UUID listing, long windowMicros);
 
     @Insert("""
             INSERT INTO email_deliveries(id,notification_id,status,next_attempt_at)
-            VALUES (#{id},#{notification},'PENDING',clock_timestamp())
+            SELECT #{id},id,'PENDING',
+                   CASE WHEN type IN ('N01','N02') THEN date_bin(width,created_at,timestamptz 'epoch') + width
+                        ELSE clock_timestamp() END
+            FROM notifications
+            CROSS JOIN LATERAL (SELECT ((payload->>'windowMicros') || ' microseconds')::interval AS width) w
+            WHERE id=#{notification}
             """)
     void queueEmail(UUID id, UUID notification);
 }

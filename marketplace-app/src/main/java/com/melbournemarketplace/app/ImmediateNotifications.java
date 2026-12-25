@@ -7,6 +7,9 @@ import com.melbournemarketplace.common.Ids;
 import com.melbournemarketplace.common.Inbox;
 import com.melbournemarketplace.notification.BusinessNotifications;
 import com.melbournemarketplace.notification.BusinessNotifications.Notice;
+import java.time.Duration;
+import java.time.temporal.ChronoUnit;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -19,9 +22,15 @@ public class ImmediateNotifications {
     private final NotificationRecipients recipients;
     private final Inbox inbox;
     private final BusinessNotifications notifications;
+    private final long windowMicros;
 
     ImmediateNotifications(ObjectMapper json, NotificationRecipients recipients, Inbox inbox,
-                           BusinessNotifications notifications) {
+                           BusinessNotifications notifications,
+                           @Value("${marketplace.email.batch-window:120s}") Duration window) {
+        if (!window.isPositive() || window.getNano() % 1_000 != 0) {
+            throw new IllegalArgumentException("Use a positive email batch window in whole microseconds.");
+        }
+        this.windowMicros = window.dividedBy(ChronoUnit.MICROS.getDuration());
         this.json = json;
         this.recipients = recipients;
         this.inbox = inbox;
@@ -57,7 +66,7 @@ public class ImmediateNotifications {
         for (var user : delivery.users().stream().sorted().toList()) {
             var notice = new Notice(Ids.newId(), user, fact.eventId(), fact.aggregateType(), fact.aggregateId(),
                     delivery.node(), delivery.actionId());
-            if (notifications.record(notice, notice.businessKey()) == 0) continue;
+            if (notifications.record(notice, notice.businessKey(), delivery.listing(), windowMicros) == 0) continue;
             if (delivery.node().email) notifications.queueEmail(Ids.newId(), notice.id());
             result = Result.APPLIED;
         }

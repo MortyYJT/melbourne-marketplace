@@ -18,7 +18,11 @@ import org.springframework.stereotype.Component;
 
 @Component
 final class NotificationRecipients {
-    record Delivery(Node node, String actionId, List<UUID> users) {}
+    record Delivery(Node node, String actionId, List<UUID> users, UUID listing) {
+        Delivery(Node node, String actionId, List<UUID> users) {
+            this(node, actionId, users, null);
+        }
+    }
 
     private final NotificationHistory history;
     private final OfflineHistory listings;
@@ -74,7 +78,7 @@ final class NotificationRecipients {
                 default -> null;
             };
         }
-        return node == null ? null : new Delivery(node, Long.toString(round), List.of(recipient));
+        return node == null ? null : new Delivery(node, Long.toString(round), List.of(recipient), offer.listing());
     }
 
     private Node ended(Offer offer, UUID recipient, String reason) {
