@@ -45,7 +45,9 @@ public class ReminderDispatch {
         this.notifications = notifications;
     }
 
+    /** Retry an early or busy delivery. Unexpected storage errors propagate after rollback. */
     public Result deliver(ReminderDue signal) {
+        if (signal.eventId() == null) return Result.UNMATCHED;
         return jobs.findSignal(signal).filter(job -> job.signal(signal.eventId()).equals(signal))
                 .map(job -> dispatch(job, signal.eventId())).orElse(Result.UNMATCHED);
     }

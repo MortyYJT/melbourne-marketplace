@@ -1,15 +1,22 @@
 package com.melbournemarketplace.app;
 
-import static com.melbournemarketplace.app.ReminderDispatch.Result.*;
+import static com.melbournemarketplace.app.ReminderDispatch.Result.HANDLED;
+import static com.melbournemarketplace.app.ReminderDispatch.Result.RETRY;
+import static com.melbournemarketplace.app.ReminderDispatch.Result.SKIPPED;
+import static com.melbournemarketplace.app.ReminderDispatch.Result.TRIGGERED;
+import static com.melbournemarketplace.app.ReminderDispatch.Result.UNMATCHED;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.melbournemarketplace.common.ReminderDue;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.transaction.TransactionSystemException;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class ReminderDispatchTests extends ReservationHttpSupport {
@@ -47,7 +54,7 @@ class ReminderDispatchTests extends ReservationHttpSupport {
         var three = job(trade, "RESERVED_DAY_3");
         var seven = job(trade, "RESERVED_DAY_7");
         jdbc.update("DELETE FROM outbox WHERE aggregate_id=? AND event_type='ReminderDue'", trade);
-        for (var id : new UUID[]{three, seven}) {
+        for (var id : List.of(three, seven)) {
             makeDue(id);
             assertThat(dispatch.scan(id)).isEqualTo(TRIGGERED);
             assertThat(dispatch.scan(id)).isEqualTo(HANDLED);
@@ -96,6 +103,88 @@ class ReminderDispatchTests extends ReservationHttpSupport {
                 """, Integer.class, item, owner)).isOne();
     }
 
+    @Test
+    void aMissingEventIdCannotFallThroughToTheScanSource() {
+        var id = job(trade, "RESERVATION_LAST_2H");
+        makeDue(id);
+        assertThat(dispatch.deliver(signal(id, null))).isEqualTo(UNMATCHED);
+        assertThat(records(trade)).isZero();
+    }
+
+    @Test
+    void liveLeasesAndFutureRetryTimesDeferConsumptionWithoutTakingTheKey() {
+        var id = job(trade, "RESERVATION_LAST_2H");
+        makeDue(id);
+        var event = signal(id, UUID.randomUUID());
+        jdbc.update("""
+                UPDATE reminder_jobs SET status='PROCESSING',lease_owner=?,lease_until=now()+interval '1 minute'
+                WHERE id=?
+                """, UUID.randomUUID(), id);
+        assertThat(dispatch.deliver(event)).isEqualTo(RETRY);
+        assertThat(dispatch.scan(id)).isEqualTo(RETRY);
+        jdbc.update("""
+                UPDATE reminder_jobs SET lease_until=now()-interval '1 minute',
+                  next_attempt_at=now()+interval '1 minute' WHERE id=?
+                """, id);
+        assertThat(dispatch.deliver(event)).isEqualTo(RETRY);
+        assertThat(inbox(event)).isZero();
+        jdbc.update("UPDATE reminder_jobs SET next_attempt_at=now() WHERE id=?", id);
+        assertThat(dispatch.deliver(event)).isEqualTo(TRIGGERED);
+        assertThat(jdbc.queryForObject("""
+                SELECT lease_owner IS NULL AND lease_until IS NULL AND next_attempt_at IS NULL
+                FROM reminder_jobs WHERE id=?
+                """, Boolean.class, id)).isTrue();
+    }
+
+    @Test
+    void aNonRetiredJobStillRequiresTheOriginalReservationPhase() throws Exception {
+        var id = job(trade, "RESERVATION_LAST_2H");
+        api.expect(confirm(buyer, request("PHONE"), fresh()), 200);
+        jdbc.update("UPDATE reminder_jobs SET status='PENDING' WHERE id=?", id);
+        makeDue(id);
+        assertThat(dispatch.scan(id)).isEqualTo(SKIPPED);
+        assertThat(dispatch.scan(id)).isEqualTo(HANDLED);
+        assertThat(records(trade)).isZero();
+    }
+
+    @Test
+    void aDeferredEmailFailureRollsBackTheEntirePairAndInbox() throws Exception {
+        api.expect(confirm(buyer, request("PHONE"), fresh()), 200);
+        var id = job(trade, "RESERVED_DAY_7");
+        makeDue(id);
+        var event = signal(id, UUID.randomUUID());
+        jdbc.execute("""
+                CREATE FUNCTION fail_seller_email() RETURNS trigger LANGUAGE plpgsql AS $$
+                BEGIN
+                  IF EXISTS (SELECT FROM notifications WHERE id=NEW.notification_id
+                             AND user_id='%s' AND subject_id='%s') THEN
+                    RAISE EXCEPTION 'test email commit failure';
+                  END IF;
+                  RETURN NEW;
+                END $$
+                """.formatted(owner, trade));
+        try {
+            jdbc.execute("""
+                    CREATE CONSTRAINT TRIGGER reminder_failure AFTER INSERT ON email_deliveries
+                    DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION fail_seller_email()
+                    """);
+            assertThatThrownBy(() -> dispatch.deliver(event)).isInstanceOf(TransactionSystemException.class);
+            assertThat(inbox(event)).isZero();
+            assertThat(records(trade)).isZero();
+            assertThat(jdbc.queryForObject("SELECT status FROM reminder_jobs WHERE id=?", String.class, id))
+                    .isEqualTo("PENDING");
+        } finally {
+            jdbc.execute("DROP TRIGGER IF EXISTS reminder_failure ON email_deliveries");
+            jdbc.execute("DROP FUNCTION fail_seller_email()");
+        }
+        assertThat(dispatch.deliver(event)).isEqualTo(TRIGGERED);
+        assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM notifications n JOIN email_deliveries e ON e.notification_id=n.id
+                JOIN reminder_jobs j ON j.id=? JOIN inbox i ON i.event_id=n.event_id
+                WHERE n.event_id=? AND n.xmin=e.xmin AND n.xmin=j.xmin AND n.xmin=i.xmin
+                """, Integer.class, id, event.eventId())).isEqualTo(2);
+    }
+
     private int records(UUID subject) {
         return jdbc.queryForObject("SELECT count(*) FROM notifications WHERE subject_id=?", Integer.class, subject);
     }
@@ -117,6 +206,7 @@ class ReminderDispatchTests extends ReservationHttpSupport {
         return jdbc.queryForObject("""
                 SELECT subject_type,subject_id,node,generation,due_at,valid_until FROM reminder_jobs WHERE id=?
                 """, (row, index) -> new ReminderDue(event, row.getString(1), row.getObject(2, UUID.class),
-                row.getString(3), row.getLong(4), row.getTimestamp(5).toInstant(), row.getTimestamp(6).toInstant()), id);
+                row.getString(3), row.getLong(4), row.getTimestamp(5).toInstant(),
+                row.getTimestamp(6) == null ? null : row.getTimestamp(6).toInstant()), id);
     }
 }
