@@ -1,0 +1,149 @@
+package com.melbournemarketplace.common;
+
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.melbournemarketplace.common.OutboxQueue.Claim;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.format.DateTimeParseException;
+import java.util.Set;
+
+final class EventEnvelope {
+    static final class Invalid extends RuntimeException {}
+
+    static String encode(ObjectMapper json, Claim claim) {
+        require(claim.schemaVersion() == 1 && claim.correlationId().matches("[A-Za-z0-9._-]{1,64}"));
+        try {
+            var payload = json.readTree(claim.payload());
+            require(payload.isObject());
+            var root = json.createObjectNode()
+                    .put("eventId", claim.eventId().toString())
+                    .put("eventType", claim.eventType())
+                    .put("schemaVersion", claim.schemaVersion())
+                    .put("aggregateType", claim.aggregateType())
+                    .put("aggregateId", claim.aggregateId().toString())
+                    .put("aggregateVersion", claim.aggregateVersion())
+                    .put("occurredAt", claim.occurredAt().toString())
+                    .put("correlationId", claim.correlationId());
+            validate(claim, payload, root);
+            require(root.has("dueAt") == (claim.deliverAt() != null));
+            root.set("payload", payload);
+            return json.writeValueAsString(root);
+        } catch (JsonProcessingException | DateTimeParseException invalid) {
+            throw new Invalid();
+        }
+    }
+
+    // Only the public event fields may leave the outbox. Free text stays in the business tables.
+    private static void validate(Claim claim, JsonNode p, ObjectNode root) {
+        switch (claim.eventType()) {
+            case "ListingChanged", "ListingOfflined", "ListingRenewed" -> {
+                fields(p, "listingId", "contentVersion", "readVersion", "expiryGeneration", "reason");
+                identity(claim, "LISTING", p, "listingId");
+                number(p, "contentVersion");
+                require(number(p, "readVersion") == claim.aggregateVersion());
+                number(p, "expiryGeneration");
+                code(p, "reason");
+            }
+            case "OfferSubmitted", "OfferRoundAdded", "OfferEnded" -> {
+                fields(p, "offerId", "recipientId", "round", "action", "reason");
+                identity(claim, "OFFER", p, "offerId");
+                uuid(p, "recipientId");
+                number(p, "round");
+                code(p, "action");
+                if (p.has("reason")) code(p, "reason");
+            }
+            case "ReservationCreated", "ReservationConfirmed", "ReservationEnded" -> {
+                fields(p, "tradeId", "listingId", "version", "status", "reason");
+                identity(claim, "TRADE", p, "tradeId");
+                uuid(p, "listingId");
+                require(number(p, "version") == claim.aggregateVersion());
+                switch (claim.eventType()) {
+                    case "ReservationCreated" -> oneOf(p, "status", "PENDING_CONFIRMATION");
+                    case "ReservationConfirmed" -> oneOf(p, "status", "RESERVED");
+                    default -> oneOf(p, "status", "CANCELLED", "EXPIRED");
+                }
+                if (p.has("reason")) code(p, "reason");
+            }
+            case "CompletionReported", "TradeCompleted", "CompletionClosed" -> {
+                fields(p, "tradeId", "version", "actorRole", "completionDueAt");
+                identity(claim, "TRADE", p, "tradeId");
+                require(number(p, "version") == claim.aggregateVersion());
+                oneOf(p, "actorRole", "BUYER", "SELLER", "SYSTEM");
+                if (p.has("completionDueAt")) time(p, "completionDueAt");
+            }
+            case "RiskFlagStarted", "RiskFlagEnded" -> {
+                fields(p, "userId", "periodId", "action");
+                identity(claim, "RISK", p, "userId");
+                uuid(p, "periodId");
+                oneOf(p, "action", claim.eventType().equals("RiskFlagStarted") ? "START" : "END");
+            }
+            case "ReservationExpiryCheck" -> {
+                fields(p, "tradeId", "listingId", "expectedVersion", "dueAt");
+                identity(claim, "TRADE", p, "tradeId");
+                uuid(p, "listingId");
+                timed(claim, p, root, "RESERVATION_EXPIRE", number(p, "expectedVersion"));
+            }
+            case "ReminderDue" -> {
+                fields(p, "subjectType", "subjectId", "node", "generation", "dueAt", "validUntil");
+                var type = oneOf(p, "subjectType", "LISTING", "TRADE");
+                identity(claim, type, p, "subjectId");
+                var node = type.equals("LISTING") ? oneOf(p, "node", "LISTING_LAST_3D")
+                        : oneOf(p, "node", "RESERVATION_LAST_2H", "RESERVED_DAY_3", "RESERVED_DAY_7", "COMPLETION_LAST_24H");
+                if (p.has("validUntil")) time(p, "validUntil");
+                timed(claim, p, root, node, number(p, "generation"));
+            }
+            default -> throw new Invalid();
+        }
+    }
+
+    private static void timed(Claim claim, JsonNode p, ObjectNode root, String node, long generation) {
+        require(time(p, "dueAt").equals(claim.deliverAt()));
+        // PostgreSQL can encode the same instant with different offsets. Preserve the producer's string.
+        root.put("node", node).put("generation", generation).set("dueAt", p.get("dueAt"));
+    }
+
+    private static void identity(Claim claim, String type, JsonNode p, String field) {
+        require(type.equals(claim.aggregateType()) && claim.aggregateId().toString().equalsIgnoreCase(uuid(p, field)));
+    }
+
+    private static void fields(JsonNode p, String... names) {
+        var allowed = Set.of(names);
+        for (var field : p.properties()) require(allowed.contains(field.getKey()));
+    }
+
+    private static String uuid(JsonNode p, String field) {
+        var value = p.path(field).asText();
+        require(value.matches("(?i)[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}"));
+        return value;
+    }
+
+    private static long number(JsonNode p, String field) {
+        var value = p.path(field);
+        require(value.isIntegralNumber() && value.canConvertToLong() && value.longValue() > 0);
+        return value.longValue();
+    }
+
+    private static void code(JsonNode p, String field) {
+        var value = p.path(field);
+        require(value.isTextual() && value.textValue().matches("[A-Za-z][A-Za-z0-9_]{0,63}"));
+    }
+
+    private static String oneOf(JsonNode p, String field, String... choices) {
+        var value = p.path(field).asText();
+        require(Set.of(choices).contains(value));
+        return value;
+    }
+
+    private static Instant time(JsonNode p, String field) {
+        var value = p.path(field).asText();
+        require(value.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})"));
+        return OffsetDateTime.parse(value).toInstant();
+    }
+
+    private static void require(boolean valid) {
+        if (!valid) throw new Invalid();
+    }
+}
