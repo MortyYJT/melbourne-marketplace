@@ -9,6 +9,7 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -74,7 +75,9 @@ class OutboxObservationsTests extends AppInfrastructure {
         events.listingEvent(UUID.randomUUID(), UUID.randomUUID(), 1, 2, 1, "ListingChanged", "EDITED", "trace");
         assertThat(current().ready()).isOne();
         assertThat(sender.dispatch(1, body -> {
-            var claimed = current();
+            // Dispatch has a Spring synchronization scope. Observe its committed claim independently.
+            assertThat(observations.sample().state()).isEqualTo(State.IN_TRANSACTION);
+            var claimed = CompletableFuture.supplyAsync(this::current).join();
             assertThat(claimed.activeLeases()).isOne();
             assertThat(claimed.pending()).isZero();
             assertThat(claimed.overdue()).isOne();
