@@ -2,6 +2,7 @@ package com.melbournemarketplace.common;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.melbournemarketplace.common.OutboxQueue.Claim;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -39,6 +40,18 @@ public class OutboxSender {
     public interface Transport {
         /** Return true only for an acknowledged delivery. A lost reply can cause redelivery. */
         boolean send(String envelope);
+    }
+
+    public record Delivery(UUID eventId, String eventType, String envelope, Instant timerTarget) {}
+
+    @FunctionalInterface
+    public interface BrokerTransport {
+        boolean send(Delivery delivery);
+    }
+
+    @Transactional(propagation = Propagation.NEVER)
+    public Batch dispatchWithTimers(int limit, int lookaheadSeconds, BrokerTransport broker) {
+        return dispatch(limit, body -> broker.send(new Delivery(null, null, body, null)));
     }
 
     private enum Result { SENT, PENDING, FAILED, STALE }
