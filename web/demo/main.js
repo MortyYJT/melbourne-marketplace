@@ -252,20 +252,19 @@ function filters(params) {
     if (current('source')) query.set('source', current('source'));
     go(marketRoute(query, {}));
   };
-  const panel = form('filter-form', apply,
-    box('filter-line', field([icon('location', 16), '出发地'], origin), field('范围', radius), field('排序', sorting),
-      h('button', {type:'button', class:'toggle', 'aria-expanded':'false', onclick(event) {
-        const more = panel.querySelector('.more');
-        more.hidden = !more.hidden;
-        event.currentTarget.setAttribute('aria-expanded', String(!more.hidden));
-      }}, icon('filter', 17), '更多筛选'),
-      params.size > 0 && link('重置', 'market', 'reset')),
+  const drawer = box('filter-drawer', box('filter-clip',
     box('more', field('细分类', select('category', {'':'全部分类', ...browseCategories}, category)),
       box('price-range', 'A$', money('minPrice'), '–', money('maxPrice')),
-      checks('delivery', delivery, params.getAll('delivery')), submit('应用筛选')));
-  panel.querySelector('.more').hidden = !['delivery','maxPriceCents','minPriceCents'].some(key => params.has(key))
+      checks('delivery', delivery, params.getAll('delivery')), submit('应用筛选'))));
+  drawer.inert = !['delivery','maxPriceCents','minPriceCents'].some(key => params.has(key))
     && (!category || roots.some(r => r.id === category));
-  panel.querySelector('.toggle').setAttribute('aria-expanded', String(!panel.querySelector('.more').hidden));
+  const panel = form('filter-form', apply,
+    box('filter-line', field([icon('location', 16), '出发地'], origin), field('范围', radius), field('排序', sorting),
+      h('button', {type:'button', class:'toggle', 'aria-expanded':String(!drawer.inert), onclick(event) {
+        drawer.inert = !drawer.inert;
+        event.currentTarget.setAttribute('aria-expanded', String(!drawer.inert));
+      }}, icon('filter', 17), '更多筛选'),
+      params.size > 0 && link('重置', 'market', 'reset')), drawer);
   for (const control of [origin, radius, sorting]) {
     control.onchange = () => {
       if (control === origin && !origin.value) {
@@ -502,16 +501,16 @@ function gallery(images, name) {
     }
   }
   function expand() {
-    const large = h('img', {src:images[index].url, alt:name});
+    const large = () => h('img', {src:images[index].url, alt:name});
     function step(delta) {
       show(index + delta);
-      large.src = images[index].url;
+      dialog.querySelector('img').replaceWith(large());
     }
     const dialog = h('dialog', {class:'viewer', 'aria-label':'浏览商品图片', onclose:() => dialog.remove(),
       onkeydown(event) {
         if (event.key === 'ArrowLeft') step(-1);
         if (event.key === 'ArrowRight') step(1);
-      }}, large, box('actions', images.length > 1 && [button('上一张', () => step(-1)), button('下一张', () => step(1))],
+      }}, large(), box('actions', images.length > 1 && [button('上一张', () => step(-1)), button('下一张', () => step(1))],
       button('关闭', () => dialog.close())));
     main.append(dialog);
     dialog.showModal();
