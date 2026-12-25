@@ -2,13 +2,16 @@ package com.melbournemarketplace.app;
 
 import com.melbournemarketplace.common.EventEnvelope.Fact;
 import com.melbournemarketplace.common.NotificationSources;
+import com.melbournemarketplace.common.NotificationSources.Clock;
 import com.melbournemarketplace.listing.OfflineHistory;
 import com.melbournemarketplace.notification.BusinessNotifications.Node;
 import com.melbournemarketplace.trade.NotificationHistory;
 import com.melbournemarketplace.trade.NotificationHistory.Offer;
 import com.melbournemarketplace.trade.NotificationHistory.Transition;
 import com.melbournemarketplace.user.RiskHistory;
+import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
@@ -95,13 +98,14 @@ final class NotificationRecipients {
             };
         }
         var offline = listings.currentReason(offer.listing(), at);
-        var clock = sources.listingClock(offer.listing(), at);
-        if (offline == null && clock != null && (end == null || clock.createdAt().isAfter(end.endedAt()))) {
+        if (offline == null) {
+            var clock = listingClock(offer.listing(), at, end);
+            if (clock == null) return null;
             offline = at.isBefore(clock.expiresAt()) ? "SELLER" : "EXPIRED";
         }
         return switch (reason) {
-            case "LISTING_EXPIRED" -> offline == null || offline.equals("EXPIRED") ? Node.N22 : null;
-            case "LISTING_UNPUBLISHED" -> offline == null || offline.equals("SELLER") ? Node.N22 : null;
+            case "LISTING_EXPIRED" -> offline.equals("EXPIRED") ? Node.N22 : null;
+            case "LISTING_UNPUBLISHED" -> offline.equals("SELLER") ? Node.N22 : null;
             default -> null;
         };
     }
@@ -167,11 +171,18 @@ final class NotificationRecipients {
         if (seller == null) return null;
         var end = history.lastEnd(fact.aggregateId(), fact.occurredAt());
         if (end != null && end.endedAt().equals(fact.occurredAt())) return null;
-        var clock = sources.listingClock(fact.aggregateId(), fact.occurredAt());
-        // A reservation release already inside the lead window resumes without a new reminder.
-        if (clock != null && (end == null || clock.createdAt().isAfter(end.endedAt()))
-                && (clock.generation() != generation || clock.expiresAt().isAfter(fact.occurredAt()))) return null;
+        var clock = listingClock(fact.aggregateId(), fact.occurredAt(), end);
+        if (clock == null || clock.generation() != generation || clock.expiresAt().isAfter(fact.occurredAt())) return null;
         return new Delivery(Node.N21, Long.toString(generation), List.of(seller));
+    }
+
+    private Clock listingClock(UUID listing, Instant at, NotificationHistory.End end) {
+        var clock = sources.listingClock(listing, at);
+        if (clock == null || end == null || clock.createdAt().isAfter(end.endedAt())) return clock;
+        // A release inside the lead window creates no reminder. Restore the elapsed pauses from history.
+        var paused = history.pauses(listing, clock.createdAt(), at);
+        return new Clock(clock.generation() + paused.generations(), clock.createdAt(),
+                clock.expiresAt().plus(paused.micros(), ChronoUnit.MICROS));
     }
 
     private Delivery risk(Fact fact) {

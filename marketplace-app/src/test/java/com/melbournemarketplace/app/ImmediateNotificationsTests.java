@@ -188,4 +188,25 @@ class ImmediateNotificationsTests extends ReservationHttpSupport {
         assertThat(jdbc.queryForObject("SELECT type FROM notifications WHERE event_id=?", String.class, id(closed)))
                 .isEqualTo("N22");
     }
+
+    @Test
+    void aReleaseInsideTheReminderWindowKeepsTheOriginalClockEvidence() throws Exception {
+        // The selected reservation has one hour left on the listing, below the three-day reminder lead.
+        jdbc.update("UPDATE listings SET remaining_us=3600000000 WHERE id=?", listing);
+        jdbc.update("""
+                UPDATE reminder_jobs SET valid_until=t.created_at+interval '1 hour',due_at=t.created_at
+                FROM trades t WHERE subject_id=t.listing_id AND t.id=?
+                """, trade);
+        api.expect(call(buyer, "trades/" + trade + "/decline", json.createObjectNode()
+                .put("expectedTradeVersion", 1), fresh()), 200);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM reminder_jobs WHERE subject_id=? AND generation=4",
+                Integer.class, listing)).isZero();
+        api.expect(command(listing, "unpublish", 4, fresh()), 200);
+        api.expect(command(listing, "publish", 5, fresh()), 200);
+        var fake = fact(listing, "ListingOfflined");
+        jdbc.update("DELETE FROM outbox WHERE aggregate_id=?", listing);
+        fake.withObject("/payload").put("reason", "EXPIRED");
+        assertThat(deliver(fake)).isEqualTo(UNMATCHED);
+        untouched(id(fake));
+    }
 }

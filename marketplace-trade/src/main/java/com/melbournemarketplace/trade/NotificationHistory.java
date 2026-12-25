@@ -27,6 +27,20 @@ public interface NotificationHistory {
             """)
     End lastEnd(UUID listing, Instant at);
 
+    record Pauses(long generations, long micros) {}
+
+    // Each acceptance advances the clock generation. A direct handoff has no intervening resume.
+    @Select("""
+            SELECT count(*) + count(*) FILTER (WHERE ended_at IS DISTINCT FROM next_start),
+                   coalesce(sum(extract(epoch FROM ended_at-created_at)*1000000),0)::bigint
+            FROM (
+                SELECT created_at,ended_at,lead(created_at) OVER (ORDER BY created_at,id) AS next_start
+                FROM trades WHERE listing_id=#{listing} AND created_at>#{since} AND ended_at<=#{at}
+                  AND status IN ('CANCELLED','EXPIRED')
+            ) pauses
+            """)
+    Pauses pauses(UUID listing, Instant since, Instant at);
+
     record Transition(UUID listing, UUID buyer, UUID seller, String action, String role, String status,
                       String fromStatus, String endReason, Instant completionDueAt) {}
 
