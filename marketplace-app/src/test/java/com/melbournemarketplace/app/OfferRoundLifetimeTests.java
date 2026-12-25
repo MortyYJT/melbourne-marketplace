@@ -11,9 +11,13 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.annotation.DirtiesContext;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = "marketplace.offers.round-lifetime=PT90.000001S")
+        properties = {"marketplace.offers.round-lifetime=PT90.000001S",
+                "spring.datasource.hikari.minimum-idle=1",
+                "spring.datasource.hikari.maximum-pool-size=4"})
+@DirtiesContext
 class OfferRoundLifetimeTests extends ListingHttpSupport {
     private UUID offer;
     private JsonNode submission;
