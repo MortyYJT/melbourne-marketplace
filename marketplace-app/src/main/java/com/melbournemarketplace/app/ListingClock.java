@@ -3,6 +3,7 @@ package com.melbournemarketplace.app;
 import com.melbournemarketplace.app.CommandClaims.Conflict;
 import com.melbournemarketplace.app.ListingCommands.Result;
 import com.melbournemarketplace.app.ListingCommands.Target;
+import com.melbournemarketplace.app.ReminderRetirements.Cause;
 import com.melbournemarketplace.common.Ids;
 import com.melbournemarketplace.common.ListingReminders;
 import com.melbournemarketplace.common.Outbox;
@@ -18,6 +19,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Component
 final class ListingClock {
+    private final ReminderRetirements retirements;
     private final DraftListings listings;
     private final DraftVersions versions;
     private final ListingNegotiations negotiations;
@@ -28,12 +30,14 @@ final class ListingClock {
 
     ListingClock(DraftListings listings, DraftVersions versions, ListingReminders reminders, Outbox outbox,
                  ListingNegotiations negotiations,
+                 ReminderRetirements retirements,
                  @Value("${marketplace.listings.lifetime:30d}") Duration lifetime,
                  @Value("${marketplace.listings.reminder-lead:3d}") Duration reminderLead) {
         if (reminderLead.getSeconds() < 1 || lifetime.compareTo(reminderLead) <= 0
                 || lifetime.getNano() != 0 || reminderLead.getNano() != 0) {
             throw new IllegalArgumentException("Use whole seconds with a positive reminder lead shorter than the listing.");
         }
+        this.retirements = retirements;
         this.listings = listings;
         this.negotiations = negotiations;
         this.versions = versions;
@@ -63,7 +67,8 @@ final class ListingClock {
         long read = state.readVersion() + 1;
         long generation = state.expiryGeneration() + 1;
         // Retiring old leases can block. Check the live deadline only after this wait, in the clock update.
-        reminders.retireThrough(id, state.expiryGeneration());
+        retirements.afterCommit(renew ? Cause.LISTING_RENEWED : Cause.LISTING_PUBLISHED,
+                reminders.retireThrough(id, state.expiryGeneration()));
         var expires = listings.resetClock(id, renew, lifetime.getSeconds()).orElseThrow(() ->
                 new Conflict("DEADLINE_PASSED", "The listing has expired.", false));
         var job = Ids.newId();

@@ -3,6 +3,7 @@ package com.melbournemarketplace.app;
 import com.melbournemarketplace.app.CommandClaims.Conflict;
 import com.melbournemarketplace.app.ListingCommands.Result;
 import com.melbournemarketplace.app.ListingCommands.Target;
+import com.melbournemarketplace.app.ReminderRetirements.Cause;
 import com.melbournemarketplace.common.Ids;
 import com.melbournemarketplace.common.ListingReminders;
 import com.melbournemarketplace.common.Outbox;
@@ -18,12 +19,15 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class ListingWithdrawal {
+    private final ReminderRetirements retirements;
     private final DraftListings listings;
     private final ListingNegotiations negotiations;
     private final ListingReminders reminders;
     private final Outbox outbox;
 
-    ListingWithdrawal(DraftListings listings, ListingNegotiations negotiations, ListingReminders reminders, Outbox outbox) {
+    ListingWithdrawal(DraftListings listings, ListingNegotiations negotiations, ListingReminders reminders, Outbox outbox,
+                      ReminderRetirements retirements) {
+        this.retirements = retirements;
         this.listings = listings;
         this.negotiations = negotiations;
         this.reminders = reminders;
@@ -56,7 +60,8 @@ public class ListingWithdrawal {
 
         endOffers(id, state.sellerId(), expired ? "LISTING_EXPIRED" : "LISTING_UNPUBLISHED", correlationId, now);
         var reason = expired ? "EXPIRED" : "SELLER";
-        reminders.retireThrough(id, state.expiryGeneration());
+        retirements.afterCommit(expired ? Cause.LISTING_EXPIRED : Cause.LISTING_UNPUBLISHED,
+                reminders.retireThrough(id, state.expiryGeneration()));
         listings.withdraw(id, reason, now);
         outbox.listingEvent(Ids.newId(), id, state.contentVersion(), state.readVersion() + 1,
                 state.expiryGeneration(), "ListingOfflined", reason, correlationId);
@@ -88,7 +93,7 @@ public class ListingWithdrawal {
         var now = listings.decisionTime();
         if (ended.isAfter(now)) throw notAllowed();
 
-        reminders.retireThrough(id, state.expiryGeneration());
+        retirements.afterCommit(Cause.MANUAL_SALE, reminders.retireThrough(id, state.expiryGeneration()));
         listings.markSold(id, now);
         outbox.listingEvent(Ids.newId(), id, state.contentVersion(), state.readVersion() + 1,
                 state.expiryGeneration(), "ListingChanged", "MANUAL", target.correlationId());

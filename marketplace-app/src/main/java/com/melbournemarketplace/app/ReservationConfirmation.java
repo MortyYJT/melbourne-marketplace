@@ -1,5 +1,6 @@
 package com.melbournemarketplace.app;
 
+import com.melbournemarketplace.app.ReminderRetirements.Cause;
 import com.melbournemarketplace.app.ReservationReceipts.Decision;
 import com.melbournemarketplace.app.ReservationReceipts.Rejection;
 import com.melbournemarketplace.app.ReservationReceipts.Result;
@@ -23,6 +24,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Service
 final class ReservationConfirmation {
+    private final ReminderRetirements retirements;
     private final ReservationReceipts receipts;
     private final ReservationListings listings;
     private final Reservations trades;
@@ -37,12 +39,14 @@ final class ReservationConfirmation {
     ReservationConfirmation(ReservationReceipts receipts, ReservationListings listings, Reservations trades,
                             ReservationExpiry expiry, UserContacts contacts, DraftListings clock,
                             ReservationEvents events, Outbox outbox,
+                            ReminderRetirements retirements,
                             @Value("${marketplace.reservations.day-three:3d}") Duration dayThree,
                             @Value("${marketplace.reservations.day-seven:7d}") Duration daySeven) {
         if (dayThree.getSeconds() < 1 || daySeven.compareTo(dayThree) <= 0
                 || dayThree.getNano() != 0 || daySeven.getNano() != 0) {
             throw new IllegalArgumentException("Use increasing positive reminder delays in whole seconds.");
         }
+        this.retirements = retirements;
         this.receipts = receipts;
         this.listings = listings;
         this.trades = trades;
@@ -86,7 +90,7 @@ final class ReservationConfirmation {
         if (trades.confirm(active, now) != 1) throw inconsistent();
         trades.grant(trade, active.buyerId(), request.contactChannels(), now);
         trades.confirmed(trade, version, active.buyerId(), trace, now);
-        events.retire(trade);
+        retirements.afterCommit(Cause.RESERVATION_CONFIRMED, events.retire(trade));
         events.transition(Ids.newId(), trade, stock.id(), version, "ReservationConfirmed", "RESERVED", null, trace, now);
         schedule(trade, version, "RESERVED_DAY_3", now.plus(dayThree), trace, now);
         schedule(trade, version, "RESERVED_DAY_7", now.plus(daySeven), trace, now);

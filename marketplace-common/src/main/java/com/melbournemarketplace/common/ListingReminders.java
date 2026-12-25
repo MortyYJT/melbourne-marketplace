@@ -22,7 +22,7 @@ public interface ListingReminders {
             WHERE subject_type='LISTING' AND subject_id=#{listing} AND node='LISTING_LAST_3D'
               AND generation<=#{generation} AND status IN ('PENDING','PROCESSING','FAILED')
             """)
-    void retireThrough(UUID listing, long generation);
+    int retireThrough(UUID listing, long generation);
 
     @Insert("""
             INSERT INTO reminder_jobs(id,subject_type,subject_id,node,generation,status,due_at,valid_until,next_attempt_at)

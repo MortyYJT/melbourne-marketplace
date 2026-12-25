@@ -1,5 +1,6 @@
 package com.melbournemarketplace.app;
 
+import com.melbournemarketplace.app.ReminderRetirements.Cause;
 import com.melbournemarketplace.app.ReservationReceipts.Decision;
 import com.melbournemarketplace.app.ReservationReceipts.Rejection;
 import com.melbournemarketplace.app.ReservationReceipts.Result;
@@ -25,6 +26,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class TradeCompletion {
+    private final ReminderRetirements retirements;
     private final ReservationReceipts receipts;
     private final ReservationListings listings;
     private final Reservations trades;
@@ -41,11 +43,13 @@ public class TradeCompletion {
     TradeCompletion(ReservationReceipts receipts, ReservationListings listings, Reservations trades,
                     ReservationExpiry reservations, Completions completions, ListingWithdrawal withdrawal,
                     ReservationEvents events, Outbox outbox, DraftListings clock, ContactDeadline contacts,
+                    ReminderRetirements retirements,
                     @Value("${marketplace.trades.completion-window:7d}") Duration window,
                     @Value("${marketplace.trades.completion-reminder-lead:24h}") Duration lead) {
         if (lead.getSeconds() < 1 || window.compareTo(lead) <= 0 || lead.getNano() != 0 || window.getNano() != 0) {
             throw new IllegalArgumentException("Use whole seconds with a positive lead shorter than the completion window.");
         }
+        this.retirements = retirements;
         this.receipts = receipts;
         this.listings = listings;
         this.trades = trades;
@@ -102,7 +106,7 @@ public class TradeCompletion {
         var due = now.plus(window);
         if (completions.report(trade, actor, now, due) != 1) throw inconsistent();
         completions.history(trade, "PENDING_COMPLETION", "CONFIRM_COMPLETION", role, actor, "HTTP", null, trace, now);
-        events.retire(trade.id());
+        retirements.afterCommit(Cause.COMPLETION_REPORTED, events.retire(trade.id()));
         var version = trade.version() + 1;
         events.completion(Ids.newId(), trade.id(), version, "CompletionReported", role, due, trace, now);
         var job = Ids.newId();
@@ -139,7 +143,8 @@ public class TradeCompletion {
     }
 
     private void finish(Stock stock, boolean sold, Instant now, String trace) {
-        events.retire(stock.activeTradeId());
+        retirements.afterCommit(sold ? Cause.TRADE_COMPLETED : Cause.COMPLETION_TIMEOUT,
+                events.retire(stock.activeTradeId()));
         withdrawal.endOffers(stock.id(), stock.sellerId(), sold ? "LISTING_SOLD" : "COMPLETION_TIMEOUT", trace, now);
         if (listings.finish(stock, sold ? "SOLD" : "OFFLINE", sold ? "TRADE" : null,
                 sold ? null : "COMPLETION_TIMEOUT", now) != 1) throw inconsistent();

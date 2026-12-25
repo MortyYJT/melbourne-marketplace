@@ -57,7 +57,7 @@ public interface ReservationEvents {
             WHERE subject_type='TRADE' AND subject_id=#{trade} AND node IN ('RESERVATION_LAST_2H','RESERVED_DAY_3','RESERVED_DAY_7','COMPLETION_LAST_24H')
               AND status IN ('PENDING','PROCESSING','FAILED')
             """)
-    void retire(UUID trade);
+    int retire(UUID trade);
 
     @Insert("""
             INSERT INTO outbox(event_id,aggregate_id,aggregate_type,aggregate_version,event_type,payload,

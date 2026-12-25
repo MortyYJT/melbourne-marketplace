@@ -1,5 +1,6 @@
 package com.melbournemarketplace.app;
 
+import com.melbournemarketplace.app.ReminderRetirements.Cause;
 import com.melbournemarketplace.common.Ids;
 import com.melbournemarketplace.common.ListingReminders;
 import com.melbournemarketplace.common.Outbox;
@@ -23,6 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class ReservationExpiry {
+    private final ReminderRetirements retirements;
     private final ReservationListings listings;
     private final Reservations trades;
     private final UserContacts contacts;
@@ -34,7 +36,9 @@ public class ReservationExpiry {
 
     ReservationExpiry(ReservationListings listings, Reservations trades, UserContacts contacts,
                       ListingReminders reminders, ReservationEvents events, Outbox outbox, DraftListings clock,
+                      ReminderRetirements retirements,
                       @Value("${marketplace.listings.reminder-lead:3d}") Duration lead) {
+        this.retirements = retirements;
         this.listings = listings;
         this.trades = trades;
         this.contacts = contacts;
@@ -96,7 +100,7 @@ public class ReservationExpiry {
         if (trades.expire(active, now) != 1) throw inconsistent();
         var version = active.version() + 1;
         trades.expired(active.id(), version, source, trace, now);
-        events.retire(active.id());
+        retirements.afterCommit(Cause.RESERVATION_EXPIRED, events.retire(active.id()));
         events.transition(Ids.newId(), active.id(), stock.id(), version, "ReservationEnded", "EXPIRED",
                 "RESERVATION_TIMEOUT", trace, now);
         return true;

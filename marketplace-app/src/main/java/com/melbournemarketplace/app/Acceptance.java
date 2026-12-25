@@ -1,5 +1,6 @@
 package com.melbournemarketplace.app;
 
+import com.melbournemarketplace.app.ReminderRetirements.Cause;
 import com.melbournemarketplace.app.ReservationReceipts.Decision;
 import com.melbournemarketplace.app.ReservationReceipts.Rejection;
 import com.melbournemarketplace.app.ReservationReceipts.Result;
@@ -27,6 +28,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Service
 final class Acceptance {
+    private final ReminderRetirements retirements;
     private final ReservationReceipts receipts;
     private final ReservationListings listings;
     private final DraftListings versions;
@@ -45,11 +47,13 @@ final class Acceptance {
                OfferNegotiations offers, OfferExpiry expiry, ReservationExpiry reservations,
                Reservations trades, UserContacts contacts,
                ListingReminders reminders, ReservationEvents events, Outbox outbox,
+               ReminderRetirements retirements,
                @Value("${marketplace.reservations.lifetime:12h}") Duration lifetime,
                @Value("${marketplace.reservations.reminder-lead:2h}") Duration lead) {
         if (lead.getSeconds() < 1 || lifetime.compareTo(lead) <= 0 || lead.getNano() != 0 || lifetime.getNano() != 0) {
             throw new IllegalArgumentException("Use whole seconds with a positive reminder lead shorter than the lifetime.");
         }
+        this.retirements = retirements;
         this.receipts = receipts;
         this.listings = listings;
         this.versions = versions;
@@ -126,7 +130,8 @@ final class Acceptance {
                 || listings.reserve(stock, trade, remaining, now) != 1) throw inconsistent();
         trades.grant(trade, stock.sellerId(), channels, now);
         trades.accepted(trade, stock.sellerId(), trace, now);
-        reminders.retireThrough(stock.id(), stock.expiryGeneration());
+        retirements.afterCommit(Cause.OFFER_ACCEPTED,
+                reminders.retireThrough(stock.id(), stock.expiryGeneration()));
         outbox.listingEventAt(Ids.newId(), stock.id(), stock.contentVersion(), stock.readVersion() + 1,
                 stock.expiryGeneration() + 1, "ListingChanged", "RESERVED", trace, now);
         events.transition(Ids.newId(), trade, stock.id(), 1, "ReservationCreated", "PENDING_CONFIRMATION", null, trace, now);

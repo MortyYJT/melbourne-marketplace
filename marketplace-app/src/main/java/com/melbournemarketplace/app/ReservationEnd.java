@@ -1,5 +1,6 @@
 package com.melbournemarketplace.app;
 
+import com.melbournemarketplace.app.ReminderRetirements.Cause;
 import com.melbournemarketplace.app.ReservationReceipts.Decision;
 import com.melbournemarketplace.app.ReservationReceipts.Rejection;
 import com.melbournemarketplace.app.ReservationReceipts.Result;
@@ -17,6 +18,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Service
 final class ReservationEnd {
+    private final ReminderRetirements retirements;
     private final ReservationReceipts receipts;
     private final ReservationListings listings;
     private final Reservations trades;
@@ -26,7 +28,9 @@ final class ReservationEnd {
     private final DraftListings clock;
 
     ReservationEnd(ReservationReceipts receipts, ReservationListings listings, Reservations trades,
-                   ReservationExpiry expiry, ReservationEvents events, RiskPeriods risk, DraftListings clock) {
+                   ReservationExpiry expiry, ReservationEvents events, RiskPeriods risk, DraftListings clock,
+                   ReminderRetirements retirements) {
+        this.retirements = retirements;
         this.receipts = receipts;
         this.listings = listings;
         this.trades = trades;
@@ -73,7 +77,9 @@ final class ReservationEnd {
         }
         trades.cancelled(active, action, role, actor, request.reason(), trace, now);
         if (!request.decline()) risk.recordLocked(actor, trade, role, period, now, trace);
-        events.retire(trade);
+        var cause = request.decline() ? Cause.BUYER_DECLINED
+                : buyer ? Cause.BUYER_CANCELLED : Cause.SELLER_CANCELLED;
+        retirements.afterCommit(cause, events.retire(trade));
         var version = active.version() + 1;
         events.transition(Ids.newId(), trade, stock.id(), version, "ReservationEnded", "CANCELLED", code, trace, now);
         expiry.resume(stock, now, trace, code);
