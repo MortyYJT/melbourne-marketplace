@@ -151,10 +151,14 @@ outside the checkout through the runtime environment.
 | --- | --- |
 | `MARKETPLACE_EMAIL_DRAIN_ENABLED` | Defaults to false. Explicitly enable only after checking pending deliveries. |
 | `MARKETPLACE_EMAIL_PROVIDER` | Choose `qq` for QQ SMTP or `resend` (default) |
-| `MARKETPLACE_EMAIL_QQ_ADDRESS` | Full QQ sender address, also used for SMTP login |
+| `MARKETPLACE_EMAIL_QQ_ADDRESS` | Public QQ mailbox address, also used for SMTP login |
 | `MARKETPLACE_EMAIL_QQ_CODE` | Dedicated QQ Mail SMTP authorization code, supplied only at runtime |
 | `MARKETPLACE_EMAIL_TOKEN` | Resend API key with sending permission |
 | `MARKETPLACE_EMAIL_FROM` | Sender address on a verified Resend domain |
+
+Use a dedicated public mailbox. The QQ sender name is `墨尔本集市`. Recipients
+can still see the configured mailbox address in the From header. Keep personal
+addresses out of this configuration.
 
 Missing or blank credentials leave the selected transport inactive. The two
 providers use separate credentials. QQ uses implicit TLS on `smtp.qq.com:465`
