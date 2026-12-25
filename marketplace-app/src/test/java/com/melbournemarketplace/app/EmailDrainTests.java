@@ -12,6 +12,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
@@ -28,23 +29,39 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 class EmailDrainTests extends DraftHttpSupport {
     @TestConfiguration
     static class ReceiverConfig {
-        @Bean Recorder recorder() { return new Recorder(); }
+        @Bean
+        Recorder recorder(JdbcTemplate jdbc) {
+            return new Recorder(jdbc);
+        }
     }
 
     static final class Recorder implements EmailReceiver {
         final List<Envelope> calls = new CopyOnWriteArrayList<>();
-        final List<Observation> ledger = new CopyOnWriteArrayList<>();
+        final JdbcTemplate jdbc;
         volatile String lost;
         volatile String mismatch;
+
+        Recorder(JdbcTemplate jdbc) {
+            this.jdbc = jdbc;
+            jdbc.execute("""
+                    CREATE TABLE test_receipts (
+                        delivery_key text PRIMARY KEY, attempt int, recipient uuid, node text,
+                        member uuid, ref uuid DEFAULT gen_random_uuid()
+                    )
+                    """);
+        }
 
         public Observation submit(Envelope envelope) {
             assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
             calls.add(envelope);
-            var receipt = new Observation(envelope, Verdict.ACCEPTED, UUID.randomUUID());
-            ledger.add(receipt);
+            assertThat(envelope.members()).hasSize(1);
+            jdbc.update("""
+                    INSERT INTO test_receipts(delivery_key,attempt,recipient,node,member)
+                    VALUES (?,?,?,?,?) ON CONFLICT DO NOTHING
+                    """, envelope.key(), envelope.attempt(), envelope.recipient(), envelope.node(),
+                    envelope.members().getFirst());
             if (envelope.key().equals(lost)) throw new IllegalStateException("Reply lost");
-            if (envelope.key().equals(mismatch)) return wrong(envelope);
-            return receipt;
+            return lookup(envelope.key(), envelope.attempt()).getFirst();
         }
 
         private Observation wrong(Envelope e) {
@@ -53,8 +70,12 @@ class EmailDrainTests extends DraftHttpSupport {
         }
 
         public List<Observation> lookup(String key, int attempt) {
-            return ledger.stream().filter(o -> o.envelope().key().equals(key) && o.envelope().attempt()==attempt)
-                    .map(o -> key.equals(mismatch) ? wrong(o.envelope()) : o).toList();
+            return jdbc.query("SELECT * FROM test_receipts WHERE delivery_key=? AND attempt=?", (rs, row) -> {
+                var envelope = new Envelope(key, attempt, rs.getObject("recipient", UUID.class), rs.getString("node"),
+                        null, List.of(rs.getObject("member", UUID.class)));
+                if (key.equals(mismatch)) return wrong(envelope);
+                return new Observation(envelope, Verdict.ACCEPTED, rs.getObject("ref", UUID.class));
+            }, key, attempt);
         }
     }
 
@@ -98,6 +119,14 @@ class EmailDrainTests extends DraftHttpSupport {
         enqueue(next);
         await(next, "SENT");
         await(wrong, "UNKNOWN");
+        for (int i = 0; i < 120; i++) {
+            if ("LOOKUP_EXHAUSTED".equals(jdbc.queryForObject(
+                    "SELECT last_error FROM email_deliveries WHERE notification_id=?", String.class, wrong))) break;
+            Thread.sleep(50);
+        }
+        assertThat(jdbc.queryForObject("SELECT last_error FROM email_deliveries WHERE notification_id=?",
+                String.class, wrong)).isEqualTo("LOOKUP_EXHAUSTED");
+        assertThat(recorder.calls.stream().filter(e -> e.key().equals(wrong.toString())).count()).isOne();
         assertThat(jdbc.queryForObject("SELECT provider_id FROM email_deliveries WHERE notification_id=?",
                 String.class, wrong)).isNull();
     }
