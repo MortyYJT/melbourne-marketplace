@@ -19,12 +19,13 @@ public interface NotificationHistory {
             """)
     Offer offer(UUID id, long round);
 
-    // Only the selected trade ends at the same instant as a sale or completion timeout closes other offers.
+    record End(String status, Instant endedAt) {}
+
     @Select("""
-            SELECT status FROM trades WHERE listing_id=#{listing} AND ended_at=#{at}
-              AND status IN ('COMPLETED','CLOSED')
+            SELECT status,ended_at FROM trades WHERE listing_id=#{listing} AND ended_at<=#{at}
+            ORDER BY ended_at DESC LIMIT 1
             """)
-    String closingTrade(UUID listing, Instant at);
+    End lastEnd(UUID listing, Instant at);
 
     record Transition(UUID listing, UUID buyer, UUID seller, String action, String role, String status,
                       String fromStatus, String endReason, Instant completionDueAt) {}

@@ -1,7 +1,7 @@
 package com.melbournemarketplace.app;
 
 import com.melbournemarketplace.common.EventEnvelope.Fact;
-import com.melbournemarketplace.common.ListingClockHistory;
+import com.melbournemarketplace.common.NotificationSources;
 import com.melbournemarketplace.listing.OfflineHistory;
 import com.melbournemarketplace.notification.BusinessNotifications.Node;
 import com.melbournemarketplace.trade.NotificationHistory;
@@ -19,19 +19,20 @@ final class NotificationRecipients {
 
     private final NotificationHistory history;
     private final OfflineHistory listings;
-    private final ListingClockHistory clocks;
+    private final NotificationSources sources;
     private final RiskHistory risks;
 
     NotificationRecipients(NotificationHistory history, OfflineHistory listings,
-                           ListingClockHistory clocks, RiskHistory risks) {
+                           NotificationSources sources, RiskHistory risks) {
         this.history = history;
         this.listings = listings;
-        this.clocks = clocks;
+        this.sources = sources;
         this.risks = risks;
     }
 
     // No match means no Inbox entry. A later delivery of the correct fact must remain possible.
     Delivery resolve(Fact fact) {
+        if (!sources.consistent(fact, fact.payload().toString())) return null;
         return switch (fact.eventType()) {
             case "OfferSubmitted", "OfferRoundAdded", "OfferEnded" -> offer(fact);
             case "ReservationCreated", "ReservationConfirmed", "ReservationEnded",
@@ -84,10 +85,20 @@ final class NotificationRecipients {
     }
 
     private Node closed(Offer offer, String reason) {
-        var outcome = history.closingTrade(offer.listing(), offer.updatedAt());
-        if ("COMPLETED".equals(outcome)) return reason.equals("LISTING_SOLD") ? Node.N23 : null;
-        if ("CLOSED".equals(outcome)) return reason.equals("COMPLETION_TIMEOUT") ? Node.N22 : null;
-        var offline = listings.currentReason(offer.listing(), offer.updatedAt());
+        var at = offer.updatedAt();
+        var end = history.lastEnd(offer.listing(), at);
+        if (end != null && end.endedAt().equals(at)) {
+            return switch (end.status()) {
+                case "COMPLETED" -> reason.equals("LISTING_SOLD") ? Node.N23 : null;
+                case "CLOSED" -> reason.equals("COMPLETION_TIMEOUT") ? Node.N22 : null;
+                default -> null;
+            };
+        }
+        var offline = listings.currentReason(offer.listing(), at);
+        var clock = sources.listingClock(offer.listing(), at);
+        if (offline == null && clock != null && (end == null || clock.createdAt().isAfter(end.endedAt()))) {
+            offline = at.isBefore(clock.expiresAt()) ? "SELLER" : "EXPIRED";
+        }
         return switch (reason) {
             case "LISTING_EXPIRED" -> offline == null || offline.equals("EXPIRED") ? Node.N22 : null;
             case "LISTING_UNPUBLISHED" -> offline == null || offline.equals("SELLER") ? Node.N22 : null;
@@ -153,7 +164,13 @@ final class NotificationRecipients {
         var generation = p.get("expiryGeneration").longValue();
         var seller = listings.expiredSeller(fact.aggregateId(), p.get("contentVersion").longValue(),
                 fact.aggregateVersion(), generation, fact.occurredAt());
-        if (seller == null || !clocks.consistentWithExpiry(fact.aggregateId(), generation, fact.occurredAt())) return null;
+        if (seller == null) return null;
+        var end = history.lastEnd(fact.aggregateId(), fact.occurredAt());
+        if (end != null && end.endedAt().equals(fact.occurredAt())) return null;
+        var clock = sources.listingClock(fact.aggregateId(), fact.occurredAt());
+        // A reservation release already inside the lead window resumes without a new reminder.
+        if (clock != null && (end == null || clock.createdAt().isAfter(end.endedAt()))
+                && (clock.generation() != generation || clock.expiresAt().isAfter(fact.occurredAt()))) return null;
         return new Delivery(Node.N21, Long.toString(generation), List.of(seller));
     }
 
