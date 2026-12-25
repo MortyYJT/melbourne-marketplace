@@ -91,11 +91,15 @@ class ReminderListenerTests extends ReservationHttpSupport {
                         assertThat(reminders.getConsumerGroup()).isNotEqualTo(checks.getConsumerGroup());
                         assertThat(reminders.getSubscription()).containsEntry(fixture.topic, "ReminderDue");
                         assertThat(checks.getSubscription()).containsEntry(fixture.topic, "ReservationExpiryCheck");
-                        // Consumer startup returns before the broker assigns the topic queue.
-                        await().atMost(Duration.ofSeconds(40)).until(() ->
-                                assigned(reminders, fixture.topic) && assigned(checks, fixture.topic));
                         try (var producer = new RocketOutbox(sender, fixture.address(), fixture.topic, 120)) {
                             producer.start();
+                            // A local queue assignment can precede the first broker pull. Both subscriptions
+                            // must filter out the first record on this isolated, single-queue topic.
+                            var marker = new OutboxSender.Delivery(UUID.randomUUID(), "ReadinessMarker", "{}", null);
+                            assertThat(producer.send(marker)).isTrue();
+                            await().alias("both consumers have advanced past the marker")
+                                    .atMost(Duration.ofSeconds(40)).until(() ->
+                                            pastMarker(reminders, fixture.topic) && pastMarker(checks, fixture.topic));
                             assertThat(producer.send(new OutboxSender.Delivery(event, "ReminderDue", body, null))).isTrue();
                             for (int i = 0; i < 150; i++) {
                                 if (jdbc.queryForObject("SELECT count(*) FROM notifications WHERE event_id=?",
@@ -111,9 +115,12 @@ class ReminderListenerTests extends ReservationHttpSupport {
         }
     }
 
-    private boolean assigned(DefaultMQPushConsumer consumer, String topic) {
-        var queues = consumer.getDefaultMQPushConsumerImpl().getRebalanceImpl().getProcessQueueTable();
-        return queues.keySet().stream().anyMatch(queue -> topic.equals(queue.getTopic()));
+    private boolean pastMarker(DefaultMQPushConsumer consumer, String topic) {
+        var client = consumer.getDefaultMQPushConsumerImpl();
+        var queues = client.getRebalanceImpl().getProcessQueueTable();
+        var offsets = client.getOffsetStore().cloneOffsetTable(topic);
+        return queues.entrySet().stream().anyMatch(entry -> topic.equals(entry.getKey().getTopic())
+                && !entry.getValue().isDropped() && offsets.getOrDefault(entry.getKey(), 0L) == 1L);
     }
 
     private void due() {
