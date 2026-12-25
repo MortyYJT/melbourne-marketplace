@@ -31,7 +31,8 @@ class RiskController {
         if (!request.getParameterMap().isEmpty()) throw DraftRequest.malformed();
         var count = risk.countAt(UUID.fromString(access.getSubject()), clock.decisionTime());
         return new Summary(count.active(), count.total(), CancellationRisk.THRESHOLD,
-                "Six voluntary cancellations as buyer or seller in the last 30 days activate the flag. "
+                "Six voluntary cancellations as buyer or seller activate the flag. "
+                        + "Each counts for the period set at cancellation (normally 30 days). "
                         + "It clears at five or fewer. Declines and timeouts do not count.", count.nextExpiryAt());
     }
 }

@@ -115,8 +115,9 @@ class OfferViews {
 
         // Historical access is independent of expiry. Evaluate live actions after lock waits and local signing.
         var now = clock.decisionTime();
-        var flagged = sellerPage ? risks.flagged(offers.values().stream().map(Offer::buyerId).distinct().toList(),
-                now.minus(CancellationRisk.WINDOW), now) : Set.<UUID>of();
+        var flagged = sellerPage
+                ? risks.flagged(offers.values().stream().map(Offer::buyerId).distinct().toList(), now)
+                : Set.<UUID>of();
         var result = new ArrayList<OfferView>();
         for (var ref : refs) {
             var offer = offers.get(ref.id());

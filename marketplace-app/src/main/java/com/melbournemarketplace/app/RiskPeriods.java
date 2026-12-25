@@ -5,8 +5,11 @@ import com.melbournemarketplace.common.RiskEvents;
 import com.melbournemarketplace.listing.DraftListings;
 import com.melbournemarketplace.user.CancellationRisk;
 import com.melbournemarketplace.user.UserAccounts;
+import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataRetrievalFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -17,8 +20,16 @@ public class RiskPeriods {
     private final CancellationRisk risk;
     private final RiskEvents events;
     private final DraftListings clock;
+    private final long windowUs;
 
-    RiskPeriods(UserAccounts users, CancellationRisk risk, RiskEvents events, DraftListings clock) {
+    RiskPeriods(UserAccounts users, CancellationRisk risk, RiskEvents events, DraftListings clock,
+                @Value("${marketplace.risk.cancellation-window:720h}") Duration window) {
+        // PostgreSQL interval multiplication uses a double. V9 enforces the same exact integer limit.
+        if (!window.isPositive() || window.getNano() % 1_000 != 0
+                || window.compareTo(Duration.of(1L << 53, ChronoUnit.MICROS)) > 0) {
+            throw new IllegalArgumentException("Use a positive cancellation window of at most 2^53 whole microseconds.");
+        }
+        this.windowUs = window.toNanos() / 1_000;
         this.users = users;
         this.risk = risk;
         this.events = events;
@@ -39,7 +50,7 @@ public class RiskPeriods {
 
     void recordLocked(UUID actor, UUID trade, String role, UUID current, Instant now, String trace) {
         boolean stillActive = current != null && !closeIfDue(actor, current, now, trace);
-        risk.recordCancellation(trade, actor, role, now);
+        risk.recordCancellation(trade, actor, role, now, windowUs);
         if (stillActive) return;
         var count = risk.countAt(actor, now);
         if (!count.active()) return;
@@ -50,11 +61,10 @@ public class RiskPeriods {
     }
 
     private boolean closeIfDue(UUID actor, UUID period, Instant now, String trace) {
-        // Before each new cancellation the previous window only loses events. Its sixth newest
-        // event determines exactly when the count falls below six, even after a long scan delay.
-        var sixth = risk.sixthLatest(actor, now);
-        if (sixth == null) throw new DataRetrievalFailureException("Missing cancellation history.");
-        var exit = sixth.plus(CancellationRisk.WINDOW);
+        // Include expired history. The sixth latest exit leaves at most five live events,
+        // even when a newer cancellation had a shorter window or several exit together.
+        var exit = risk.sixthLatestExpiry(actor, now);
+        if (exit == null) throw new DataRetrievalFailureException("Missing cancellation history.");
         if (now.isBefore(exit)) return false;
         if (risk.close(period, exit) != 1) throw new DataRetrievalFailureException("Inconsistent risk period.");
         events.change(Ids.newId(), actor, period, 2 * risk.periodCount(actor),
