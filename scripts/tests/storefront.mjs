@@ -32,6 +32,17 @@ try {
     });
     await page.goto(base);
     await page.locator('.card').first().waitFor();
+    const logo = page.locator('.brand img');
+    await logo.evaluate(img => img.decode());
+    assert.equal(await logo.getAttribute('src'), 'demo/bag.svg');
+    assert.equal(await page.locator('link[rel="icon"]').getAttribute('href'), await logo.getAttribute('src'));
+    const opposite = colorScheme === 'dark' ? 'light' : 'dark';
+    const scheme = () => page.evaluate(() => getComputedStyle(document.documentElement).colorScheme);
+    assert.equal(await scheme(), colorScheme);
+    await page.locator('#theme').click();
+    assert.equal(await scheme(), opposite);
+    await page.locator('#theme').click();
+    assert.equal(await scheme(), colorScheme);
     await page.locator('.toggle').click();
     await contrast(page, colorScheme + ' market');
     const drawer = page.locator('.filter-drawer');

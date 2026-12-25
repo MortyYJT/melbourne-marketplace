@@ -177,6 +177,8 @@ const paths = {
   trades: 'M3 7h17l-4-4M21 17H4l4 4',
   filter: 'M3 6h5m4 0h9M3 17h10m4 0h4M8 4h4v4H8zM13 15h4v4h-4z',
   expand: 'M8 3H3v5M16 3h5v5M3 16v5h5M21 16v5h-5',
+  moon: 'M21 14A9 9 0 1 1 10 3a8 8 0 0 0 11 11Z',
+  sun: 'M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19m0-14-1.5 1.5m-11 11L5 19',
   clock: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M12 6v6l4 2'
 };
 
@@ -185,6 +187,28 @@ function icon(name, size = 18) {
     stroke: 'currentColor', 'stroke-width': 1.8, 'stroke-linejoin': 'round',
     'stroke-linecap': 'round', 'aria-hidden': 'true'}, svg('path', {d: paths[name]}));
 }
+
+const systemDark = matchMedia('(prefers-color-scheme: dark)');
+const themeButton = h('button', {type:'button', id:'theme'});
+const root = document.documentElement;
+const isDark = () => root.dataset.theme ? root.dataset.theme === 'dark' : systemDark.matches;
+
+function updateThemeButton() {
+  const dark = isDark();
+  themeButton.title = dark ? '切换到浅色模式' : '切换到深色模式';
+  themeButton.setAttribute('aria-label', themeButton.title);
+  fill(themeButton, icon(dark ? 'sun' : 'moon', 21));
+}
+
+themeButton.onclick = () => {
+  // Switch text and surfaces together without tweening through low-contrast colors.
+  root.classList.add('color-switch');
+  root.dataset.theme = isDark() ? 'light' : 'dark';
+  updateThemeButton();
+  requestAnimationFrame(() => requestAnimationFrame(() => root.classList.remove('color-switch')));
+};
+systemDark.addEventListener('change', updateThemeButton);
+updateThemeButton();
 
 let categories, browseCategories, suburbs, roots;
 async function catalog() {
@@ -233,7 +257,7 @@ function marketRoute(params, changes) {
 function searchBar(params) {
   return form('search', ({q}) => go(marketRoute(params, {q: q.trim()})),
     icon('search', 21), input('q', {type: 'search', 'aria-label': '搜索商品', required: false,
-      placeholder: '搜商品、品牌或分类，试试「自行车」', value: params.get('q') || ''}), submit('搜索'));
+      placeholder: '搜索商品、品牌或分类', value: params.get('q') || ''}), submit('搜索'));
 }
 
 function filters(params) {
@@ -259,7 +283,7 @@ function filters(params) {
   drawer.inert = !['delivery','maxPriceCents','minPriceCents'].some(key => params.has(key))
     && (!category || roots.some(r => r.id === category));
   const panel = form('filter-form', apply,
-    box('filter-line', field([icon('location', 16), '出发地'], origin), field('范围', radius), field('排序', sorting),
+    box('filter-line', field('出发地', origin), field('范围', radius), field('排序', sorting),
       h('button', {type:'button', class:'toggle', 'aria-expanded':String(!drawer.inert), onclick(event) {
         drawer.inert = !drawer.inert;
         event.currentTarget.setAttribute('aria-expanded', String(!drawer.inert));
@@ -289,7 +313,8 @@ async function market(params) {
   const showExamples = params.get('source') !== 'live';
   const back = params.size ? '?' + params : '';
   const cards = items => box('grid', items.map(item => card(item, back)));
-  const heading = q ? '“' + q + '” 的搜索结果' : '校园好物';
+  const category = browseCategories[params.get('category')]?.split(' · ')[0];
+  const heading = q ? '“' + q + '” 的搜索结果' : category || '全部商品';
   return box('browse', filters(params),
     box('results', box('actions', h('h1', null, heading),
       !page.items.length && examples.length > 0 && note(examples.length + ' 件演示商品')),
@@ -774,7 +799,7 @@ async function render() {
   const inbox = link([icon('message'), '消息'], 'notifications');
   fill(nav, !preview && [link([icon('trades'), '交易中心'], 'deals'), inbox,
     user ? link([icon('user'), '个人中心'], 'account') : [link('登录', 'login'), link('注册', 'register')]],
-    preview && link('逛集市', 'market'), link([icon('add'), '发布商品'], 'sell', primary));
+    themeButton, link([icon('add'), '发布商品'], 'sell', primary));
   if (user) {
     request('/notifications?unread=true&limit=1').then(page => {
       if (page.items.length) inbox.append(h('span', {class:'unread-dot', 'aria-label':'有未读消息'}));
