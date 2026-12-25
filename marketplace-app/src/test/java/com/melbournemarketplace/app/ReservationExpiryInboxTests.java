@@ -5,22 +5,50 @@ import static org.apache.rocketmq.client.consumer.listener.ConsumeConcurrentlySt
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.melbournemarketplace.common.OutboxSender;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import javax.sql.DataSource;
 import org.apache.rocketmq.client.consumer.DefaultMQPushConsumer;
 import org.apache.rocketmq.client.consumer.listener.ConsumeConcurrentlyStatus;
 import org.apache.rocketmq.common.message.MessageExt;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.ApplicationContext;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class ReservationExpiryInboxTests extends ReservationHttpSupport {
     @Autowired ReservationExpiryInbox listener;
     private final UUID event = UUID.randomUUID();
+
+    @Test
+    void enabledConsumerHandlesOnlyReservationChecksFromTheBroker(@Autowired OutboxSender sender) throws Exception {
+        var check = envelope(event, 1, elapse());
+        try (var fixture = new RocketFixture()) {
+            fixture.start();
+            new ApplicationContextRunner().withUserConfiguration(RocketReservationExpiry.class)
+                    .withBean(ReservationExpiryInbox.class, () -> listener)
+                    .withPropertyValues("marketplace.mq.reservation-expiry.enabled=true",
+                            "marketplace.mq.name-server=" + fixture.address(), "marketplace.mq.topic=" + fixture.topic)
+                    .run(context -> {
+                        assertThat(context).hasSingleBean(DefaultMQPushConsumer.class);
+                        var consumer = context.getBean(DefaultMQPushConsumer.class);
+                        assertThat(consumer.getSubscription()).containsEntry(fixture.topic, "ReservationExpiryCheck");
+                        try (var rocket = new RocketOutbox(sender, fixture.address(), fixture.topic, 120)) {
+                            rocket.start();
+                            var delivery = new OutboxSender.Delivery(event, "ReservationExpiryCheck", check.toString(), null);
+                            assertThat(rocket.send(delivery)).isTrue();
+                            for (int i = 0; i < 150 && keys() == 0; i++) Thread.sleep(100);
+                            assertThat(keys()).isOne();
+                            assertThat(status()).isEqualTo("EXPIRED");
+                        }
+                    });
+        }
+    }
 
     @Test
     void earlyDeliveryLeavesTheKeyAvailableAndTheDeadlineIntact(@Autowired ApplicationContext context) throws Exception {
@@ -55,6 +83,26 @@ class ReservationExpiryInboxTests extends ReservationHttpSupport {
                 WHERE h.trade_id=? AND h.action='EXPIRE' AND l.active_trade_id IS NULL
                   AND l.status='AVAILABLE' AND l.read_version=4 AND l.expiry_generation=4
                 """, Integer.class, listing, trade)).isOne();
+    }
+
+    @Test
+    void busySellerRollsBackTheKeyUntilTheSameDeliveryCanCommit(@Autowired DataSource dataSource) throws Exception {
+        var check = envelope(event, 1, elapse());
+        try (var connection = dataSource.getConnection();
+             var lock = connection.prepareStatement("SELECT id FROM users WHERE id=? FOR UPDATE")) {
+            connection.setAutoCommit(false);
+            lock.setObject(1, owner);
+            try (var rows = lock.executeQuery()) {
+                assertThat(rows.next()).isTrue();
+                assertThat(deliver(check)).isEqualTo(RECONSUME_LATER);
+                assertThat(keys()).isZero();
+                assertThat(status()).isEqualTo("PENDING_CONFIRMATION");
+            }
+            connection.rollback();
+        }
+        assertThat(deliver(check)).isEqualTo(CONSUME_SUCCESS);
+        assertThat(keys()).isOne();
+        assertThat(status()).isEqualTo("EXPIRED");
     }
 
     @Test
