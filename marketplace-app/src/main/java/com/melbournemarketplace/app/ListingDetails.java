@@ -17,6 +17,8 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Service
 class ListingDetails {
+    private enum View { SELLER, VISITOR, ACCEPTED }
+
     private final CurrentListings listings;
     private final DraftListings clock;
     private final ListingAccess access;
@@ -41,9 +43,20 @@ class ListingDetails {
         var current = listings.lock(id).orElseThrow(this::hidden);
         boolean seller = current.sellerId().equals(viewer);
         var permitted = permission(id, current, viewer, seller);
+        var body = render(id, current, permitted, seller ? View.SELLER : View.VISITOR);
+        if (body == null) throw hidden();
+        return body;
+    }
+
+    // An elapsed grant removes the optional snapshot without hiding the participant's own timeline.
+    ObjectNode accepted(UUID id, Current current, Predicate<Instant> permitted) {
+        return render(id, current, permitted, View.ACCEPTED);
+    }
+
+    private ObjectNode render(UUID id, Current current, Predicate<Instant> permitted, View view) {
         var media = listings.lockMedia(id, current.contentVersion(), current.sellerId());
         var now = clock.decisionTime();
-        if (!permitted.test(now)) throw hidden();
+        if (!permitted.test(now)) return null;
 
         ObjectNode body = json.valueToTree(versions.content(id, current.contentVersion()));
         body.removeNulls();
@@ -52,19 +65,22 @@ class ListingDetails {
         for (var photo : media) {
             if (photo.readyAt() == null || photo.readyAt().isAfter(now)) continue;
             if (photo.thumbKey() != null) {
-                body.set("cover", json.valueToTree(sign(permitted, photo.photoId(), photo.thumbKey())));
+                // Loading content or signing an earlier variant may have consumed the remaining grant.
+                if (!permitted.test(clock.decisionTime())) return null;
+                body.set("cover", json.valueToTree(photos.sign(photo.photoId(), photo.thumbKey())));
             }
             if (photo.imageKey() != null) {
+                if (!permitted.test(clock.decisionTime())) return null;
                 ids.add(photo.photoId().toString());
-                images.add(json.valueToTree(sign(permitted, photo.photoId(), photo.imageKey())));
+                images.add(json.valueToTree(photos.sign(photo.photoId(), photo.imageKey())));
             }
         }
 
-        if (!seller) body.put("sellerRisk", risk.countAt(current.sellerId(), clock.decisionTime()).active());
+        if (view == View.VISITOR) body.put("sellerRisk", risk.countAt(current.sellerId(), clock.decisionTime()).active());
 
         // Shared locks prevent a state switch until signing finishes. Time can still cross a deadline.
         var finished = clock.decisionTime();
-        if (!permitted.test(finished)) throw hidden();
+        if (!permitted.test(finished)) return null;
         boolean elapsed = current.expiresAt() != null && !finished.isBefore(current.expiresAt());
         body.put("listingId", id.toString()).put("sellerId", current.sellerId().toString())
                 .put("contentVersion", current.contentVersion()).put("readVersion", current.readVersion())
@@ -72,19 +88,13 @@ class ListingDetails {
         if (current.publishedAt() != null) body.put("publishedAt", current.publishedAt().toString());
         if (current.expiresAt() != null && !elapsed) body.put("expiresAt", current.expiresAt().toString());
         var actions = body.putArray("allowedActions");
-        if (seller && !elapsed) {
+        if (view == View.SELLER && !elapsed) {
             switch (current.status()) {
                 case "AVAILABLE" -> actions.add("renew").add("unpublish");
                 case "DRAFT", "OFFLINE" -> actions.add("editListing");
             }
         }
         return body;
-    }
-
-    private PhotoStore.Image sign(Predicate<Instant> permitted, UUID photoId, String key) {
-        // Loading the content or signing an earlier variant can consume the remaining grant.
-        if (!permitted.test(clock.decisionTime())) throw hidden();
-        return photos.sign(photoId, key);
     }
 
     private Predicate<Instant> permission(UUID id, Current current, UUID viewer, boolean seller) {

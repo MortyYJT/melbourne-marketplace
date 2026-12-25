@@ -4,7 +4,6 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.melbournemarketplace.user.UserAccounts;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import java.util.Set;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -36,13 +35,9 @@ class OfferController {
     OfferViews.Page page(@AuthenticationPrincipal Jwt access, @PathVariable(required = false) String id,
                          HttpServletRequest request, HttpServletResponse response) {
         response.setHeader("Cache-Control", "no-store");
-        var parameters = request.getParameterMap();
-        if (!Set.of("limit", "cursor").containsAll(parameters.keySet())
-                || parameters.values().stream().anyMatch(values -> values.length != 1)) throw DraftRequest.malformed();
-        var size = request.getParameter("limit");
-        if (size != null && !size.matches("[1-9][0-9]?|100")) throw DraftRequest.malformed();
+        int limit = CommandHttp.pageLimit(request);
         return views.page(UUID.fromString(access.getSubject()), id == null ? null : DraftRequest.uuid(id),
-                size == null ? 20 : Integer.parseInt(size), request.getParameter("cursor"));
+                limit, request.getParameter("cursor"));
     }
 
     @GetMapping(PATH + "/{id}")

@@ -5,6 +5,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.Collections;
 import java.util.Map;
+import java.util.Set;
 import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.InvalidMediaTypeException;
@@ -18,6 +19,15 @@ import org.springframework.web.server.ResponseStatusException;
 @RestControllerAdvice(assignableTypes = {ListingController.class, OfferController.class, TradeController.class, PhotoController.class,
         CatalogController.class, RiskController.class, ListingPageController.class, PublicListingController.class})
 final class CommandHttp {
+    static int pageLimit(HttpServletRequest request) {
+        var parameters = request.getParameterMap();
+        if (!Set.of("limit", "cursor").containsAll(parameters.keySet())
+                || parameters.values().stream().anyMatch(values -> values.length != 1)) throw DraftRequest.malformed();
+        var size = request.getParameter("limit");
+        if (size != null && !size.matches("[1-9][0-9]?|100")) throw DraftRequest.malformed();
+        return size == null ? 20 : Integer.parseInt(size);
+    }
+
     static String requestKey(HttpServletRequest request) {
         var keys = Collections.list(request.getHeaders("Idempotency-Key"));
         if (keys.size() != 1 || keys.getFirst().isBlank() || keys.getFirst().length() > 128) {
