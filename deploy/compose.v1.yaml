@@ -1,0 +1,172 @@
+name: marketplace-v1
+
+x-service: &service
+  restart: unless-stopped
+  networks: [backend]
+  logging:
+    driver: json-file
+    options: {max-size: 5m, max-file: '2'}
+
+services:
+  web:
+    <<: *service
+    image: nginx:1.31.10-alpine@sha256:7fc0fb4af7bf006aeb31aea88069976060f8f0a0a86b667126742cc17f4e31ae
+    mem_limit: 32m
+    volumes:
+      - ../web:/usr/share/nginx/html:ro
+      - ./v1.nginx.conf:/etc/nginx/templates/nginx.conf.template:ro
+    environment:
+      EDGE_CIDR: ${EDGE_CIDR:?}
+      NGINX_ENVSUBST_OUTPUT_DIR: /etc/nginx
+      NGINX_ENVSUBST_FILTER: '^EDGE_CIDR$'
+    networks:
+      backend:
+      edge:
+        aliases: ["${WEB_ALIAS:-marketplace-v1-web}"]
+    depends_on: [app]
+
+  app:
+    <<: *service
+    image: eclipse-temurin:21-jre
+    user: "10001:10001"
+    mem_limit: 416m
+    working_dir: /tmp
+    command: [java, -jar, /app.jar]
+    volumes:
+      - ./jars/app.jar:/app.jar:ro
+      - ${KEY_DIR:?}:/keys:ro
+    environment:
+      JAVA_TOOL_OPTIONS: -Xmx192m -Xss512k -XX:ActiveProcessorCount=2 -XX:+UseSerialGC -XX:ReservedCodeCacheSize=48m -Duser.home=/tmp -Djava.awt.headless=true
+      SERVER_FORWARD_HEADERS_STRATEGY: framework
+      SERVER_TOMCAT_THREADS_MAX: 50
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/market
+      SPRING_DATASOURCE_USERNAME: market
+      SPRING_DATASOURCE_PASSWORD: ${PG_PASSWORD:?}
+      MARKETPLACE_AUTH_PRIVATE_KEY: file:/keys/private.pem
+      MARKETPLACE_AUTH_PUBLIC_KEY: file:/keys/public.pem
+      MARKETPLACE_AUTH_ORIGIN: ${ORIGIN:?}
+      MARKETPLACE_AUTH_REDIS_ADDRESS: redis://auth:6379
+      MARKETPLACE_AUTH_REDIS_PASSWORD: ${AUTH_PASSWORD:?}
+      MARKETPLACE_LISTINGS_CACHE_REDIS_ADDRESS: redis://cache:6380
+      MARKETPLACE_LISTINGS_CACHE_REDIS_PASSWORD: ${CACHE_PASSWORD:?}
+      MARKETPLACE_STORAGE_ENDPOINT: http://store:8333
+      MARKETPLACE_STORAGE_PUBLIC_ENDPOINT: ${ORIGIN:?}
+      MARKETPLACE_STORAGE_BUCKET: market-photos
+      MARKETPLACE_STORAGE_ACCESS_KEY: ${S3_ACCESS:?}
+      MARKETPLACE_STORAGE_SECRET_KEY: ${S3_SECRET:?}
+      MARKETPLACE_LIMITS_ENABLED: 'true'
+      MARKETPLACE_RISK_SCAN_ENABLED: 'true'
+      MARKETPLACE_EXPIRY_SCAN_ENABLED: 'true'
+      MARKETPLACE_RESERVATIONS_SCAN_ENABLED: 'true'
+      MARKETPLACE_NOTIFICATIONS_SCAN_ENABLED: 'true'
+      MARKETPLACE_REMINDERS_SCAN_ENABLED: 'true'
+      MARKETPLACE_LISTINGS_CACHE_SCAN_ENABLED: 'true'
+      MARKETPLACE_MQ_ENABLED: 'true'
+      MARKETPLACE_MQ_NAME_SERVER: namesrv:9876
+      MARKETPLACE_MQ_TOPIC: market_v1
+      MARKETPLACE_MQ_IMMEDIATE_ENABLED: 'true'
+      MARKETPLACE_MQ_RESERVATIONEXPIRY_ENABLED: 'true'
+      MARKETPLACE_MQ_REMINDERS_ENABLED: 'true'
+      MARKETPLACE_MQ_LISTINGCACHE_ENABLED: 'true'
+      MARKETPLACE_OUTBOX_PUBLISHER_ENABLED: 'true'
+      MARKETPLACE_EMAIL_DRAIN_ENABLED: 'false'
+    depends_on:
+      db: {condition: service_healthy}
+      auth: {condition: service_healthy}
+      cache: {condition: service_healthy}
+      store: {condition: service_started}
+      broker: {condition: service_healthy}
+
+  db:
+    <<: *service
+    image: postgres:17-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
+    mem_limit: 192m
+    command: [postgres, -c, shared_buffers=32MB, -c, max_connections=50]
+    environment:
+      POSTGRES_USER: market
+      POSTGRES_PASSWORD: ${PG_PASSWORD:?}
+    volumes: [database:/var/lib/postgresql/data]
+    healthcheck:
+      test: [CMD, pg_isready, -U, market, -h, 127.0.0.1]
+      interval: 3s
+      retries: 30
+
+  auth:
+    <<: *service
+    image: redis:7.4-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+    mem_limit: 48m
+    command: [sh, -c, 'exec redis-server --appendonly yes --requirepass "$$REDISCLI_AUTH"']
+    environment: {REDISCLI_AUTH: "${AUTH_PASSWORD:?}"}
+    volumes: [sessions:/data]
+    healthcheck:
+      test: [CMD, redis-cli, ping]
+      interval: 3s
+
+  cache:
+    <<: *service
+    image: redis:7.4-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+    mem_limit: 48m
+    command: [sh, -c, 'exec redis-server --port 6380 --maxmemory 24mb --maxmemory-policy allkeys-lru --requirepass "$$REDISCLI_AUTH"']
+    environment: {REDISCLI_AUTH: "${CACHE_PASSWORD:?}"}
+    healthcheck:
+      test: [CMD, redis-cli, -p, '6380', ping]
+      interval: 3s
+
+  store:
+    <<: *service
+    image: chrislusf/seaweedfs:4.59@sha256:99e4fa17c0e5e449e75faa67957a6216b4c342f9c5ab868474c25d5f028c3aef
+    mem_limit: 192m
+    environment:
+      AWS_ACCESS_KEY_ID: ${S3_ACCESS:?}
+      AWS_SECRET_ACCESS_KEY: ${S3_SECRET:?}
+      WEED_ADMIN_PASSWORD: ${STORE_PASSWORD:?}
+      S3_BUCKET: market-photos
+      GOMEMLIMIT: 120MiB
+    volumes: [photos:/data]
+
+  namesrv:
+    image: apache/rocketmq:5.3.2@sha256:4a80ff5cd4b0a3d3ef6dc338ce2028a85bd995648cb3aa5c3e753746d2dbc587
+    mem_limit: 160m
+    networks: [backend]
+    environment:
+      JAVA_OPT_EXT: '-Xms32m -Xmx48m -Xmn16m -XX:-UseG1GC -XX:-UseConcMarkSweepGC -XX:+UseSerialGC -XX:MaxDirectMemorySize=16m -XX:ActiveProcessorCount=2'
+    restart: unless-stopped
+    command: [sh, mqnamesrv]
+    healthcheck:
+      test: [CMD-SHELL, 'bash -c "echo > /dev/tcp/127.0.0.1/9876"']
+      interval: 5s
+      timeout: 3s
+      retries: 24
+
+  broker:
+    image: apache/rocketmq:5.3.2@sha256:4a80ff5cd4b0a3d3ef6dc338ce2028a85bd995648cb3aa5c3e753746d2dbc587
+    user: "0:0"
+    mem_limit: 384m
+    networks: [backend]
+    environment:
+      NAMESRV_ADDR: namesrv:9876
+      JAVA_OPT_EXT: '-Xms96m -Xmx128m -Xmn32m -XX:-UseG1GC -XX:-UseConcMarkSweepGC -XX:+UseSerialGC -XX:MaxDirectMemorySize=64m -XX:ActiveProcessorCount=2'
+    command: [sh, -c, 'chown 3000:3000 /home/rocketmq/store && exec su -m -s /bin/sh rocketmq -c "export PATH=/opt/java/openjdk/bin:$$PATH; exec sh mqbroker -c /home/rocketmq/broker.conf"']
+    volumes:
+      - ./rocketmq-broker.conf:/home/rocketmq/broker.conf:ro
+      - rocketmq-store:/home/rocketmq/store
+    restart: unless-stopped
+    depends_on:
+      namesrv: {condition: service_healthy}
+    healthcheck:
+      test: [CMD-SHELL, 'bash -c "echo > /dev/tcp/127.0.0.1/10911"']
+      interval: 5s
+      timeout: 3s
+      retries: 24
+
+volumes:
+  database:
+  sessions:
+  photos:
+  rocketmq-store:
+
+networks:
+  backend:
+  edge:
+    external: true
+    name: ${EDGE_NETWORK:?}
