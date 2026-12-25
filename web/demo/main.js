@@ -1,8 +1,9 @@
+import {positionLine, positions, settle, swapPhoto, updateResults} from './motion.js';
 import {h, fill, svg} from '../app/dom.js';
 import {glyph} from '../app/art.js';
 import {compress, PhotoError} from '../app/photos.js';
 import {toast} from '../app/components/toast.js';
-import {confirmDialog} from '../app/components/confirm.js';
+import {confirmDialog, removeAfterClose} from '../app/components/confirm.js';
 import {user, restore, login, logout, request, post, upload, saveProfile} from './session.js';
 import {samples, findSamples, groups, areas} from './showcase.js';
 import {remaining, purchaseAction, comparison, dollars, draftBody, publish, offer, accept, reserve, complete, roundBody, offerVersion,
@@ -49,7 +50,7 @@ async function mutate(path, method, body) {
   await render();
 }
 
-const title = text => h('h1', {class: 'page-title'}, text);
+const title = (text, symbol) => h('h1', {class: 'page-title'}, symbol && icon(symbol, 24), text);
 const label = text => h('span', {class: 'badge'}, text);
 const note = text => h('p', {class: 'muted'}, text);
 
@@ -78,8 +79,6 @@ let busy = false;
 async function run(button, action) {
   if (busy) return;
   busy = true;
-  const controls = main.querySelectorAll('button:enabled');
-  for (const control of controls) control.disabled = true;
   button.setAttribute('aria-busy', 'true');
   try {
     await action();
@@ -91,7 +90,6 @@ async function run(button, action) {
     toast(message(error));
   } finally {
     busy = false;
-    for (const control of controls) control.disabled = false;
     button.removeAttribute('aria-busy');
   }
 }
@@ -112,7 +110,7 @@ function form(style, action, ...fields) {
 }
 
 function authPage(register, next) {
-  return box('auth stack', title(register ? '注册账号' : '登录集市'),
+  return box('auth stack', title(register ? '注册账号' : '登录集市', 'user'),
     note('登录邮箱不会自动作为交易联系方式分享。'),
     form('stack', async fields => {
       await login(fields);
@@ -121,48 +119,73 @@ function authPage(register, next) {
     register && field('昵称', input('displayName', {autoComplete: 'nickname'})),
     field('邮箱', input('email', {type: 'email', autoComplete: 'username', placeholder: 'name@example.com'})),
     field('密码', input('password', {type: 'password', autoComplete: register ? 'new-password' : 'current-password'})),
-    submit(register ? '注册并登录' : '登录')),
+    submit([icon('user'), register ? '注册并登录' : '登录'])),
     register ? link('已有账号？登录', 'login') : link('第一次来？注册账号', 'register'));
 }
 
-async function account() {
-  const [contacts, risk] = await Promise.all([request('/users/me/contacts'), request('/users/me/risk'), catalog()]);
-  const saved = Object.fromEntries(contacts.map(c => [c.channel, c.value]));
-  const channel = select('channel', channels, contacts[0]?.channel);
-  const value = input('value', {value: saved[channel.value] || '', placeholder: '填写联系方式'});
-  channel.onchange = () => { value.value = saved[channel.value] || ''; };
-  return box('profile stack', box('panel__status', title(user.displayName), button('退出登录', async () => {
-    await logout();
-    go('market');
-  })), note(user.email),
-  box('profile-links', link([glyph('other'), '我的发布'], 'mine'),
-    link([icon('grid'), '我的收藏'], 'favorites'), link([icon('message'), '我的报价'], 'outgoing'),
-    link([icon('trades'), '我的交易'], 'trades')),
-  box('profile-settings', form('panel', async ({channel, value}) => {
-    await request('/users/me/contacts/' + channel, 'PUT', {value});
-    toast('联系方式已保存');
-    await render();
-  }, h('h2', null, '联系方式'), note('交易前至少保存一种。确认预订后，双方才能查看彼此选择分享的联系方式。'),
-  contacts.map(c => box('deal__meta', label(channels[c.channel]), h('span', null, c.value),
-    button('移除', async () => {
-      if (await ask('移除' + channels[c.channel], '这会隐藏该渠道。有效授权期内重新添加后，对方仍可查看。', '确认移除')) {
-        await mutate('/users/me/contacts/' + c.channel, 'DELETE');
-      }
-    }))),
-  field('联系渠道', channel), field('联系方式', value), submit('保存联系方式')),
-  box('stack', form('panel', async fields => {
+function profileHeader() {
+  const shortcuts = [
+    ['mine', 'tag', '我的发布'], ['favorites', 'heart', '我的收藏'],
+    ['outgoing', 'offer', '我的报价'], ['trades', 'trades', '我的交易']
+  ];
+  return box('profile-header',
+    box('identity', box('seller-icon', icon('user', 30)),
+      box('identity-copy', h('strong', null, user.displayName), note(user.email),
+        user.defaultSuburbId && box('profile-location', icon('location', 15), suburbs[user.defaultSuburbId]))),
+    h('nav', {class:'profile-links', 'aria-label':'我的集市'}, shortcuts.map(([route, symbol, name]) =>
+      link([icon(symbol, 24), name], route))));
+}
+
+function profileForm() {
+  return form('panel', async fields => {
     if (!fields.defaultSuburbId) delete fields.defaultSuburbId;
     await saveProfile(fields);
     toast('资料已保存');
     await render();
-  }, h('h2', null, '个人资料'), field('昵称', input('displayName', {value: user.displayName})),
+  }, sectionHeading('user', '个人资料'),
+  field('昵称', input('displayName', {value: user.displayName, autoComplete:'nickname'})),
   field('默认区域', select('defaultSuburbId', user.defaultSuburbId ? suburbs : {'':'未设置', ...suburbs}, user.defaultSuburbId)),
-  submit('保存资料')),
-  box('panel', h('h2', null, '取消记录'), h('strong', null, '近 30 天主动取消 ' + risk.count30Days + ' 次'),
-    note(risk.active ? '当前有频繁取消提示。' : '当前没有频繁取消提示。'),
-    note('卖家接受出价后、买家确认预订后，主动取消才计入。拒绝、撤回或超时不计。达到 ' + risk.threshold +
-      ' 次时向交易对方提示，降至 ' + (risk.threshold - 1) + ' 次或更少后解除，不影响排序和使用。'),
-    risk.nextExpiryAt && note('下一条记录到期时间 ' + time(risk.nextExpiryAt))))));
+  note('发布商品时会自动填入默认区域，你可以随时调整。'),
+  submit([icon('check'), '保存资料']));
+}
+
+function contactForm(contacts) {
+  const saved = Object.fromEntries(contacts.map(c => [c.channel, c.value]));
+  const channel = select('channel', channels, contacts[0]?.channel);
+  const value = input('value', {value: saved[channel.value] || '', placeholder: '填写联系方式'});
+  channel.onchange = () => { value.value = saved[channel.value] || ''; };
+  return form('panel', async ({channel, value}) => {
+    await request('/users/me/contacts/' + channel, 'PUT', {value});
+    toast('联系方式已保存');
+    await render();
+  }, sectionHeading('contact', '联系方式'),
+  box('contact-fields', field('联系渠道', channel), field('联系方式', value)),
+  contacts.map(c => box('contact-row', label(channels[c.channel]), h('span', null, c.value),
+    button([icon('trash', 16), '移除'], async () => {
+      if (await ask('移除' + channels[c.channel], '这会隐藏该渠道。有效授权期内重新添加后，对方仍可查看。', '确认移除')) {
+        await mutate('/users/me/contacts/' + c.channel, 'DELETE');
+      }
+    }, 'btn btn--quiet'))),
+  box('contact-hint', icon('lock', 16), note('交易前请至少保存一种联系方式。确认预订后，双方才能查看彼此选择分享的联系方式。')),
+  submit([icon('check'), '保存联系方式']));
+}
+
+async function account() {
+  const [contacts, risk] = await Promise.all([request('/users/me/contacts'), request('/users/me/risk'), catalog()]);
+  return box('profile stack',
+    box('panel__status', title('个人中心', 'user'), button([icon('logout'), '退出登录'], async () => {
+      await logout();
+      go('market');
+    }, 'btn btn--quiet')),
+    profileHeader(),
+    box('profile-settings', profileForm(), contactForm(contacts)),
+    box('panel history', sectionHeading('clock', '取消记录'),
+      box('actions', h('strong', null, '近 30 天主动取消 ' + risk.count30Days + ' 次'),
+        risk.active ? label('当前有频繁取消提示') : note('当前没有频繁取消提示。')),
+      risk.nextExpiryAt && note('下一条记录到期时间 ' + time(risk.nextExpiryAt)),
+      h('details', null, h('summary', null, '哪些取消会计入？'),
+        note('卖家接受出价后、买家确认预订后，主动取消才计入。拒绝、撤回或超时不计。达到 ' + risk.threshold +
+          ' 次时向交易对方提示，降至 ' + (risk.threshold - 1) + ' 次或更少后解除，不影响排序和使用。'))));
 }
 
 const preview = new URLSearchParams(location.search).has('preview');
@@ -173,6 +196,12 @@ const paths = {
   grid: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
   add: 'M4 12h16M12 4v16',
   user: 'M17 7a5 5 0 1 1-10 0 5 5 0 1 1 10 0M3 22v-2a9.5 7 0 0 1 18 0v2',
+  contact: 'M4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2M10 10a2 2 0 1 1-4 0 2 2 0 0 1 4 0M5 16a3 3 0 0 1 6 0M14 10h5m-5 4h3',
+  logout: 'M10 3H4v18h6M9 12h12l-4-4m4 4-4 4',
+  lock: 'M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 15v2',
+  trash: 'M3 6h18M6 6l1 15h10l1-15M9 6V3h6v3m-5 4v7m4-7v7',
+  refresh: 'M20 10a8 8 0 0 0-14-4L3 9m0-5v5h5m-4 5a8 8 0 0 0 14 4l3-3m0 5v-5h-5',
+  offer: 'M4 3h16v15H9l-5 4zM15 7h-4a1.75 1.75 0 0 0 0 3.5h2a1.75 1.75 0 0 1 0 3.5H9m3-8.5V7m0 7v1.5',
   message: 'M5 18a9 9 0 1 1 5 3l-7 1zM8 11h8M8 15h4',
   trades: 'M3 7h17l-4-4M21 17H4l4 4',
   filter: 'M3 6h5m4 0h9M3 17h10m4 0h4M8 4h4v4H8zM13 15h4v4h-4z',
@@ -211,12 +240,23 @@ function updateThemeButton() {
   fill(themeButton, icon(dark ? 'sun' : 'moon', 21));
 }
 
+let themeTransition;
 themeButton.onclick = () => {
-  // Switch text and surfaces together without tweening through low-contrast colors.
-  root.classList.add('color-switch');
-  root.dataset.theme = isDark() ? 'light' : 'dark';
-  updateThemeButton();
-  requestAnimationFrame(() => requestAnimationFrame(() => root.classList.remove('color-switch')));
+  // Fade the rendered palettes together so the foreground and surface always change as a pair.
+  const change = () => {
+    root.classList.add('color-switch');
+    root.dataset.theme = isDark() ? 'light' : 'dark';
+    updateThemeButton();
+    requestAnimationFrame(() => requestAnimationFrame(() => root.classList.remove('color-switch')));
+  };
+  themeTransition?.skipTransition();
+  if (document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    themeTransition = document.startViewTransition(change);
+    // Skipping a pending snapshot rejects ready, but the requested theme still applies.
+    themeTransition.ready.catch(error => {
+      if (error.name !== 'AbortError') throw error;
+    });
+  } else change();
 };
 systemDark.addEventListener('change', updateThemeButton);
 updateThemeButton();
@@ -273,41 +313,41 @@ function marketRoute(params, changes) {
   return next.size ? 'market?' + next : 'market';
 }
 
-function searchBar(params) {
-  return form('search', ({q}) => go(marketRoute(params, {q: q.trim()})),
+function searchBar() {
+  return form('search', ({q}) => {
+    const params = location.hash.startsWith('#market?') ? currentParams() : new URLSearchParams();
+    go(marketRoute(params, {q:q.trim()}));
+  },
     icon('search', 21), input('q', {type: 'search', 'aria-label': '搜索商品', required: false,
-      placeholder: '搜索商品、品牌或分类', value: params.get('q') || ''}), submit('搜索'));
+      placeholder: '搜索商品、品牌或分类'}), submit('搜索'));
 }
 
-function filters(params) {
-  const current = name => params.get(name) || '';
-  const category = current('category');
+function filters() {
   const tabs = [{id:'', code:'grid', nameZh:'全部分类'}, ...roots];
   const money = name => input(name, {inputMode:'decimal', required:false, placeholder: name === 'minPrice' ? '最低价' : '最高价',
-    'aria-label': name === 'minPrice' ? '最低价（澳元）' : '最高价（澳元）',
-    value: params.has(name + 'Cents') ? dollars(params.get(name + 'Cents')) : ''});
-  const origin = select('suburb', {'':'全部区域', ...suburbs}, current('suburb'));
-  const radius = select('radiusMeters', {'':'不限距离', 2000:'2 km', 5000:'5 km', 10000:'10 km', 30000:'30 km'}, current('radiusMeters'));
+    'aria-label': name === 'minPrice' ? '最低价（澳元）' : '最高价（澳元）'});
+  const origin = select('suburb', {'':'全部区域', ...suburbs});
+  const radius = select('radiusMeters', {'':'不限距离', 2000:'2 km', 5000:'5 km', 10000:'10 km', 30000:'30 km'});
   const sorting = select('sort', {'':'默认排序', NEWEST:'最近发布', RELEVANCE:'相关度', PRICE_ASC:'价格从低到高',
-    PRICE_DESC:'价格从高到低', DISTANCE:'离我最近'}, current('sort'));
+    PRICE_DESC:'价格从高到低', DISTANCE:'离我最近'});
   const apply = fields => {
-    const query = queryFor({...fields, q: current('q')});
-    if (current('source')) query.set('source', current('source'));
+    const params = currentParams();
+    const query = queryFor({...fields, q: params.get('q')});
+    if (params.get('source')) query.set('source', params.get('source'));
     go(marketRoute(query, {}));
   };
   const drawer = box('filter-drawer', box('filter-clip',
-    box('more', field('细分类', select('category', {'':'全部分类', ...browseCategories}, category)),
+    box('more', field('细分类', select('category', {'':'全部分类', ...browseCategories})),
       box('price-range', 'A$', money('minPrice'), '–', money('maxPrice')),
-      checks('delivery', delivery, params.getAll('delivery')), submit('应用筛选'))));
-  drawer.inert = !['delivery','maxPriceCents','minPriceCents'].some(key => params.has(key))
-    && (!category || roots.some(r => r.id === category));
+      checks('delivery', delivery), submit('应用筛选'))));
+  drawer.inert = true;
   const panel = form('filter-form', apply,
     box('filter-line', field('出发地', origin), field('范围', radius), field('排序', sorting),
       h('button', {type:'button', class:'toggle', 'aria-expanded':String(!drawer.inert), onclick(event) {
         drawer.inert = !drawer.inert;
         event.currentTarget.setAttribute('aria-expanded', String(!drawer.inert));
       }}, icon('filter', 17), '更多筛选'),
-      params.size > 0 && link('重置', 'market', 'reset')), drawer);
+      link('重置', 'market', 'reset')), drawer);
   for (const control of [origin, radius, sorting]) {
     control.onchange = () => {
       if (control === origin && !origin.value) {
@@ -317,9 +357,8 @@ function filters(params) {
       panel.requestSubmit();
     };
   }
-  return box('browse-tools', box('categories', tabs.map(t => link(
-    [t.code === 'grid' ? icon('grid', 18) : glyph(t.code, 21), t.nameZh],
-    marketRoute(params, {category: t.id}), t.id === category ? 'chosen' : ''))), panel);
+  return box('browse-tools', box('categories', tabs.map(t =>
+    h('a', {dataset:{category:t.id}}, t.code === 'grid' ? icon('grid', 18) : glyph(t.code, 21), t.nameZh))), panel);
 }
 
 async function market(params) {
@@ -334,12 +373,12 @@ async function market(params) {
   const cards = items => box('grid', items.map(item => card(item, back)));
   const category = browseCategories[params.get('category')]?.split(' · ')[0];
   const heading = q ? '“' + q + '” 的搜索结果' : category || '全部商品';
-  return box('browse', filters(params),
+  return box('stream',
     box('results', box('actions', h('h1', null, heading),
       !page.items.length && examples.length > 0 && note(examples.length + ' 件演示商品')),
       box('actions', !preview && h('label', {class: 'choice'}, h('input', {type:'checkbox', checked:showExamples,
         onchange: () => go(marketRoute(params, {source: showExamples ? 'live' : ''}))}), '显示演示商品'),
-        !preview && button('刷新', render, 'refresh'))),
+        !preview && button([icon('refresh', 16), '刷新'], render, 'refresh'))),
     page.items.length > 0 && cards(page.items), pager(page, 'market', params),
     examples.length > 0 && [page.items.length > 0 && h('h2', {class:'sample-heading'}, '演示商品 · 仅供浏览'), cards(examples)],
     !examples.length && !page.items.length && box('state', icon('search', 38),
@@ -349,15 +388,13 @@ async function market(params) {
 async function collection(mine, params) {
   const route = mine ? 'mine' : 'favorites';
   const [page] = await Promise.all([request((mine ? '/listings/mine?' : '/favorites?') + params), catalog()]);
-  const status = params.get('status');
-  return box('stack', title(mine ? '我发布的商品' : '我的收藏'),
-    mine && box('chips', ['', 'DRAFT','AVAILABLE','RESERVED','OFFLINE','SOLD'].map(key =>
-      link(states[key] || '全部', key ? route + '?status=' + key : route, (status || '') === key ? primary : 'btn'))),
-    page.items.length ? box('grid', page.items.map(item => box('collection-card stack',
+  return box('stream stack',
+    page.items.length ? box('grid', page.items.map(item => h('div', {class:'collection-card stack', dataset:{key:item.listingId}},
       mine || item.status === 'AVAILABLE' ? card(item) : box('state', label(states[item.status]), note('暂时无法查看详情')),
-      mine ? link('收到的出价', 'incoming/' + item.listingId, 'btn') :
-        button('取消收藏', () => mutate('/favorites/' + item.listingId, 'DELETE'))))) :
-      box('state', note(mine ? '暂无对应商品' : '还没有收藏商品')),
+      mine ? link([icon('offer'), '收到的出价'], 'incoming/' + item.listingId, 'btn') :
+        button([icon('heart'), '取消收藏'], () => mutate('/favorites/' + item.listingId, 'DELETE'))))) :
+      box('state', icon(mine ? 'tag' : 'heart', 36), note(mine ? '暂无对应商品' : '还没有收藏商品'),
+        mine ? link([icon('add'), '发布商品'], 'sell', primary) : link('去逛集市', 'market', 'btn')),
     pager(page, route, params));
 }
 
@@ -369,9 +406,10 @@ function photoEditor(photos, update) {
   const count = note('');
   const addPhoto = h('label', {class:'upload'}, icon('camera', 26), '添加照片', inputFile);
   function draw() {
+    const before = positions(grid);
     count.textContent = photos.length + ' / 9 张';
     addPhoto.hidden = photos.length >= 9;
-    fill(grid, photos.map((entry, i) => box('photo-tile', box('photo-tile__img', entry.preview),
+    fill(grid, photos.map((entry, i) => h('div', {class:'photo-tile', dataset:{key:entry.id || entry.key}}, box('photo-tile__img', entry.preview),
       i === 0 && label('封面'), box('actions', i !== 0 && button('设为封面', () => {
         photos.unshift(...photos.splice(i, 1));
         draw();
@@ -385,6 +423,7 @@ function photoEditor(photos, update) {
         draw();
         update();
       })))), addPhoto);
+    if (grid.isConnected) settle(grid, before);
   }
   draw();
   inputFile.onchange = () => {
@@ -505,7 +544,7 @@ function management(item) {
       transition(item.status === 'DRAFT' ? '发布商品' : '重新发布', 'publish')],
     actions.includes('renew') && transition('续期', 'renew'),
     actions.includes('unpublish') && transition('下架', 'unpublish', '所有未结束的出价将关闭，重新发布后不会恢复。'),
-    link('收到的出价', 'incoming/' + item.listingId, 'btn'), link('查看我的交易', 'deals', 'btn'));
+    link([icon('offer'), '收到的出价'], 'incoming/' + item.listingId, 'btn'), link('查看我的交易', 'deals', 'btn'));
 }
 
 function proposalFields(value, readOnly) {
@@ -515,7 +554,7 @@ function proposalFields(value, readOnly) {
 
 function purchase(item) {
   const action = purchaseAction(item.priceMode);
-  const actionIcon = icon(item.priceMode === 'NEGOTIABLE' ? 'message' : 'trades');
+  const actionIcon = icon(item.priceMode === 'NEGOTIABLE' ? 'offer' : 'trades');
   if (item.sample) return box('sample-info', h('strong', null, icon('info', 17), '演示商品，仅供浏览'),
     note('图片为示意图，商品和卖家均为虚构。此处不接受交易或收藏。'),
     h('button', {class:primary, disabled:true}, actionIcon, action + '（演示）'));
@@ -523,6 +562,12 @@ function purchase(item) {
   if (item.status !== 'AVAILABLE') return link('查看我的交易', 'deals', primary);
   if (!user) return link([actionIcon, '登录后' + action], 'login?next=' + item.listingId, primary);
   const negotiate = item.priceMode === 'NEGOTIABLE';
+  const favorite = button([icon('heart'), '收藏'], async () => {
+    await request('/favorites/' + item.listingId, 'PUT');
+    favorite.classList.add('saved');
+    fill(favorite, icon('heart'), '已收藏');
+    toast('已添加到我的收藏');
+  });
   return form('panel purchase', async ({amount, message}) => {
     await post('/listings/' + item.listingId + '/offers', offer(item, amount, message));
     toast(negotiate ? '出价已提交' : '申请已提交');
@@ -530,10 +575,7 @@ function purchase(item) {
   }, negotiate ? proposalFields(item.priceCents, false) : [
     input('amount', {type:'hidden', value:dollars(item.priceCents)}),
     field('给卖家留言（选填）', input('message', {required:false, placeholder:'例如，周六上午可以自提'})), note(disclosure)],
-  box('actions', submit([actionIcon, action]), button([icon('heart'), '收藏'], async () => {
-    await request('/favorites/' + item.listingId, 'PUT');
-    toast('已添加到我的收藏');
-  }), link('查看收藏', 'favorites')));
+  box('actions', submit([actionIcon, action]), favorite, link('查看收藏', 'favorites')));
 }
 
 function gallery(images, name) {
@@ -545,7 +587,7 @@ function gallery(images, name) {
     h('button', {class:'gallery__thumb', 'aria-label':'查看照片 ' + (i + 1), onclick:() => show(i)}, photo(image))));
   function show(i) {
     index = (i + images.length) % images.length;
-    fill(hero, h('img', {src: images[index].url, alt:name}));
+    swapPhoto(hero, h('img', {src: images[index].url, alt:name}));
     count.textContent = (index + 1) + ' / ' + images.length;
     for (const [position, thumb] of [...thumbs.children].entries()) {
       thumb.setAttribute('aria-pressed', String(position === index));
@@ -553,15 +595,16 @@ function gallery(images, name) {
   }
   function expand() {
     const large = () => h('img', {src:images[index].url, alt:name});
+    const frame = box('viewer-frame', large());
     function step(delta) {
       show(index + delta);
-      dialog.querySelector('img').replaceWith(large());
+      swapPhoto(frame, large());
     }
-    const dialog = h('dialog', {class:'viewer', 'aria-label':'浏览商品图片', onclose:() => dialog.remove(),
+    const dialog = h('dialog', {class:'viewer', 'aria-label':'浏览商品图片', onclose:() => removeAfterClose(dialog),
       onkeydown(event) {
         if (event.key === 'ArrowLeft') step(-1);
         if (event.key === 'ArrowRight') step(1);
-      }}, large(), box('actions', images.length > 1 && [button('上一张', () => step(-1)), button('下一张', () => step(1))],
+      }}, frame, box('actions', images.length > 1 && [button('上一张', () => step(-1)), button('下一张', () => step(1))],
       button('关闭', () => dialog.close())));
     main.append(dialog);
     dialog.showModal();
@@ -624,10 +667,10 @@ function progress(item) {
   const names = ['确认预订', '线下交接', '双方确认', '交易完成'];
   const current = steps.indexOf(item.status);
   if (current < 0) return box('closed', states[item.status], item.endedAt && note(time(item.endedAt)));
-  return h('ol', {class:'progress'}, names.map((name, i) => h('li', {
+  return h('ol', {class:'progress', dataset:{trade:item.tradeId}}, names.map((name, i) => h('li', {
     class:i < current || current === 3 ? 'done' : i === current ? 'now' : '',
     'aria-current':i === current ? 'step' : null
-  }, name)));
+  }, (i < current || current === 3) && icon('check', 16), name)));
 }
 
 function timeline(item) {
@@ -737,12 +780,94 @@ function tradeRow(item, contacts, summary) {
       item.history.map(step => box('deal__meta', label(states[step.status]), note(time(step.at))))));
 }
 
-function dealPage(...rows) {
-  return box('deals stack', box('panel__status', title('交易中心'), button('刷新', render)),
-    box('actions', link('交易概览', 'deals', 'btn'), link('全部交易', 'trades', 'btn'),
-      link('我的出价', 'outgoing', 'btn'), link('按商品看出价', 'mine', 'btn')),
-    note('对方操作后，请刷新查看最新进度。'), rows);
+function tabs(entries, name) {
+  return h('nav', {class:'section-tabs', 'aria-label':name},
+    entries.map(([key, text]) => h('a', {href:'#' + key, dataset:{tab:key}}, text)),
+    h('span', {class:'tab-line', 'aria-hidden':'true'}));
 }
+
+function noticeLink(unread, kind) {
+  const query = new URLSearchParams();
+  if (unread) query.set('unread', unread);
+  if (kind) query.set('kind', kind);
+  return query.size ? 'notifications?' + query : 'notifications';
+}
+
+const noticeKinds = {offer:'报价', trade:'交易', listing:'商品', account:'账号'};
+const tradeTabs = {deals:'交易概览', trades:'全部交易', outgoing:'我的出价', mine:'按商品看出价'};
+
+function listPage(group, results) {
+  if (group === 'market') return box('browse', filters(), results);
+  if (group === 'mine' || group === 'favorites') {
+    const mine = group === 'mine';
+    const statuses = ['', 'DRAFT','AVAILABLE','RESERVED','OFFLINE','SOLD'];
+    return box('stack', title(mine ? '我发布的商品' : '我的收藏', mine ? 'tag' : 'heart'),
+      mine && tabs(statuses.map(key => [key, states[key] || '全部']), '商品状态'), results);
+  }
+  const inbox = group === 'notifications';
+  const category = select('kind', {'':'所有分类', ...noticeKinds});
+  category.onchange = () => {
+    // Category is a filter on this page. Only switching unread status resets pagination.
+    const query = currentParams();
+    if (category.value) query.set('kind', category.value);
+    else query.delete('kind');
+    go(query.size ? 'notifications?' + query : 'notifications');
+  };
+  return box('deals stack', box('panel__status',
+    inbox ? title('消息中心', 'message') : title('交易中心', 'trades'),
+    button([icon('refresh'), '刷新'], render)),
+    inbox ? box('inbox-tools',
+      tabs([['','全部消息'],['true','未读'],['false','已读']], '消息状态'), field('本页分类', category)) :
+      [tabs(Object.entries(tradeTabs), '交易分类'), note('对方操作后，请刷新查看最新进度。')],
+    results);
+}
+
+function syncFilters(view, params) {
+  const category = params.get('category') || '';
+  for (const tab of view.querySelectorAll('.categories a')) {
+    tab.href = '#' + marketRoute(params, {category:tab.dataset.category});
+    tab.classList.toggle('chosen', tab.dataset.category === category);
+  }
+  const form = view.querySelector('.filter-form');
+  form.querySelector('.reset').hidden = !params.size;
+  for (const name of ['category','suburb','radiusMeters','sort']) {
+    form.elements[name].value = params.get(name) || '';
+  }
+  for (const name of ['minPrice','maxPrice']) {
+    const price = params.get(name + 'Cents');
+    form.elements[name].value = price === null ? '' : dollars(price);
+  }
+  for (const input of form.querySelectorAll('[name=delivery]')) input.checked = params.getAll('delivery').includes(input.value);
+  const drawer = form.querySelector('.filter-drawer');
+  const detailed = ['delivery','maxPriceCents','minPriceCents'].some(key => params.has(key))
+    || (category && !roots.some(r => r.id === category));
+  if (!params.size || detailed) drawer.inert = !detailed;
+  form.querySelector('.toggle').setAttribute('aria-expanded', String(!drawer.inert));
+}
+
+function syncControls(view, group, route, params) {
+  if (group === 'market') return syncFilters(view, params);
+  const strip = view.querySelector('.section-tabs');
+  if (!strip) return;
+  let active = {trade:'trades', incoming:'mine'}[route] || route;
+  if (group === 'notifications') {
+    active = params.get('unread') || '';
+    view.querySelector('[name=kind]').value = params.get('kind') || '';
+  } else if (group === 'mine') active = params.get('status') || '';
+  for (const tab of strip.querySelectorAll('a')) {
+    const key = tab.dataset.tab;
+    if (group === 'notifications') tab.href = '#' + noticeLink(key, params.get('kind'));
+    if (group === 'mine') tab.href = key ? '#mine?status=' + key : '#mine';
+    if (key === active) tab.setAttribute('aria-current','page');
+    else tab.removeAttribute('aria-current');
+  }
+  positionLine(strip);
+}
+
+window.addEventListener('resize', () => {
+  const strip = main.querySelector('.section-tabs');
+  if (strip) positionLine(strip);
+});
 
 async function deals() {
   const [contacts, mine, offers, trades] = await Promise.all([
@@ -754,14 +879,14 @@ async function deals() {
   const recent = [...received.flatMap(page => page.items), ...offers.items];
   const summaries = new Map(recent.map(bid => [bid.offerId, bid.summary]));
   const bids = recent.filter(item => item.status !== 'ACCEPTED');
-  return dealPage(!contacts.length && link('添加联系方式，方便接受出价或确认预订。', 'account'),
-    !bids.length && !trades.items.length && box('state', glyph('other', 42), h('h2', null, '暂无近期出价或交易'),
+  return box('stream stack', !contacts.length && link('添加联系方式，方便接受出价或确认预订。', 'account'),
+    !bids.length && !trades.items.length && box('state', icon('trades', 42), h('h2', null, '暂无近期出价或交易'),
       box('actions', link('去逛集市', 'market', 'btn'), link('去发布', 'sell', primary))),
     trades.items.map(item => tradeRow(item, contacts, summaries.get(item.offerId))),
     bids.map(item => offerRow(item, contacts)),
-    mine.items.length > 0 && h('h2', {class: 'section-title'}, '最近发布'),
+    mine.items.length > 0 && sectionHeading('tag', '最近发布'),
     mine.items.map(item => box('panel__status', link(item.title || '未命名商品', 'listing/' + item.listingId),
-      label(states[item.status]), link('收到的出价', 'incoming/' + item.listingId))));
+      label(states[item.status]), link([icon('offer'), '收到的出价'], 'incoming/' + item.listingId, 'offer-link'))));
 }
 
 async function historyPage(route, id, params) {
@@ -771,7 +896,7 @@ async function historyPage(route, id, params) {
     (trade ? '/trades/' : '/offers/') + (id || 'mine');
   const [contacts, result] = await Promise.all([request('/users/me/contacts'), request(endpoint + '?' + params)]);
   const page = single ? {items:[result]} : result;
-  return dealPage(!page.items.length && note('暂无记录'),
+  return box('stream stack', !page.items.length && box('state', icon(trade ? 'trades' : 'offer', 36), note('暂无记录')),
     page.items.map(item => trade ? tradeRow(item, contacts, item.listingAtAcceptance) : offerRow(item, contacts)),
     pager(page, id ? route + '/' + id : route, params));
 }
@@ -791,27 +916,17 @@ async function notifications(params) {
   const kindFilter = query.get('kind');
   query.delete('kind');
   const page = await request('/notifications?' + query);
-  const names = {offer:'报价', trade:'交易', listing:'商品', account:'账号'};
   const current = params.get('unread');
-  const category = select('kind', {'':'所有分类', ...names}, kindFilter);
-  category.onchange = () => {
-    const next = new URLSearchParams(query);
-    if (category.value) next.set('kind', category.value);
-    go('notifications?' + next);
-  };
   const visible = page.items.filter(item => !kindFilter || noticeRoute(item).startsWith(kindFilter + '/')
     || (kindFilter === 'account' && noticeRoute(item) === 'account'));
-  const tabs = [[null,'全部消息'],['true','未读'],['false','已读']];
-  return box('deals stack', box('panel__status', title('消息中心'), button('刷新', render)),
-    box('panel__status', box('chips', tabs.map(([key, text]) => link(text, 'notifications' + (key ? '?unread=' + key : ''),
-      current === key ? primary : 'btn'))), field('本页分类', category)),
+  return box('stream stack',
     !visible.length && box('state', icon('message', 34), kindFilter ? '本页暂无该分类消息' : current === 'true' ? '没有未读消息' : '暂无消息'),
     box('inbox', visible.map(item => {
       const route = noticeRoute(item);
       const kind = route.split('/')[0];
-      return box('notice' + (item.readAt ? '' : ' unread'), label(names[kind]),
+      return h('div', {class:'notice' + (item.readAt ? '' : ' unread'), dataset:{key:item.notificationId}}, label(noticeKinds[kind]),
         link([h('strong', null, notices[item.type] || item.summary), note(time(item.createdAt))], route),
-        item.readAt ? note('已读') : button('标为已读', () => mutate('/notifications/' + item.notificationId + '/read', 'PUT')));
+        item.readAt ? note('已读') : button([icon('check', 16), '标为已读'], () => mutate('/notifications/' + item.notificationId + '/read', 'PUT')));
     })), pager(page, 'notifications', params));
 }
 
@@ -820,28 +935,68 @@ function go(route) {
   location.hash = route;
 }
 
+// Search and section controls outlive their results. Read the latest URL when a control fires.
+function currentParams() {
+  return new URLSearchParams(location.hash.split('?')[1]);
+}
+
+const search = searchBar();
+fill(document.querySelector('#search'), search);
+let signedIn;
+function updateHeader(route, params, index) {
+  if (signedIn !== Boolean(user)) {
+    signedIn = Boolean(user);
+    fill(nav, !preview && [link([icon('trades'), '交易中心'], 'deals'), link([icon('message'), '消息'], 'notifications'),
+      user ? link([icon('user'), '个人中心'], 'account') : [link('登录', 'login'), link('注册', 'register')]],
+      themeButton, link([icon('add'), '发布商品'], 'sell', primary));
+  }
+  const query = route === 'market' ? params.get('q') || '' : '';
+  if (search.elements.q.defaultValue !== query || route !== 'market') {
+    search.elements.q.defaultValue = query;
+    search.elements.q.value = query;
+  }
+  if (user) {
+    const inbox = nav.querySelector('[href="#notifications"]');
+    request('/notifications?unread=true&limit=1').then(page => {
+      if (index !== serial) return;
+      const dot = inbox.querySelector('.unread-dot');
+      if (page.items.length && !dot) inbox.append(h('span', {class:'unread-dot', 'aria-label':'有未读消息'}));
+      if (!page.items.length) dot?.remove();
+      inbox.removeAttribute('title');
+    }).catch(() => inbox.title = '暂时无法获取未读状态');
+  }
+  const section = {mine:'account', favorites:'account', trade:'deals', trades:'deals', offer:'deals',
+    incoming:'deals', outgoing:'deals', edit:'sell'}[route] || route;
+  for (const entry of nav.children) {
+    if (entry.hash === '#' + section) entry.setAttribute('aria-current', 'page');
+    else entry.removeAttribute('aria-current');
+  }
+}
+
 let serial = 0;
+const loading = h('span', {class:'loading-note', role:'status'});
+main.before(loading);
+
 async function render() {
   const index = ++serial;
-  for (const url of previewUrls) URL.revokeObjectURL(url);
-  previewUrls.clear();
   const [path, query] = (location.hash.slice(1) || 'market').split('?');
   const [route, id] = path.split('/');
   const params = new URLSearchParams(query);
-  fill(document.querySelector('#search'), searchBar(route === 'market' ? params : new URLSearchParams()));
-  const inbox = link([icon('message'), '消息'], 'notifications');
-  fill(nav, !preview && [link([icon('trades'), '交易中心'], 'deals'), inbox,
-    user ? link([icon('user'), '个人中心'], 'account') : [link('登录', 'login'), link('注册', 'register')]],
-    themeButton, link([icon('add'), '发布商品'], 'sell', primary));
-  if (user) {
-    request('/notifications?unread=true&limit=1').then(page => {
-      if (page.items.length) inbox.append(h('span', {class:'unread-dot', 'aria-label':'有未读消息'}));
-    }).catch(() => inbox.title = '暂时无法获取未读状态');
-  }
-  for (const entry of nav.children) {
-    if (entry.hash === '#' + route) entry.setAttribute('aria-current', 'page');
-  }
-  fill(main, box('state', '加载中…'));
+  if (signedIn && !user) fill(main);
+  updateHeader(route, params, index);
+  const trading = ['deals','trades','trade','offer','incoming','outgoing'].includes(route);
+  const group = trading ? 'deals' : route;
+  const previous = main.firstElementChild;
+  const results = previous?.dataset.group === group && previous.querySelector('.stream');
+  if (results) syncControls(previous, group, route, params);
+  // Keep tabs and filters usable while preventing actions on the previous result set.
+  const pending = results || previous;
+  if (previous) previous.inert = !results;
+  if (results) results.inert = true;
+  loading.textContent = '';
+  const slow = setTimeout(() => {
+    if (index === serial) loading.textContent = results ? '更新中…' : '加载中…';
+  }, 250);
   try {
     let view;
     if (route !== 'sample' && id && !/^[0-9a-f-]{36}$/.test(id)) throw new Error('无效的页面地址。');
@@ -858,11 +1013,46 @@ async function render() {
     else if (['incoming','outgoing','trades','trade','offer'].includes(route)) view = await historyPage(route, id, params);
     else view = await market(params);
     if (index !== serial) return;
+    if (results && view.classList.contains('stream')) {
+      const last = new URLSearchParams(previous.dataset.url.split('?')[1]);
+      const searchChanged = group === 'market' && last.get('q') !== params.get('q');
+      const pageChanged = last.get('cursor') !== params.get('cursor');
+      updateResults(results, view, previous.dataset.url === location.hash);
+      if (searchChanged || pageChanged) {
+        if (document.activeElement === document.body) main.focus({preventScroll:true});
+        window.scrollTo(0, 0);
+      }
+      previous.dataset.url = location.hash;
+      return;
+    }
+    for (const url of previewUrls) URL.revokeObjectURL(url);
+    previewUrls.clear();
+    const list = view.classList.contains('stream');
+    if (list) {
+      const section = preview || !['deals','mine','favorites','notifications'].includes(group) ? 'market' : group;
+      view = listPage(section, view);
+      view.dataset.group = section;
+    }
+    view.dataset.url = location.hash;
+    const entering = previous?.dataset.url !== location.hash;
+    if (entering) view.classList.add('enter-page');
     fill(main, view);
-    main.focus();
-    window.scrollTo(0, 0);
+    if (list) syncControls(view, view.dataset.group, route, params);
+    if (entering) {
+      main.focus({preventScroll:true});
+      window.scrollTo(0, 0);
+    }
   } catch (error) {
-    if (index === serial) fill(main, box('state', message(error), button('刷新', render), link('返回集市', 'market')));
+    if (index !== serial) return;
+    const retry = box('state', message(error), button('刷新', render), link('返回集市', 'market'));
+    if (results && (user || group === 'market')) fill(results, retry);
+    else fill(main, retry);
+  } finally {
+    clearTimeout(slow);
+    if (index === serial) {
+      loading.textContent = '';
+      if (pending) pending.inert = false;
+    }
   }
 }
 

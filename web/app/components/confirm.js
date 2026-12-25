@@ -11,9 +11,15 @@ export function confirmDialog({title, text, yes, no = t('confirm.cancelNo')}) {
       h('div', {class: 'dialog__actions'},
         h('button', {class: 'btn', type: 'button', onclick: () => dialog.close()}, no),
         h('button', {class: 'btn btn--primary', type: 'button', onclick: () => { answer = true; dialog.close(); }}, yes)));
-    dialog.addEventListener('close', () => { dialog.remove(); resolve(answer); });
+    dialog.addEventListener('close', () => { removeAfterClose(dialog); resolve(answer); });
     document.body.append(dialog);
     dialog.showModal();
     dialog.querySelector('button')?.focus();
   });
+}
+
+// A closed dialog stays in the top layer during its CSS exit transition.
+export function removeAfterClose(dialog) {
+  dialog.inert = true;
+  Promise.allSettled(dialog.getAnimations().map(effect => effect.finished)).then(() => dialog.remove());
 }
