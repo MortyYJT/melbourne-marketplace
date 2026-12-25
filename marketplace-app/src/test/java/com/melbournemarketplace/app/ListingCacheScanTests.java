@@ -102,6 +102,44 @@ class ListingCacheScanTests extends ListingHttpSupport {
                 .isZero();
     }
 
+    @Test
+    void failedInboxCommitLeavesTheFenceAndRetryPreservesNewerContent() throws Exception {
+        var id = UUID.randomUUID();
+        var event = UUID.randomUUID();
+        var old = new Revision(id, 1, 1);
+        var newer = new Revision(id, 1, 3);
+        var content = new ListingCache.Content(newer, "Desk", "Oak", leaf, suburb, "FIXED", 100);
+        jdbc.execute("""
+                CREATE SEQUENCE cache_commit_attempt;
+                CREATE FUNCTION fail_cache_receipt() RETURNS trigger LANGUAGE plpgsql AS $$
+                BEGIN
+                    IF NEW.event_id='%s' THEN
+                        PERFORM nextval('cache_commit_attempt');
+                        RAISE EXCEPTION 'deferred test failure' USING ERRCODE='23514';
+                    END IF;
+                    RETURN NEW;
+                END $$;
+                CREATE CONSTRAINT TRIGGER fail_cache_receipt AFTER INSERT ON inbox
+                DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION fail_cache_receipt()
+                """.formatted(event));
+        try {
+            outbox.listingEvent(event, id, 1, 2, 2, "ListingChanged", "PUBLISHED", "scan");
+            // A sequence increment survives rollback and proves the commit trigger actually fired.
+            var called = "SELECT is_called FROM cache_commit_attempt";
+            for (int i = 0; i < 80 && !jdbc.queryForObject(called, Boolean.class); i++) Thread.sleep(50);
+            assertThat(jdbc.queryForObject(called, Boolean.class)).isTrue();
+            assertThat(cache.read(old)).isEqualTo(STALE);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM inbox WHERE event_id=?", Integer.class, event))
+                    .isZero();
+            assertThat(cache.fill((Lease) cache.begin(newer), content)).isEqualTo(STORED);
+        } finally {
+            jdbc.execute("DROP TRIGGER fail_cache_receipt ON inbox; DROP FUNCTION fail_cache_receipt();"
+                    + " DROP SEQUENCE cache_commit_attempt");
+        }
+        await(id, 2);
+        assertThat(cache.read(newer)).isEqualTo(content);
+    }
+
     private void await(UUID id, long version) throws InterruptedException {
         for (int i = 0; i < 80; i++) {
             if (jdbc.queryForObject("""
