@@ -4,10 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.melbournemarketplace.common.ListingReminders;
 import com.melbournemarketplace.common.Outbox;
 import com.melbournemarketplace.common.OutboxSender;
 import com.melbournemarketplace.common.OutboxSender.Batch;
 import com.melbournemarketplace.common.ReservationEvents;
+import com.melbournemarketplace.common.RiskEvents;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.UUID;
@@ -28,6 +30,8 @@ class OutboxSenderTests extends AppInfrastructure {
     @Autowired OutboxSender sender;
     @Autowired Outbox events;
     @Autowired ReservationEvents reservations;
+    @Autowired ListingReminders reminders;
+    @Autowired RiskEvents risks;
     @Autowired JdbcTemplate db;
     @Autowired TransactionTemplate transactions;
     @Autowired ObjectMapper json;
@@ -158,5 +162,72 @@ class OutboxSenderTests extends AppInfrastructure {
         assertThat(sender.replay(id)).isFalse();
         assertThat(sender.dispatch(1, messages::add).sent()).isOne();
         assertThat(messages).hasSize(5).containsOnly(messages.getFirst());
+    }
+
+    @Test
+    void expiredBatchTailIsNotTransmittedAndLostRepliesAreBounded() {
+        enqueue(id);
+        enqueue(UUID.randomUUID());
+        var calls = new ArrayList<String>();
+        assertThat(sender.dispatch(2, body -> {
+            calls.add(body);
+            db.update("UPDATE outbox SET lease_until=clock_timestamp()");
+            return true;
+        })).isEqualTo(new Batch(2, 0, 0, 0, 2));
+        assertThat(calls).hasSize(1);
+        db.update("UPDATE outbox SET attempts=4 WHERE attempts=1");
+        assertThat(sender.dispatch(2, calls::add)).isEqualTo(new Batch(2, 1, 0, 1, 0));
+        assertThat(calls).hasSize(2).doesNotHaveDuplicates();
+    }
+
+    @Test
+    void everyProducerRoundTripsTheStoredPublicFacts() throws Exception {
+        var trade = UUID.randomUUID();
+        var buyer = UUID.randomUUID();
+        var seller = UUID.randomUUID();
+        var offer = UUID.randomUUID();
+        var period = UUID.randomUUID();
+        var at = due.minusSeconds(1);
+        enqueue(id);
+        events.listingEvent(UUID.randomUUID(), listing, 1, 3, 2, "ListingRenewed", "RENEWED", "trace");
+        events.listingEvent(UUID.randomUUID(), listing, 1, 4, 2, "ListingOfflined", "EXPIRED", "trace");
+        events.offerSubmitted(UUID.randomUUID(), offer, seller, "trace", at);
+        events.offerRoundAdded(UUID.randomUUID(), offer, 2, 2, "COUNTER", buyer, "trace", at);
+        events.offerEnded(UUID.randomUUID(), offer, 3, 2, "WITHDRAWN", seller, "OFFER_WITHDRAWN", "trace", at);
+        reservations.transition(UUID.randomUUID(), trade, listing, 1, "ReservationCreated",
+                "PENDING_CONFIRMATION", null, "trace", at);
+        reservations.transition(UUID.randomUUID(), trade, listing, 2, "ReservationConfirmed",
+                "RESERVED", null, "trace", at);
+        reservations.transition(UUID.randomUUID(), trade, listing, 3, "ReservationEnded",
+                "CANCELLED", "BUYER_CANCELLED", "trace", at);
+        reservations.check(UUID.randomUUID(), trade, listing, due, "trace", at);
+        reservations.completion(UUID.randomUUID(), trade, 3, "CompletionReported", "BUYER", due, "trace", at);
+        reservations.completion(UUID.randomUUID(), trade, 4, "TradeCompleted", "SELLER", null, "trace", at);
+        reservations.completion(UUID.randomUUID(), trade, 4, "CompletionClosed", "SYSTEM", null, "trace", at);
+        risks.change(UUID.randomUUID(), buyer, period, 1, "RiskFlagStarted", "START", "trace", at, at);
+        risks.change(UUID.randomUUID(), buyer, period, 2, "RiskFlagEnded", "END", "trace", at, at);
+        var job = UUID.randomUUID();
+        reminders.schedule(job, listing, 2, due, due.plusSeconds(60));
+        events.reminderDue(UUID.randomUUID(), job, 5, "trace");
+
+        var messages = new ArrayList<String>();
+        assertThat(sender.dispatch(20, messages::add)).isEqualTo(new Batch(16, 16, 0, 0, 0));
+        assertThat(messages).hasSize(16);
+        var types = new ArrayList<String>();
+        for (var message : messages) {
+            var root = json.readTree(message);
+            types.add(root.get("eventType").asText());
+            assertThat(db.queryForObject("""
+                    SELECT payload=?::jsonb AND event_type=? AND aggregate_id=? AND aggregate_type=?
+                        AND aggregate_version=? AND occurred_at=?::timestamptz AND correlation_id=?
+                        AND schema_version=? AND status='SENT'
+                    FROM outbox WHERE event_id=?
+                    """, Boolean.class, root.get("payload").toString(), root.get("eventType").asText(),
+                    UUID.fromString(root.get("aggregateId").asText()), root.get("aggregateType").asText(),
+                    root.get("aggregateVersion").asLong(), root.get("occurredAt").asText(),
+                    root.get("correlationId").asText(), root.get("schemaVersion").asInt(),
+                    UUID.fromString(root.get("eventId").asText()))).isTrue();
+        }
+        assertThat(types).doesNotHaveDuplicates();
     }
 }
