@@ -39,14 +39,16 @@ public class EmailDispatch {
     private final TransactionTemplate transaction;
     private final Duration lease;
     private final ReminderEmailReview reviews;
+    private final ReminderSkipCounts skips;
 
     EmailDispatch(EmailDeliveries deliveries, PlatformTransactionManager manager, ReminderEmailReview reviews,
-                  @Value("${marketplace.email.lease:30s}") Duration lease) {
+                  ReminderSkipCounts skips, @Value("${marketplace.email.lease:30s}") Duration lease) {
         if (!lease.isPositive() || lease.getNano() % 1000 != 0) {
             throw new IllegalArgumentException("Use a positive email lease in whole microseconds.");
         }
         this.lease = lease;
         this.reviews = reviews;
+        this.skips = skips;
         this.deliveries = deliveries;
         this.transaction = new TransactionTemplate(manager);
         transaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
@@ -114,7 +116,10 @@ public class EmailDispatch {
                 if (!state.ownedBy(token, now) || !"CLAIMED".equals(state.reason())) return null;
                 if (!group.type().equals(review.notice().node())) return new Decision(Outcome.INVALID, null);
                 if (now.isBefore(review.job().dueAt())) return null;
-                return review.eligible(now) ? handoff(state) : invalidated(state);
+                var reason = review.skipReason(now);
+                if (reason == null) return handoff(state);
+                ReminderSkipCounts.afterCommit(skips, ReminderSkipCounts.Path.EMAIL, reason);
+                return invalidated(state);
             });
         });
     }

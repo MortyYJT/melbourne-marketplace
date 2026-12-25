@@ -1,5 +1,6 @@
 package com.melbournemarketplace.app;
 
+import com.melbournemarketplace.app.ReminderSkipCounts.Reason;
 import com.melbournemarketplace.common.ReminderJobs;
 import com.melbournemarketplace.common.ReminderJobs.Job;
 import com.melbournemarketplace.listing.ReservationListings;
@@ -16,8 +17,13 @@ import org.springframework.stereotype.Component;
 final class ReminderEmailReview {
     record Review(Email notice, Job job, Stock stock, Active trade) {
         boolean eligible(Instant now) {
-            return !now.isBefore(job.dueAt())
-                    && ReminderDispatch.recipients(job, stock, trade, now).contains(notice.user());
+            return !now.isBefore(job.dueAt()) && skipReason(now) == null;
+        }
+
+        Reason skipReason(Instant now) {
+            var audience = ReminderDispatch.audience(job, stock, trade, now);
+            if (audience.reason() != null) return audience.reason();
+            return audience.recipients().contains(notice.user()) ? null : Reason.RECIPIENT;
         }
     }
 
