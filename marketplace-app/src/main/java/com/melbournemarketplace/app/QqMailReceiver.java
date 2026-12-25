@@ -52,6 +52,8 @@ final class QqMailReceiver implements EmailReceiver {
         this.code = code;
         this.origin = origin;
         var settings = new Properties();
+        // Keep the runtime hostname out of the generated Message-ID.
+        settings.setProperty("mail.from", address);
         settings.setProperty("mail.smtp.auth", "true");
         settings.setProperty("mail.smtp.ssl.enable", "true");
         settings.setProperty("mail.smtp.ssl.checkserveridentity", "true");

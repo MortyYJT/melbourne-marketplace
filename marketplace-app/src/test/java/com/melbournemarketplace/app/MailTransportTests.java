@@ -67,6 +67,7 @@ class MailTransportTests {
         message.writeTo(bytes);
         var received = new MimeMessage(message.getSession(), new ByteArrayInputStream(bytes.toByteArray()));
         var sender = (InternetAddress) received.getFrom()[0];
+        assertThat(received.getMessageID()).endsWith("@example.org>");
         assertThat(sender.getPersonal()).isEqualTo("墨尔本集市");
         assertThat(sender.getAddress()).isEqualTo("sender@example.org");
         assertThat(message.getAllRecipients()).containsExactly(new InternetAddress(account.email()));
