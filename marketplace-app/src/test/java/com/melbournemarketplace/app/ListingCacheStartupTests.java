@@ -59,6 +59,8 @@ class ListingCacheStartupTests {
                 assertThat(cache.confirmMissing(new Lease(absent, token))).isEqualTo(UNAVAILABLE);
                 assertThat(cache.invalidate(id, 2)).isEqualTo(UNAVAILABLE);
             }
+            assertThatThrownBy(() -> new ListingCache("http://cache.test:6379", "", auth, Duration.ofMillis(300)))
+                    .isInstanceOf(IllegalArgumentException.class);
             assertThatThrownBy(() -> new ListingCache(address, "", auth, Duration.ZERO))
                     .isInstanceOf(IllegalArgumentException.class);
             assertThatThrownBy(() -> new ListingCache(address, "", address, Duration.ofMillis(300)))

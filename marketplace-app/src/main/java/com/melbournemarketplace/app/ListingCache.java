@@ -3,10 +3,18 @@ package com.melbournemarketplace.app;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.json.JsonMapper;
+import io.netty.resolver.AddressResolver;
+import io.netty.resolver.AddressResolverGroup;
+import io.netty.resolver.InetSocketAddressResolver;
+import io.netty.resolver.SimpleNameResolver;
+import io.netty.util.concurrent.EventExecutor;
+import io.netty.util.concurrent.Promise;
 import jakarta.annotation.PreDestroy;
 import java.io.IOException;
 import java.net.InetAddress;
+import java.net.InetSocketAddress;
 import java.net.URI;
+import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Collections;
@@ -76,6 +84,7 @@ final class ListingCache implements AutoCloseable {
             .disable(DeserializationFeature.ACCEPT_FLOAT_AS_INT).build();
 
     private final RedissonClient client;
+    private final SeparateHosts samePort;
     private final String script;
 
     ListingCache(@Value("${marketplace.listings.cache.redis-address:}") String address,
@@ -85,13 +94,14 @@ final class ListingCache implements AutoCloseable {
         script = new ClassPathResource("cache/listing.lua").getContentAsString(StandardCharsets.UTF_8);
         if (address.isBlank()) {
             client = null;
+            samePort = null;
             return;
         }
         var endpoint = URI.create(address);
         var authEndpoint = URI.create(auth);
-        if (endpoint.getPort() == authEndpoint.getPort() && !Collections.disjoint(
-                List.of(InetAddress.getAllByName(endpoint.getHost())), List.of(InetAddress.getAllByName(authEndpoint.getHost())))) {
-            throw new IllegalArgumentException("Use a separate Redis server for public listings");
+        if (endpoint.getHost() == null || endpoint.getPort() < 1 || endpoint.getPort() > 65535
+                || !Set.of("redis", "rediss").contains(endpoint.getScheme())) {
+            throw new IllegalArgumentException("Invalid listing Redis endpoint");
         }
         long ms = timeout.toMillis();
         if (ms < 1 || ms > 1000) throw new IllegalArgumentException("Cache timeout must be 1 to 1000 milliseconds");
@@ -100,6 +110,13 @@ final class ListingCache implements AutoCloseable {
         var server = config.useSingleServer().setAddress(address).setConnectTimeout((int) ms)
                 .setTimeout((int) ms).setRetryAttempts(0).setConnectionMinimumIdleSize(1).setConnectionPoolSize(8);
         if (!password.isEmpty()) server.setPassword(password);
+        if (endpoint.getPort() == authEndpoint.getPort()) {
+            samePort = new SeparateHosts(endpoint.getHost(), authEndpoint.getHost());
+            config.setAddressResolverGroupFactory((udp, tcp, provider) -> samePort);
+            server.setDnsMonitoringInterval(-1);
+        } else {
+            samePort = null;
+        }
         client = Redisson.create(config);
     }
 
@@ -175,11 +192,67 @@ final class ListingCache implements AutoCloseable {
         if (TransactionSynchronizationManager.isActualTransactionActive()) {
             throw new IllegalStateException("Listing cache operations must run outside business transactions");
         }
+        if (client.isShutdown() || (samePort != null && !samePort.ready())) return Result.UNAVAILABLE.name();
         try {
             return client.getScript(StringCodec.INSTANCE).eval(RScript.Mode.READ_WRITE, script, RScript.ReturnType.VALUE,
                     List.of("v1:listing:public:" + id), operation, version, owner, payload, Integer.toString(ttl));
         } catch (RedisException unavailable) {
             return Result.UNAVAILABLE.name();
+        }
+    }
+
+    // Use the verified addresses for the lifetime of this client. A second, independent lookup
+    // by the driver could select an address that was never checked against the auth service.
+    private static final class SeparateHosts extends AddressResolverGroup<InetSocketAddress> {
+        private final String listing;
+        private final String auth;
+        private volatile List<InetAddress> verified;
+        private long nextCheck;
+
+        SeparateHosts(String listing, String auth) {
+            this.listing = listing;
+            this.auth = auth;
+            if (listing.equalsIgnoreCase(auth)) {
+                throw new IllegalArgumentException("Use a separate Redis server for public listings");
+            }
+            verified = resolve(true);
+        }
+
+        // Unknown DNS leaves the client dormant. A known alias at startup is a configuration error.
+        private List<InetAddress> resolve(boolean startup) {
+            try {
+                var addresses = List.of(InetAddress.getAllByName(listing));
+                if (Collections.disjoint(addresses, List.of(InetAddress.getAllByName(auth)))) return addresses;
+                if (startup) throw new IllegalArgumentException("Use a separate Redis server for public listings");
+                return List.of();
+            } catch (UnknownHostException unavailable) {
+                return List.of();
+            } finally {
+                nextCheck = System.nanoTime() + TimeUnit.SECONDS.toNanos(1);
+            }
+        }
+
+        boolean ready() {
+            if (!verified.isEmpty()) return true;
+            synchronized (this) {
+                if (verified.isEmpty() && System.nanoTime() - nextCheck >= 0) verified = resolve(false);
+                return !verified.isEmpty();
+            }
+        }
+
+        @Override
+        protected AddressResolver<InetSocketAddress> newResolver(EventExecutor executor) {
+            return new InetSocketAddressResolver(executor, new SimpleNameResolver<InetAddress>(executor) {
+                @Override
+                protected void doResolve(String host, Promise<InetAddress> result) {
+                    result.setSuccess(verified.getFirst());
+                }
+
+                @Override
+                protected void doResolveAll(String host, Promise<List<InetAddress>> result) {
+                    result.setSuccess(verified);
+                }
+            });
         }
     }
 
