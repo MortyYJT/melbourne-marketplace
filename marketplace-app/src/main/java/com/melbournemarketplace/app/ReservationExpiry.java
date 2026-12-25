@@ -49,19 +49,26 @@ public class ReservationExpiry {
         return !now.isBefore(deadline);
     }
 
+    enum Outcome { EARLY, OBSOLETE, EXPIRED }
+
     @Transactional
     public boolean expireIfDue(UUID listing, UUID trade, long version, Instant deadline, String trace) {
-        var stock = listings.lock(listing).filter(row -> trade.equals(row.activeTradeId())).orElse(null);
-        if (stock == null) return false;
+        return check(listing, trade, version, deadline, trace, "EXPIRY_CHECK") == Outcome.EXPIRED;
+    }
+
+    Outcome check(UUID listing, UUID trade, long version, Instant deadline, String trace, String source) {
+        var stock = listings.lock(listing).filter(row -> row.status().equals("RESERVED")
+                && trade.equals(row.activeTradeId())).orElse(null);
+        if (stock == null) return Outcome.OBSOLETE;
         var locked = trades.lockOffers(listing, null, trade);
         var active = lockActive(stock, locked);
         if (active.version() != version || !deadline.equals(active.reservationDueAt())
-                || !active.status().equals("PENDING_CONFIRMATION")) return false;
+                || !active.status().equals("PENDING_CONFIRMATION")) return Outcome.OBSOLETE;
         lockDependents(stock, locked);
         var now = clock.decisionTime();
-        if (!expireLocked(stock, active, now, "EXPIRY_CHECK", trace)) return false;
+        if (!expireLocked(stock, active, now, source, trace)) return Outcome.EARLY;
         resume(stock, now, trace);
-        return true;
+        return Outcome.EXPIRED;
     }
 
     Active lockActive(Stock stock, List<State> locked) {

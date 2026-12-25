@@ -1,17 +1,54 @@
 package com.melbournemarketplace.common;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.melbournemarketplace.common.OutboxQueue.Claim;
+import java.io.IOException;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeParseException;
 import java.util.Set;
+import java.util.UUID;
 
-final class EventEnvelope {
+public final class EventEnvelope {
+    private EventEnvelope() {}
+
     static final class Invalid extends RuntimeException {}
+
+    public record ReservationCheck(UUID eventId, UUID listingId, UUID tradeId, long expectedVersion,
+                                   Instant deadline, String correlationId) {}
+
+    public static ReservationCheck reservationCheck(ObjectMapper json, String key, byte[] body) {
+        try {
+            var root = json.reader().with(DeserializationFeature.FAIL_ON_READING_DUP_TREE_KEY,
+                    DeserializationFeature.FAIL_ON_TRAILING_TOKENS).readTree(body);
+            fields(root, "eventId", "eventType", "schemaVersion", "aggregateType", "aggregateId", "aggregateVersion",
+                    "occurredAt", "correlationId", "node", "generation", "dueAt", "payload");
+            require(uuid(root, "eventId").equals(key));
+            oneOf(root, "eventType", "ReservationExpiryCheck");
+            require(number(root, "schemaVersion") == 1);
+            oneOf(root, "aggregateType", "TRADE");
+            number(root, "aggregateVersion");
+            time(root, "occurredAt");
+            var trace = root.path("correlationId").textValue();
+            require(trace != null && trace.matches("[A-Za-z0-9._-]{1,64}"));
+            oneOf(root, "node", "RESERVATION_EXPIRE");
+            var payload = root.path("payload");
+            fields(payload, "tradeId", "listingId", "expectedVersion", "dueAt");
+            var trade = uuid(payload, "tradeId");
+            require(trade.equalsIgnoreCase(uuid(root, "aggregateId")));
+            var version = number(payload, "expectedVersion");
+            require(number(root, "generation") == version);
+            require(root.path("dueAt").equals(payload.path("dueAt")));
+            return new ReservationCheck(UUID.fromString(key), UUID.fromString(uuid(payload, "listingId")),
+                    UUID.fromString(trade), version, time(payload, "dueAt"), trace);
+        } catch (IOException | DateTimeParseException invalid) {
+            throw new Invalid();
+        }
+    }
 
     static String encode(ObjectMapper json, Claim claim) {
         require(claim.schemaVersion() == 1 && claim.correlationId().matches("[A-Za-z0-9._-]{1,64}"));
