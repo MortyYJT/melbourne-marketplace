@@ -82,7 +82,7 @@ public class EmailDispatch {
         });
     }
 
-    /** Only a fresh MARKED return permits the test recorder to run, after this transaction commits. */
+    /** Only a fresh MARKED return permits transport submission, after this transaction commits. */
     public Change mark(String key, UUID token) {
         return mark(key, token, null);
     }

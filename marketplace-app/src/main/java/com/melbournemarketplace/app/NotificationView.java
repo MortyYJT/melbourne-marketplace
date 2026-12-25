@@ -12,7 +12,7 @@ record NotificationView(UUID notificationId, String type, UUID subjectId, String
     }
 
     // A historical reminder conveys no current deadline or permission to act.
-    private static String summary(String type) {
+    static String summary(String type) {
         return switch (type) {
             case "N01" -> "You received an offer on your listing.";
             case "N02" -> "You received a counteroffer.";

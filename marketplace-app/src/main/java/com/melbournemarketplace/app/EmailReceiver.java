@@ -4,7 +4,7 @@ import com.melbournemarketplace.app.EmailDispatch.Verdict;
 import java.util.List;
 import java.util.UUID;
 
-/** Local test boundary. There is no receiver implementation in the production application. */
+/** Transport boundary. The drain authorizes each attempt before submission. */
 public interface EmailReceiver {
     record Envelope(String key, int attempt, UUID recipient, String node, Long generation, List<UUID> members) {
         public Envelope {
