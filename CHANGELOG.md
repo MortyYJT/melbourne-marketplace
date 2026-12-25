@@ -1,10 +1,34 @@
 # Changelog
 
 Notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
-Release tags use `vMAJOR.MINOR.PATCH` and identify deployed Git commits, independently
-of the Maven artifact version. See the [release steps](deploy/README.md#release-versioning).
+Release tags use `vMAJOR.MINOR.PATCH` and identify source commits independently
+of the Maven artifact version.
 
 ## [Unreleased]
+
+## [1.1.0] - 2026-12-26
+
+### Changed
+- Adopted the red two-way shopping bag, consistent light and dark controls,
+  and shared price labels across the catalog, gallery and listing editor.
+- Updated the personal center, contact settings, collections and trade navigation.
+- Kept tabs and filters in place while results change. Photo changes, favorites,
+  trade progress and dialogs respect reduced motion.
+
+### Fixed
+- Switching read status preserves the inbox category. Slower responses cannot
+  overwrite a later selection.
+- Search and pagination return to the first result. Rapid theme changes no
+  longer leave an unhandled transition error.
+
+### Compatibility
+- No schema changes since v1.0.0. External email delivery remains disabled by default.
+
+## [1.0.0] - 2026-12-25
+
+### Added
+- Released the Java 21 application and Chinese desktop storefront with
+  40 labeled examples, listing photo management, offers, reservations and inbox links.
 
 ## [0.14.1] - 2026-12-06
 
@@ -202,7 +226,9 @@ of the Maven artifact version. See the [release steps](deploy/README.md#release-
 - First server deployment and correlated firewall errors.
 - Deployed commit: `f238bfa`.
 
-[Unreleased]: https://github.com/MortyYJT/melbourne-marketplace/compare/v0.13.0...HEAD
+[Unreleased]: https://github.com/MortyYJT/melbourne-marketplace/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/MortyYJT/melbourne-marketplace/compare/v1.0.0...v1.1.0
+[1.0.0]: https://github.com/MortyYJT/melbourne-marketplace/releases/tag/v1.0.0
 [0.13.0]: https://github.com/MortyYJT/melbourne-marketplace/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/MortyYJT/melbourne-marketplace/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/MortyYJT/melbourne-marketplace/compare/v0.10.0...v0.11.0

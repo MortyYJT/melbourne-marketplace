@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/MortyYJT/melbourne-marketplace/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/MortyYJT/melbourne-marketplace/actions/workflows/ci.yml)
 
-The v1 application pairs a Chinese desktop storefront with a Java 21 API.
+The [v1.1.0 release](https://github.com/MortyYJT/melbourne-marketplace/releases/tag/v1.1.0) pairs a Chinese desktop storefront with a Java 21 API.
 Melbourne students and residents can find nearby items, negotiate in AUD,
 arrange a handover and confirm completion. Payment takes place offline.
 
@@ -15,6 +15,19 @@ The red shopping bag with two arrows opens the market homepage. The storefront
 starts in your system's light or dark appearance. Use the sun or moon in the
 header to switch for the current page session. Navigation, filters and photo
 browsing respect the reduced motion preference.
+
+## Account and inbox
+
+Use the [personal center](docs/screenshots/account.jpg) to edit your default
+suburb and contact channels, then open your listings, favorites, offers or trades.
+The inbox keeps the selected category when you switch between all, unread and
+read messages. Only the results change. A slower response shows a status message
+after 250 ms. New searches and pagination take you to the first result.
+
+![Dark inbox with example notifications](docs/screenshots/inbox-dark.jpg)
+
+Screenshots use fictional accounts and local data. See the [changelog](CHANGELOG.md)
+for the changes since v1.0.0.
 
 ## Try the desktop preview
 
@@ -145,8 +158,7 @@ does not establish inbox delivery.
 ### Acceptance still pending
 
 External email delivery awaits credentials and a controlled end-to-end check.
-Mobile-specific design, production rollout and performance validation are
-outside this desktop release. The static examples illustrate browsing only.
+Mobile-specific design and performance validation remain outside this desktop release. The static examples illustrate browsing only.
 
 ### Existing contact rows
 
