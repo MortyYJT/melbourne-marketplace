@@ -8,10 +8,15 @@ import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.transaction.support.TransactionTemplate;
 
+// Release the three scan workers and their pool before other isolated test contexts start.
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
         "spring.flyway.schemas=long_cycle_scan",
+        "spring.datasource.hikari.minimum-idle=1",
+        "spring.datasource.hikari.maximum-pool-size=6",
         "spring.datasource.hikari.connection-init-sql=SET search_path TO long_cycle_scan",
         "marketplace.expiry.scan.enabled=true",
         "marketplace.expiry.scan.interval=150ms",
