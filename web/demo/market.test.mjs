@@ -38,7 +38,7 @@ test('offer, acceptance and completion use their own version and one explicit co
   assert.deepEqual(complete({version: 7}), {expectedTradeVersion: 7});
 });
 
-import {draftBody, roundBody, queryFor, tradeState, completionWarning, noticeRoute, retryWrite} from './market.js';
+import {draftBody, roundBody, queryFor, marketRoute, tradeState, completionWarning, noticeRoute, retryWrite} from './market.js';
 
 test('incomplete drafts and partial edits do not fabricate absent fields', () => {
   assert.deepEqual(draftBody({title: '桌子', price: ''}, []), {title: '桌子', photoIds: []});
@@ -101,4 +101,13 @@ test('an ambiguous write retries the same request, conflicts never replay', asyn
     throw Object.assign(new Error('stale'), {status: 409});
   }));
   assert.equal(requests, 3);
+});
+
+test('changing a market filter resets pagination but keeps other filters and the original URL', () => {
+  const raw = 'q=desk&delivery=PICKUP&delivery=PUBLIC_MEETUP&source=live&cursor=page2';
+  const params = new URLSearchParams(raw);
+  assert.equal(marketRoute(params, {q: '', category: 'books'}),
+    'market?delivery=PICKUP&delivery=PUBLIC_MEETUP&source=live&category=books');
+  assert.equal(params.toString(), raw);
+  assert.equal(marketRoute(new URLSearchParams('cursor=page2&source=live'), {source: ''}), 'market');
 });
