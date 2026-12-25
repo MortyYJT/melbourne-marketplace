@@ -57,6 +57,9 @@ final class CommandHttp {
             return error(response, 422, "VALIDATION_FAILED", "Invalid JPEG or image limits.", false);
         }
         if (failure instanceof ResponseStatusException status) {
+            if (status.getStatusCode().value() == 429) {
+                return error(response, 429, "RATE_LIMITED", "Too many concurrent listing reads.", true);
+            }
             if (status.getStatusCode().value() == 403) {
                 return error(response, 403, "FORBIDDEN", "This action is not allowed.", false);
             }

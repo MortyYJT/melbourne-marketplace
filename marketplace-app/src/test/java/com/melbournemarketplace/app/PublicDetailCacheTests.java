@@ -65,6 +65,10 @@ class PublicDetailCacheTests extends ListingHttpSupport {
         if (token != null) request.header("Authorization", "Bearer " + token);
         var response = api.send(request);
         assertThat(response.headers().firstValue("Cache-Control")).contains("no-store");
+        if (status == 429) {
+            error(response, 429, "RATE_LIMITED", true);
+            return json.readTree(response.body());
+        }
         return api.expect(response, status);
     }
 
@@ -110,6 +114,23 @@ class PublicDetailCacheTests extends ListingHttpSupport {
         api.expect(command(id, "unpublish", 2, UUID.randomUUID().toString()), 200);
         get(id, null, 404);
         assertThat(cache.read(new AbsenceCheck(id))).isEqualTo(MISS);
+    }
+
+    @Test
+    void incompleteOrInvalidAttributesCannotReplaceTheDatabaseRepresentation() throws Exception {
+        var id = publish();
+        var expected = get(id, null, 200);
+        var key = "v1:listing:public:" + id;
+        var raw = redis.execInContainer("redis-cli", "--raw", "HGET", key, "payload").getStdout().strip();
+        var old = (com.fasterxml.jackson.databind.node.ObjectNode) json.readTree(raw);
+        old.remove("attributes");
+        clearInvocations(versions);
+        for (var value : java.util.List.of("{", old.toString(), raw.replace("PARTIAL", "INVALID"))) {
+            redis.execInContainer("redis-cli", "HSET", key, "payload", value);
+            redis.execInContainer("redis-cli", "HPEXPIRE", key, "5000", "FIELDS", "1", "payload");
+            assertThat(get(id, null, 200)).isEqualTo(expected);
+        }
+        verify(versions, org.mockito.Mockito.times(3)).content(id, 1);
     }
 
     @Test

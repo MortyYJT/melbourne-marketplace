@@ -21,12 +21,12 @@ import org.springframework.web.server.ResponseStatusException;
 class ListingController {
     static final String PATH = "/api/v1/listings";
     static final String DETAIL = PATH + "/{id:[0-9a-fA-F-]{36}}";
-    private final ListingDetails details;
+    private final ListingDetailReader details;
     private final ListingCommands commands;
     private final UserAccounts accounts;
     private final OfferSubmission offers;
 
-    ListingController(ListingCommands commands, UserAccounts accounts, ListingDetails details, OfferSubmission offers) {
+    ListingController(ListingCommands commands, UserAccounts accounts, ListingDetailReader details, OfferSubmission offers) {
         this.details = details;
         this.commands = commands;
         this.accounts = accounts;
