@@ -56,7 +56,11 @@ final class ReminderEmailReview {
         }
         if (target.createdAt().isBefore(job.dueAt())
                 || (job.validUntil() != null && !target.createdAt().isBefore(job.validUntil()))) return null;
-        if (!target.source().equals(job.id()) && !jobs.recorded(target.source(), target.createdAt(), job)) return null;
+        if (target.jobId() != null && !target.jobId().equals(job.id().toString())) return null;
+        if (!target.source().equals(job.id())) {
+            if (!jobs.recorded(target.source(), target.createdAt(), job)) return null;
+            if (target.jobId() == null && !notices.unambiguousSource(target)) return null;
+        }
 
         if (listing) {
             if (!job.node().equals("LISTING_LAST_3D") || !target.user().equals(stock.sellerId())

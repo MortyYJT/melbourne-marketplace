@@ -93,7 +93,7 @@ public class ReminderDispatch {
         if (jobs.finish(job, result.name()) != 1) throw new IllegalStateException("Reminder job changed under lock");
         for (var user : recipients) {
             var notice = new Notice(Ids.newId(), user, source, job.subjectType(), job.subjectId(), job.node(), job.generation());
-            notifications.record(notice, notice.businessKey(), now);
+            notifications.record(notice, notice.businessKey(), now, job.id());
             if (!job.node().equals("RESERVED_DAY_3")) notifications.queueEmail(Ids.newId(), notice.id(), now);
         }
         return result;

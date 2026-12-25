@@ -137,4 +137,33 @@ class ReminderEmailTests extends ReservationHttpSupport {
         assertThat(check.eligible(job.validUntil())).isFalse();
         assertThat(check.eligible(job.validUntil().plusNanos(1000))).isFalse();
     }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void anotherInboxRecordInTheSameTimeRangeCannotStandInForTheOriginalTrigger(boolean legacy) throws Exception {
+        var item = draft(valid());
+        api.expect(command(item, "publish", 1, fresh()), 200);
+        var earlier = trigger(trade, "RESERVATION_LAST_2H", true).getFirst();
+        var later = trigger(item, "LISTING_LAST_3D", true).getFirst();
+        if (legacy) stripTrigger(later);
+        jdbc.update("UPDATE notifications SET event_id=? WHERE id=?::uuid",
+                notices.route(earlier).orElseThrow().source(), later);
+        assertThat(email.review(later, email.claim(later).token()).outcome()).isEqualTo(INVALID);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void previouslyTriggeredNoticesRemainUsableWithoutTheNewMetadata(boolean message) throws Exception {
+        api.expect(confirm(buyer, request("PHONE"), fresh()), 200);
+        var keys = trigger(trade, "RESERVED_DAY_7", message);
+        assertThat(keys).hasSize(2);
+        for (var key : keys) {
+            stripTrigger(key);
+            assertThat(email.review(key, email.claim(key).token()).outcome()).isEqualTo(MARKED);
+        }
+    }
+
+    private void stripTrigger(String key) {
+        jdbc.update("UPDATE notifications SET payload=payload-'jobId'-'sourceId' WHERE id=?::uuid", key);
+    }
 }
