@@ -1,12 +1,55 @@
 package com.melbournemarketplace.app;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.melbournemarketplace.common.EventEnvelope;
+import com.melbournemarketplace.common.EventEnvelope.Fact;
+import com.melbournemarketplace.common.Ids;
+import com.melbournemarketplace.common.Inbox;
+import com.melbournemarketplace.notification.BusinessNotifications;
+import com.melbournemarketplace.notification.BusinessNotifications.Notice;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class ImmediateNotifications {
     public enum Result { APPLIED, DUPLICATE, UNMATCHED }
 
+    private final ObjectMapper json;
+    private final NotificationRecipients recipients;
+    private final Inbox inbox;
+    private final BusinessNotifications notifications;
+
+    ImmediateNotifications(ObjectMapper json, NotificationRecipients recipients, Inbox inbox,
+                           BusinessNotifications notifications) {
+        this.json = json;
+        this.recipients = recipients;
+        this.inbox = inbox;
+        this.notifications = notifications;
+    }
+
+    /** Both delivery paths pass the original envelope. Storage errors propagate so callers can retry. */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public Result deliver(String key, byte[] body) {
-        return Result.UNMATCHED;
+        Fact fact;
+        try {
+            fact = EventEnvelope.fact(json, key, body);
+        } catch (EventEnvelope.Invalid invalid) {
+            return Result.UNMATCHED;
+        }
+        inbox.limitLockWait();
+        var delivery = recipients.resolve(fact);
+        if (delivery == null) return Result.UNMATCHED;
+        if (inbox.record("immediate-v1", fact.eventId()) == 0) return Result.DUPLICATE;
+
+        var result = Result.DUPLICATE;
+        for (var user : delivery.users().stream().sorted().toList()) {
+            var notice = new Notice(Ids.newId(), user, fact.eventId(), fact.aggregateType(), fact.aggregateId(),
+                    delivery.node(), delivery.actionId());
+            if (notifications.record(notice, notice.businessKey()) == 0) continue;
+            if (delivery.node().email) notifications.queueEmail(Ids.newId(), notice.id());
+            result = Result.APPLIED;
+        }
+        return result;
     }
 }

@@ -1,0 +1,166 @@
+package com.melbournemarketplace.app;
+
+import com.melbournemarketplace.common.EventEnvelope.Fact;
+import com.melbournemarketplace.common.ListingClockHistory;
+import com.melbournemarketplace.listing.OfflineHistory;
+import com.melbournemarketplace.notification.BusinessNotifications.Node;
+import com.melbournemarketplace.trade.NotificationHistory;
+import com.melbournemarketplace.trade.NotificationHistory.Offer;
+import com.melbournemarketplace.trade.NotificationHistory.Transition;
+import com.melbournemarketplace.user.RiskHistory;
+import java.time.OffsetDateTime;
+import java.util.List;
+import java.util.UUID;
+import org.springframework.stereotype.Component;
+
+@Component
+final class NotificationRecipients {
+    record Delivery(Node node, String actionId, List<UUID> users) {}
+
+    private final NotificationHistory history;
+    private final OfflineHistory listings;
+    private final ListingClockHistory clocks;
+    private final RiskHistory risks;
+
+    NotificationRecipients(NotificationHistory history, OfflineHistory listings,
+                           ListingClockHistory clocks, RiskHistory risks) {
+        this.history = history;
+        this.listings = listings;
+        this.clocks = clocks;
+        this.risks = risks;
+    }
+
+    // No match means no Inbox entry. A later delivery of the correct fact must remain possible.
+    Delivery resolve(Fact fact) {
+        return switch (fact.eventType()) {
+            case "OfferSubmitted", "OfferRoundAdded", "OfferEnded" -> offer(fact);
+            case "ReservationCreated", "ReservationConfirmed", "ReservationEnded",
+                 "CompletionReported", "TradeCompleted", "CompletionClosed" -> trade(fact);
+            case "ListingOfflined" -> expiry(fact);
+            case "RiskFlagStarted", "RiskFlagEnded" -> risk(fact);
+            default -> null;
+        };
+    }
+
+    private Delivery offer(Fact fact) {
+        var p = fact.payload();
+        var round = p.get("round").longValue();
+        var offer = history.offer(fact.aggregateId(), round);
+        if (offer == null) return null;
+        var recipient = fact.reference("recipientId");
+        if (!recipient.equals(offer.buyer()) && !recipient.equals(offer.seller())) return null;
+        var action = p.get("action").textValue();
+        Node node;
+        if (fact.eventType().equals("OfferEnded")) {
+            if (offer.currentRound() != round || offer.version() != fact.aggregateVersion()
+                    || !offer.status().equals(action) || !offer.updatedAt().equals(fact.occurredAt())) return null;
+            node = ended(offer, recipient, p.path("reason").asText());
+        } else {
+            if (round != fact.aggregateVersion() || !offer.action().equals(action) || p.has("reason")
+                    || !offer.occurredAt().equals(fact.occurredAt()) || offer.actor().equals(recipient)
+                    || (round == 1) != fact.eventType().equals("OfferSubmitted")) return null;
+            node = switch (action) {
+                case "SUBMIT" -> recipient.equals(offer.seller()) ? Node.N01 : null;
+                case "COUNTER" -> Node.N02;
+                case "UPDATE" -> Node.N03;
+                case "AGREE" -> recipient.equals(offer.seller()) ? Node.N04 : null;
+                default -> null;
+            };
+        }
+        return node == null ? null : new Delivery(node, Long.toString(round), List.of(recipient));
+    }
+
+    private Node ended(Offer offer, UUID recipient, String reason) {
+        return switch (offer.status()) {
+            case "REJECTED" -> reason.equals("OFFER_REJECTED") && recipient.equals(offer.actor()) ? Node.N05 : null;
+            case "WITHDRAWN" -> reason.equals("OFFER_WITHDRAWN") && recipient.equals(offer.seller()) ? Node.N06 : null;
+            // The writer already emitted one expiry fact for each participant.
+            case "EXPIRED" -> reason.equals("OFFER_EXPIRED") && !offer.updatedAt().isBefore(offer.expiresAt())
+                    ? Node.N07 : null;
+            case "CLOSED" -> recipient.equals(offer.buyer()) && offer.updatedAt().isBefore(offer.expiresAt())
+                    ? closed(offer, reason) : null;
+            default -> null;
+        };
+    }
+
+    private Node closed(Offer offer, String reason) {
+        var outcome = history.closingTrade(offer.listing(), offer.updatedAt());
+        if ("COMPLETED".equals(outcome)) return reason.equals("LISTING_SOLD") ? Node.N23 : null;
+        if ("CLOSED".equals(outcome)) return reason.equals("COMPLETION_TIMEOUT") ? Node.N22 : null;
+        var offline = listings.currentReason(offer.listing(), offer.updatedAt());
+        return switch (reason) {
+            case "LISTING_EXPIRED" -> offline == null || offline.equals("EXPIRED") ? Node.N22 : null;
+            case "LISTING_UNPUBLISHED" -> offline == null || offline.equals("SELLER") ? Node.N22 : null;
+            default -> null;
+        };
+    }
+
+    private Delivery trade(Fact fact) {
+        var t = history.transition(fact.aggregateId(), fact.aggregateVersion(), fact.occurredAt());
+        if (t == null) return null;
+        var p = fact.payload();
+        if (p.has("listingId")) {
+            if (!t.listing().equals(fact.reference("listingId")) || !t.status().equals(p.get("status").asText())
+                    || (p.has("reason") && !fact.eventType().equals("ReservationEnded"))) return null;
+        } else {
+            if (!t.role().equals(p.get("actorRole").asText())) return null;
+            if (fact.eventType().equals("CompletionReported")) {
+                if (!p.has("completionDueAt") || !OffsetDateTime.parse(p.get("completionDueAt").asText())
+                        .toInstant().equals(t.completionDueAt())) return null;
+            } else if (p.has("completionDueAt")) return null;
+        }
+        var other = t.role().equals("BUYER") ? t.seller() : t.buyer();
+        var version = Long.toString(fact.aggregateVersion());
+        return switch (fact.eventType()) {
+            case "ReservationCreated" -> t.action().equals("ACCEPT") && t.role().equals("SELLER")
+                    ? new Delivery(Node.N08, version, List.of(t.buyer())) : null;
+            case "ReservationConfirmed" -> t.action().equals("CONFIRM_RESERVATION") && t.role().equals("BUYER")
+                    ? new Delivery(Node.N10, version, List.of(t.buyer(), t.seller())) : null;
+            case "ReservationEnded" -> reservationEnd(t, version, p.path("reason").asText(), other);
+            case "CompletionReported" -> confirmed(t, "PENDING_COMPLETION")
+                    ? new Delivery(Node.N16, version, List.of(other)) : null;
+            case "TradeCompleted" -> confirmed(t, "COMPLETED")
+                    ? new Delivery(Node.N18, version, List.of(t.buyer(), t.seller())) : null;
+            case "CompletionClosed" -> t.status().equals("CLOSED") && t.action().equals("CLOSE")
+                    && t.role().equals("SYSTEM") && "COMPLETION_TIMEOUT".equals(t.endReason())
+                    ? new Delivery(Node.N19, version, List.of(t.buyer(), t.seller())) : null;
+            default -> null;
+        };
+    }
+
+    private boolean confirmed(Transition t, String status) {
+        return t.status().equals(status) && t.action().equals("CONFIRM_COMPLETION") && !t.role().equals("SYSTEM");
+    }
+
+    private Delivery reservationEnd(Transition t, String version, String reason, UUID other) {
+        if (!reason.equals(t.endReason())) return null;
+        if (t.status().equals("EXPIRED")) {
+            return reason.equals("RESERVATION_TIMEOUT") && t.action().equals("EXPIRE") && t.role().equals("SYSTEM")
+                    ? new Delivery(Node.N12, version, List.of(t.buyer(), t.seller())) : null;
+        }
+        if (reason.equals("BUYER_DECLINED") && t.action().equals("DECLINE") && t.role().equals("BUYER")
+                && t.fromStatus().equals("PENDING_CONFIRMATION")) {
+            return new Delivery(Node.N11, version, List.of(t.seller()));
+        }
+        boolean committed = t.role().equals("SELLER") || (t.role().equals("BUYER") && t.fromStatus().equals("RESERVED"));
+        return committed && t.action().equals("CANCEL") && reason.equals(t.role() + "_CANCELLED")
+                ? new Delivery(Node.N13, version, List.of(other)) : null;
+    }
+
+    private Delivery expiry(Fact fact) {
+        var p = fact.payload();
+        if (!p.get("reason").asText().equals("EXPIRED")) return null;
+        var generation = p.get("expiryGeneration").longValue();
+        var seller = listings.expiredSeller(fact.aggregateId(), p.get("contentVersion").longValue(),
+                fact.aggregateVersion(), generation, fact.occurredAt());
+        if (seller == null || !clocks.consistentWithExpiry(fact.aggregateId(), generation, fact.occurredAt())) return null;
+        return new Delivery(Node.N21, Long.toString(generation), List.of(seller));
+    }
+
+    private Delivery risk(Fact fact) {
+        var period = fact.reference("periodId");
+        var started = fact.eventType().equals("RiskFlagStarted");
+        if (!risks.matches(fact.aggregateId(), period, started, fact.aggregateVersion(), fact.occurredAt())) return null;
+        return new Delivery(started ? Node.N24 : Node.N25, period.toString(), List.of(fact.aggregateId()));
+    }
+}
