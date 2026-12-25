@@ -3,6 +3,8 @@ package com.melbournemarketplace.app;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.json.JsonMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.melbournemarketplace.listing.Draft;
 import io.netty.resolver.AddressResolver;
 import io.netty.resolver.AddressResolverGroup;
 import io.netty.resolver.InetSocketAddressResolver;
@@ -33,6 +35,7 @@ import org.redisson.config.Config;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Component;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /** Public content only. The caller must independently verify live visibility and the current revision. */
@@ -60,8 +63,38 @@ final class ListingCache implements AutoCloseable {
         }
     }
 
+    record Attributes(String appearance, String functionStatus, String functionNote,
+                      List<String> deliveryModes, String brand, String model, Long originalPriceCents) {
+        Attributes {
+            deliveryModes = List.copyOf(deliveryModes);
+            if (appearance == null || functionStatus == null || deliveryModes.isEmpty()
+                    || (Set.of("PARTIAL", "NOT_WORKING").contains(functionStatus) && DraftRequest.blank(functionNote))) {
+                throw new IllegalArgumentException("Incomplete listing attributes");
+            }
+        }
+    }
+
     record Content(Revision revision, String title, String description, UUID categoryId,
-                   UUID suburbId, String priceMode, long priceCents) implements Reply {
+                   UUID suburbId, String priceMode, long priceCents, Attributes attributes) implements Reply {
+        Content(Revision revision, String title, String description, UUID categoryId,
+                UUID suburbId, String priceMode, long priceCents) {
+            this(revision, title, description, categoryId, suburbId, priceMode, priceCents, null);
+        }
+
+        static Content from(Revision revision, Draft draft) {
+            var attributes = new Attributes(draft.appearance(), draft.functionStatus(), draft.functionNote(),
+                    draft.deliveryModes(), draft.brand(), draft.model(), draft.originalPriceCents());
+            return new Content(revision, draft.title(), draft.description(), draft.categoryId(), draft.suburbId(),
+                    draft.priceMode(), draft.priceCents(), attributes);
+        }
+
+        Draft draft() {
+            return new Draft(title, description, categoryId, suburbId, priceMode, priceCents,
+                    attributes.appearance(), attributes.functionStatus(), attributes.functionNote(),
+                    attributes.deliveryModes(), attributes.brand(), attributes.model(), attributes.originalPriceCents(),
+                    List.of());
+        }
+
         Content {
             Objects.requireNonNull(revision);
             Objects.requireNonNull(categoryId);
@@ -79,7 +112,7 @@ final class ListingCache implements AutoCloseable {
 
     private static final JsonMapper JSON = JsonMapper.builder()
             .enable(DeserializationFeature.FAIL_ON_MISSING_CREATOR_PROPERTIES,
-                    DeserializationFeature.FAIL_ON_NULL_CREATOR_PROPERTIES, DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES,
+                    DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES,
                     DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
             .disable(DeserializationFeature.ACCEPT_FLOAT_AS_INT).build();
 
@@ -118,6 +151,10 @@ final class ListingCache implements AutoCloseable {
             samePort = null;
         }
         client = Redisson.create(config);
+    }
+
+    boolean enabled() {
+        return client != null;
     }
 
     Reply read(Target target) {
@@ -179,9 +216,16 @@ final class ListingCache implements AutoCloseable {
         }
         try {
             var content = JSON.readValue(body, Content.class);
+            if (content != null && content.attributes() != null) {
+                // Use the same enum, money and normalization rules as the public fields on input.
+                var draft = content.draft();
+                ObjectNode fields = JSON.valueToTree(draft);
+                fields.removeNulls();
+                if (!DraftRequest.parse(fields).equals(draft)) return Result.MISS;
+            }
             // Reject coercions, duplicate fields and unexpected wire shapes from an untrusted cache.
             if (content != null && target.equals(content.revision()) && body.equals(encode(content))) return content;
-        } catch (JsonProcessingException malformed) {
+        } catch (JsonProcessingException | ResponseStatusException malformed) {
             return Result.MISS;
         }
         return Result.MISS;

@@ -12,6 +12,16 @@ public interface CurrentListings {
     record Current(UUID sellerId, String status, long contentVersion, long readVersion,
                    UUID activeTradeId, String saleSource, Instant publishedAt, Instant expiresAt) {}
 
+    record Probe(UUID sellerId, long contentVersion, long readVersion, boolean available) {}
+
+    // A speculative lookup must distinguish a missing listing from a restricted one.
+    @Select("""
+            SELECT seller_id,content_version,read_version,
+                   status='AVAILABLE' AND expires_at > clock_timestamp() AS available
+            FROM listings WHERE id=#{listing}
+            """)
+    Optional<Probe> probe(UUID listing);
+
     record Media(UUID photoId, int position, String imageKey, String thumbKey, Instant readyAt) {}
 
     @Select("""
