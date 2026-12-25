@@ -19,6 +19,7 @@ import org.springframework.stereotype.Component;
 @ConditionalOnProperty(name = "marketplace.listings.cache.scan.enabled", havingValue = "true")
 final class ListingCacheScan {
     private static final Logger log = LoggerFactory.getLogger(ListingCacheScan.class);
+    private final ListingScanDiagnostics diagnostics = new ListingScanDiagnostics(log);
     private final ScheduledThreadPoolExecutor worker = new ScheduledThreadPoolExecutor(1,
             Thread.ofPlatform().name("listing-cache-scan").factory());
     private final ListingCacheGaps gaps;
@@ -58,6 +59,7 @@ final class ListingCacheScan {
         } catch (RuntimeException failure) {
             delay = pause(failure.getClass().getSimpleName());
         }
+        diagnostics.reportIfDue(System.nanoTime());
         schedule(delay);
     }
 
@@ -75,7 +77,7 @@ final class ListingCacheScan {
             var result = invalidation.apply(event);
             switch (result) {
                 case UNAVAILABLE -> { return pause(result.name()); }
-                case INVALID -> log.warn("Listing cache scan rejected event={}", event);
+                case INVALID -> diagnostics.rejected(event, System.nanoTime());
                 case APPLIED -> {
                     failures = 0;
                     log.debug("Listing cache scan applied event={}", event);
@@ -96,6 +98,11 @@ final class ListingCacheScan {
         failures = Math.min(3, failures + 1);
         log.warn("Listing cache scan deferred cursor={} cause={} delayMs={}", after, reason, delay);
         return delay;
+    }
+
+    // A process-local snapshot for collection between scans. Restart resets both totals and cadence.
+    ListingScanDiagnostics.Totals rejectionTotals() {
+        return diagnostics.totals();
     }
 
     @PreDestroy
