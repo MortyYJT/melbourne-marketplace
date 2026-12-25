@@ -35,7 +35,7 @@ class SearchUpgradeTests extends AppInfrastructure {
         var before = jdbc.queryForList(content, String.class);
         assertThat(before).hasSize(2);
         var latest = Flyway.configure().dataSource(source).schemas("v6_search").load();
-        assertThat(latest.migrate().migrationsExecuted).isEqualTo(3);
+        assertThat(latest.migrate().migrationsExecuted).isEqualTo(4);
         assertThat(latest.migrate().migrationsExecuted).isZero();
         assertThat(jdbc.queryForList(content, String.class)).isEqualTo(before);
         assertThat(jdbc.queryForObject("SELECT search_vector::text FROM v6_search.live_listing_search", String.class))

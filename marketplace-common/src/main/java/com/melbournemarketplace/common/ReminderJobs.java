@@ -11,7 +11,7 @@ import org.apache.ibatis.annotations.Update;
 @Mapper
 public interface ReminderJobs {
     record Job(UUID id, String subjectType, UUID subjectId, String node, long generation, Instant dueAt,
-               Instant validUntil, String status, Instant nextAttemptAt, Instant leaseUntil) {
+               Instant validUntil, String status, Instant nextAttemptAt, Instant leaseUntil, UUID triggerSourceId) {
         public ReminderDue signal(UUID eventId) {
             return new ReminderDue(eventId, subjectType, subjectId, node, generation, dueAt, validUntil);
         }
@@ -69,7 +69,8 @@ public interface ReminderJobs {
     void limitScanWait();
 
     String SELECT_JOB = """
-            SELECT id,subject_type,subject_id,node,generation,due_at,valid_until,status,next_attempt_at,lease_until
+            SELECT id,subject_type,subject_id,node,generation,due_at,valid_until,status,next_attempt_at,lease_until,
+                   trigger_source_id
             FROM reminder_jobs
             """;
 
@@ -85,10 +86,12 @@ public interface ReminderJobs {
     Optional<Job> lock(UUID id);
 
     @Update("""
-            UPDATE reminder_jobs SET status=#{status},next_attempt_at=NULL,lease_owner=NULL,lease_until=NULL
+            UPDATE reminder_jobs SET status=#{status},trigger_source_id=#{source},
+                next_attempt_at=NULL,lease_owner=NULL,lease_until=NULL
             WHERE id=#{job.id} AND status=#{job.status} AND status IN ('PENDING','FAILED','PROCESSING')
+              AND trigger_source_id IS NULL
             """)
-    int finish(Job job, String status);
+    int finish(Job job, String status, UUID source);
 
     @Select(SELECT_JOB + """
             WHERE subject_type=#{type} AND subject_id=#{subject} AND node=#{node}

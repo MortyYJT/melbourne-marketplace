@@ -51,7 +51,8 @@ final class ReminderEmailReview {
             if (trade == null) return null;
         }
         var job = jobs.lockOriginal(target.subjectType(), target.subject(), target.node(), target.generation()).orElse(null);
-        if (job == null || !job.status().equals("TRIGGERED") || !target.equals(notices.lockNotice(key).orElse(null))) {
+        if (job == null || !job.status().equals("TRIGGERED") || !target.source().equals(job.triggerSourceId())
+                || !target.equals(notices.lockNotice(key).orElse(null))) {
             return null;
         }
         if (target.createdAt().isBefore(job.dueAt())

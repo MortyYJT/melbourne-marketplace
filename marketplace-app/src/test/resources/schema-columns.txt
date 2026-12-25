@@ -156,6 +156,7 @@ reminder_jobs.node text
 reminder_jobs.status text
 reminder_jobs.subject_id uuid
 reminder_jobs.subject_type text
+reminder_jobs.trigger_source_id uuid nullable
 reminder_jobs.valid_until timestamptz nullable
 risk_flag_periods.ended_at timestamptz nullable
 risk_flag_periods.id uuid

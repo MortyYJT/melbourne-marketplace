@@ -33,7 +33,7 @@ class CancellationWindowUpgradeTests extends AppInfrastructure {
         var original = jdbc.queryForList(events, String.class);
         var periods = jdbc.queryForList(history, String.class);
         var latest = Flyway.configure().dataSource(jdbc.getDataSource()).schemas("risk_v8").load();
-        assertThat(latest.migrate().migrationsExecuted).isOne();
+        assertThat(latest.migrate().migrationsExecuted).isEqualTo(2);
         assertThat(latest.migrate().migrationsExecuted).isZero();
         assertThat(jdbc.queryForList(events, String.class)).isEqualTo(original);
         assertThat(jdbc.queryForList(history, String.class)).isEqualTo(periods);

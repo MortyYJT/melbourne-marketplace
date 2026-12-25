@@ -32,7 +32,7 @@ class ContactDeadlineUpgradeTests extends AppInfrastructure {
         var current = Flyway.configure()
                 .dataSource(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword())
                 .initSql("SET TIME ZONE 'Australia/Melbourne'").schemas("contact_v7").load();
-        assertThat(current.migrate().migrationsExecuted).isEqualTo(2);
+        assertThat(current.migrate().migrationsExecuted).isEqualTo(3);
         assertThat(current.migrate().migrationsExecuted).isZero();
         assertThat(jdbc.queryForList("""
                 SELECT (to_jsonb(t)-'contact_until')::text FROM contact_v7.trades t ORDER BY id

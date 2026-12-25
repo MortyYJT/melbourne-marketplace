@@ -90,7 +90,9 @@ public class ReminderDispatch {
 
         var recipients = recipients(job, stock, trade, now);
         var result = recipients.isEmpty() ? Result.SKIPPED : Result.TRIGGERED;
-        if (jobs.finish(job, result.name()) != 1) throw new IllegalStateException("Reminder job changed under lock");
+        if (jobs.finish(job, result.name(), result == Result.TRIGGERED ? source : null) != 1) {
+            throw new IllegalStateException("Reminder job changed under lock");
+        }
         for (var user : recipients) {
             var notice = new Notice(Ids.newId(), user, source, job.subjectType(), job.subjectId(), job.node(), job.generation());
             notifications.record(notice, notice.businessKey(), now, job.id());
