@@ -44,6 +44,13 @@ public interface CancellationRisk {
             """)
     void recordCancellation(UUID trade, UUID actor, String role, Instant now, long windowUs);
 
+    // A new cancellation may arrive before the user lock. Reconcile under that lock.
+    @Select("SELECT p.user_id FROM risk_flag_periods p WHERE ended_at IS NULL AND "
+            + "(SELECT count(*) FROM cancellation_events WHERE actor_id=p.user_id AND "
+            + EXPIRY + " > (statement_timestamp() AT TIME ZONE 'UTC')) < " + THRESHOLD
+            + " ORDER BY p.started_at,p.user_id LIMIT 100")
+    List<UUID> duePeriods();
+
     @Select("SELECT id FROM risk_flag_periods WHERE user_id=#{owner} AND ended_at IS NULL FOR UPDATE")
     Optional<UUID> lockPeriod(UUID owner);
 

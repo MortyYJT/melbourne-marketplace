@@ -47,10 +47,11 @@ final class PhotoStore {
         }
 
         @Bean(destroyMethod = "close")
-        S3Presigner privateReads(S3Client client) {
+        S3Presigner privateReads(S3Client client,
+                @Value("${marketplace.storage.public-endpoint:${marketplace.storage.endpoint}}") URI publicEndpoint) {
             var config = client.serviceClientConfiguration();
             return S3Presigner.builder().region(config.region()).credentialsProvider(config.credentialsProvider())
-                    .endpointOverride(config.endpointOverride().orElseThrow())
+                    .endpointOverride(publicEndpoint)
                     .serviceConfiguration(S3Configuration.builder().pathStyleAccessEnabled(true).build())
                     .disableS3ExpressSessionAuth(true).build();
         }
