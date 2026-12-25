@@ -3,10 +3,12 @@ package com.melbournemarketplace.app;
 import static org.apache.rocketmq.client.consumer.listener.ConsumeConcurrentlyStatus.CONSUME_SUCCESS;
 import static org.apache.rocketmq.client.consumer.listener.ConsumeConcurrentlyStatus.RECONSUME_LATER;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.melbournemarketplace.common.OutboxSender;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
@@ -89,6 +91,9 @@ class ReminderListenerTests extends ReservationHttpSupport {
                         assertThat(reminders.getConsumerGroup()).isNotEqualTo(checks.getConsumerGroup());
                         assertThat(reminders.getSubscription()).containsEntry(fixture.topic, "ReminderDue");
                         assertThat(checks.getSubscription()).containsEntry(fixture.topic, "ReservationExpiryCheck");
+                        // Consumer startup returns before the broker assigns the topic queue.
+                        await().atMost(Duration.ofSeconds(40)).until(() ->
+                                assigned(reminders, fixture.topic) && assigned(checks, fixture.topic));
                         try (var producer = new RocketOutbox(sender, fixture.address(), fixture.topic, 120)) {
                             producer.start();
                             assertThat(producer.send(new OutboxSender.Delivery(event, "ReminderDue", body, null))).isTrue();
@@ -104,6 +109,11 @@ class ReminderListenerTests extends ReservationHttpSupport {
                         }
                     });
         }
+    }
+
+    private boolean assigned(DefaultMQPushConsumer consumer, String topic) {
+        var queues = consumer.getDefaultMQPushConsumerImpl().getRebalanceImpl().getProcessQueueTable();
+        return queues.keySet().stream().anyMatch(queue -> topic.equals(queue.getTopic()));
     }
 
     private void due() {
