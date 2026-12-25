@@ -49,7 +49,7 @@ async function mutate(path, method, body) {
   await render();
 }
 
-const title = text => h('h1', {class: 'page-title'}, text);
+const title = (text, symbol) => h('h1', {class: 'page-title'}, symbol && icon(symbol, 24), text);
 const label = text => h('span', {class: 'badge'}, text);
 const note = text => h('p', {class: 'muted'}, text);
 
@@ -112,7 +112,7 @@ function form(style, action, ...fields) {
 }
 
 function authPage(register, next) {
-  return box('auth stack', title(register ? '注册账号' : '登录集市'),
+  return box('auth stack', title(register ? '注册账号' : '登录集市', 'user'),
     note('登录邮箱不会自动作为交易联系方式分享。'),
     form('stack', async fields => {
       await login(fields);
@@ -121,48 +121,73 @@ function authPage(register, next) {
     register && field('昵称', input('displayName', {autoComplete: 'nickname'})),
     field('邮箱', input('email', {type: 'email', autoComplete: 'username', placeholder: 'name@example.com'})),
     field('密码', input('password', {type: 'password', autoComplete: register ? 'new-password' : 'current-password'})),
-    submit(register ? '注册并登录' : '登录')),
+    submit([icon('user'), register ? '注册并登录' : '登录'])),
     register ? link('已有账号？登录', 'login') : link('第一次来？注册账号', 'register'));
 }
 
-async function account() {
-  const [contacts, risk] = await Promise.all([request('/users/me/contacts'), request('/users/me/risk'), catalog()]);
-  const saved = Object.fromEntries(contacts.map(c => [c.channel, c.value]));
-  const channel = select('channel', channels, contacts[0]?.channel);
-  const value = input('value', {value: saved[channel.value] || '', placeholder: '填写联系方式'});
-  channel.onchange = () => { value.value = saved[channel.value] || ''; };
-  return box('profile stack', box('panel__status', title(user.displayName), button('退出登录', async () => {
-    await logout();
-    go('market');
-  })), note(user.email),
-  box('profile-links', link([glyph('other'), '我的发布'], 'mine'),
-    link([icon('grid'), '我的收藏'], 'favorites'), link([icon('message'), '我的报价'], 'outgoing'),
-    link([icon('trades'), '我的交易'], 'trades')),
-  box('profile-settings', form('panel', async ({channel, value}) => {
-    await request('/users/me/contacts/' + channel, 'PUT', {value});
-    toast('联系方式已保存');
-    await render();
-  }, h('h2', null, '联系方式'), note('交易前至少保存一种。确认预订后，双方才能查看彼此选择分享的联系方式。'),
-  contacts.map(c => box('deal__meta', label(channels[c.channel]), h('span', null, c.value),
-    button('移除', async () => {
-      if (await ask('移除' + channels[c.channel], '这会隐藏该渠道。有效授权期内重新添加后，对方仍可查看。', '确认移除')) {
-        await mutate('/users/me/contacts/' + c.channel, 'DELETE');
-      }
-    }))),
-  field('联系渠道', channel), field('联系方式', value), submit('保存联系方式')),
-  box('stack', form('panel', async fields => {
+function profileHeader() {
+  const shortcuts = [
+    ['mine', 'tag', '我的发布'], ['favorites', 'heart', '我的收藏'],
+    ['outgoing', 'offer', '我的报价'], ['trades', 'trades', '我的交易']
+  ];
+  return box('profile-header',
+    box('identity', box('seller-icon', icon('user', 30)),
+      box('identity-copy', h('strong', null, user.displayName), note(user.email),
+        user.defaultSuburbId && box('profile-location', icon('location', 15), suburbs[user.defaultSuburbId]))),
+    h('nav', {class:'profile-links', 'aria-label':'我的集市'}, shortcuts.map(([route, symbol, name]) =>
+      link([icon(symbol, 24), name], route))));
+}
+
+function profileForm() {
+  return form('panel', async fields => {
     if (!fields.defaultSuburbId) delete fields.defaultSuburbId;
     await saveProfile(fields);
     toast('资料已保存');
     await render();
-  }, h('h2', null, '个人资料'), field('昵称', input('displayName', {value: user.displayName})),
+  }, sectionHeading('user', '个人资料'),
+  field('昵称', input('displayName', {value: user.displayName, autoComplete:'nickname'})),
   field('默认区域', select('defaultSuburbId', user.defaultSuburbId ? suburbs : {'':'未设置', ...suburbs}, user.defaultSuburbId)),
-  submit('保存资料')),
-  box('panel', h('h2', null, '取消记录'), h('strong', null, '近 30 天主动取消 ' + risk.count30Days + ' 次'),
-    note(risk.active ? '当前有频繁取消提示。' : '当前没有频繁取消提示。'),
-    note('卖家接受出价后、买家确认预订后，主动取消才计入。拒绝、撤回或超时不计。达到 ' + risk.threshold +
-      ' 次时向交易对方提示，降至 ' + (risk.threshold - 1) + ' 次或更少后解除，不影响排序和使用。'),
-    risk.nextExpiryAt && note('下一条记录到期时间 ' + time(risk.nextExpiryAt))))));
+  note('发布商品时会自动填入默认区域，你可以随时调整。'),
+  submit([icon('check'), '保存资料']));
+}
+
+function contactForm(contacts) {
+  const saved = Object.fromEntries(contacts.map(c => [c.channel, c.value]));
+  const channel = select('channel', channels, contacts[0]?.channel);
+  const value = input('value', {value: saved[channel.value] || '', placeholder: '填写联系方式'});
+  channel.onchange = () => { value.value = saved[channel.value] || ''; };
+  return form('panel', async ({channel, value}) => {
+    await request('/users/me/contacts/' + channel, 'PUT', {value});
+    toast('联系方式已保存');
+    await render();
+  }, sectionHeading('contact', '联系方式'),
+  box('contact-fields', field('联系渠道', channel), field('联系方式', value)),
+  contacts.map(c => box('contact-row', label(channels[c.channel]), h('span', null, c.value),
+    button([icon('trash', 16), '移除'], async () => {
+      if (await ask('移除' + channels[c.channel], '这会隐藏该渠道。有效授权期内重新添加后，对方仍可查看。', '确认移除')) {
+        await mutate('/users/me/contacts/' + c.channel, 'DELETE');
+      }
+    }, 'btn btn--quiet'))),
+  box('contact-hint', icon('lock', 16), note('交易前请至少保存一种联系方式。确认预订后，双方才能查看彼此选择分享的联系方式。')),
+  submit([icon('check'), '保存联系方式']));
+}
+
+async function account() {
+  const [contacts, risk] = await Promise.all([request('/users/me/contacts'), request('/users/me/risk'), catalog()]);
+  return box('profile stack',
+    box('panel__status', title('个人中心', 'user'), button([icon('logout'), '退出登录'], async () => {
+      await logout();
+      go('market');
+    }, 'btn btn--quiet')),
+    profileHeader(),
+    box('profile-settings', profileForm(), contactForm(contacts)),
+    box('panel history', sectionHeading('clock', '取消记录'),
+      box('actions', h('strong', null, '近 30 天主动取消 ' + risk.count30Days + ' 次'),
+        risk.active ? label('当前有频繁取消提示') : note('当前没有频繁取消提示。')),
+      risk.nextExpiryAt && note('下一条记录到期时间 ' + time(risk.nextExpiryAt)),
+      h('details', null, h('summary', null, '哪些取消会计入？'),
+        note('卖家接受出价后、买家确认预订后，主动取消才计入。拒绝、撤回或超时不计。达到 ' + risk.threshold +
+          ' 次时向交易对方提示，降至 ' + (risk.threshold - 1) + ' 次或更少后解除，不影响排序和使用。'))));
 }
 
 const preview = new URLSearchParams(location.search).has('preview');
@@ -173,6 +198,12 @@ const paths = {
   grid: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
   add: 'M4 12h16M12 4v16',
   user: 'M17 7a5 5 0 1 1-10 0 5 5 0 1 1 10 0M3 22v-2a9.5 7 0 0 1 18 0v2',
+  contact: 'M4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2M10 10a2 2 0 1 1-4 0 2 2 0 0 1 4 0M5 16a3 3 0 0 1 6 0M14 10h5m-5 4h3',
+  logout: 'M10 3H4v18h6M9 12h12l-4-4m4 4-4 4',
+  lock: 'M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 15v2',
+  trash: 'M3 6h18M6 6l1 15h10l1-15M9 6V3h6v3m-5 4v7m4-7v7',
+  refresh: 'M20 10a8 8 0 0 0-14-4L3 9m0-5v5h5m-4 5a8 8 0 0 0 14 4l3-3m0 5v-5h-5',
+  offer: 'M4 3h16v15H9l-5 4zM15 7h-4a1.75 1.75 0 0 0 0 3.5h2a1.75 1.75 0 0 1 0 3.5H9m3-8.5V7m0 7v1.5',
   message: 'M5 18a9 9 0 1 1 5 3l-7 1zM8 11h8M8 15h4',
   trades: 'M3 7h17l-4-4M21 17H4l4 4',
   filter: 'M3 6h5m4 0h9M3 17h10m4 0h4M8 4h4v4H8zM13 15h4v4h-4z',
@@ -339,7 +370,7 @@ async function market(params) {
       !page.items.length && examples.length > 0 && note(examples.length + ' 件演示商品')),
       box('actions', !preview && h('label', {class: 'choice'}, h('input', {type:'checkbox', checked:showExamples,
         onchange: () => go(marketRoute(params, {source: showExamples ? 'live' : ''}))}), '显示演示商品'),
-        !preview && button('刷新', render, 'refresh'))),
+        !preview && button([icon('refresh', 16), '刷新'], render, 'refresh'))),
     page.items.length > 0 && cards(page.items), pager(page, 'market', params),
     examples.length > 0 && [page.items.length > 0 && h('h2', {class:'sample-heading'}, '演示商品 · 仅供浏览'), cards(examples)],
     !examples.length && !page.items.length && box('state', icon('search', 38),
@@ -350,14 +381,15 @@ async function collection(mine, params) {
   const route = mine ? 'mine' : 'favorites';
   const [page] = await Promise.all([request((mine ? '/listings/mine?' : '/favorites?') + params), catalog()]);
   const status = params.get('status');
-  return box('stack', title(mine ? '我发布的商品' : '我的收藏'),
+  return box('stack', title(mine ? '我发布的商品' : '我的收藏', mine ? 'tag' : 'heart'),
     mine && box('chips', ['', 'DRAFT','AVAILABLE','RESERVED','OFFLINE','SOLD'].map(key =>
       link(states[key] || '全部', key ? route + '?status=' + key : route, (status || '') === key ? primary : 'btn'))),
     page.items.length ? box('grid', page.items.map(item => box('collection-card stack',
       mine || item.status === 'AVAILABLE' ? card(item) : box('state', label(states[item.status]), note('暂时无法查看详情')),
-      mine ? link('收到的出价', 'incoming/' + item.listingId, 'btn') :
-        button('取消收藏', () => mutate('/favorites/' + item.listingId, 'DELETE'))))) :
-      box('state', note(mine ? '暂无对应商品' : '还没有收藏商品')),
+      mine ? link([icon('offer'), '收到的出价'], 'incoming/' + item.listingId, 'btn') :
+        button([icon('heart'), '取消收藏'], () => mutate('/favorites/' + item.listingId, 'DELETE'))))) :
+      box('state', icon(mine ? 'tag' : 'heart', 36), note(mine ? '暂无对应商品' : '还没有收藏商品'),
+        mine ? link([icon('add'), '发布商品'], 'sell', primary) : link('去逛集市', 'market', 'btn')),
     pager(page, route, params));
 }
 
@@ -505,7 +537,7 @@ function management(item) {
       transition(item.status === 'DRAFT' ? '发布商品' : '重新发布', 'publish')],
     actions.includes('renew') && transition('续期', 'renew'),
     actions.includes('unpublish') && transition('下架', 'unpublish', '所有未结束的出价将关闭，重新发布后不会恢复。'),
-    link('收到的出价', 'incoming/' + item.listingId, 'btn'), link('查看我的交易', 'deals', 'btn'));
+    link([icon('offer'), '收到的出价'], 'incoming/' + item.listingId, 'btn'), link('查看我的交易', 'deals', 'btn'));
 }
 
 function proposalFields(value, readOnly) {
@@ -515,7 +547,7 @@ function proposalFields(value, readOnly) {
 
 function purchase(item) {
   const action = purchaseAction(item.priceMode);
-  const actionIcon = icon(item.priceMode === 'NEGOTIABLE' ? 'message' : 'trades');
+  const actionIcon = icon(item.priceMode === 'NEGOTIABLE' ? 'offer' : 'trades');
   if (item.sample) return box('sample-info', h('strong', null, icon('info', 17), '演示商品，仅供浏览'),
     note('图片为示意图，商品和卖家均为虚构。此处不接受交易或收藏。'),
     h('button', {class:primary, disabled:true}, actionIcon, action + '（演示）'));
@@ -627,7 +659,7 @@ function progress(item) {
   return h('ol', {class:'progress'}, names.map((name, i) => h('li', {
     class:i < current || current === 3 ? 'done' : i === current ? 'now' : '',
     'aria-current':i === current ? 'step' : null
-  }, name)));
+  }, (i < current || current === 3) && icon('check', 16), name)));
 }
 
 function timeline(item) {
@@ -737,10 +769,12 @@ function tradeRow(item, contacts, summary) {
       item.history.map(step => box('deal__meta', label(states[step.status]), note(time(step.at))))));
 }
 
-function dealPage(...rows) {
-  return box('deals stack', box('panel__status', title('交易中心'), button('刷新', render)),
-    box('actions', link('交易概览', 'deals', 'btn'), link('全部交易', 'trades', 'btn'),
-      link('我的出价', 'outgoing', 'btn'), link('按商品看出价', 'mine', 'btn')),
+function dealPage(route, ...rows) {
+  const tabs = {deals:'交易概览', trades:'全部交易', outgoing:'我的出价', mine:'按商品看出价'};
+  const active = {trade:'trades', incoming:'mine'}[route] || route;
+  return box('deals stack', box('panel__status', title('交易中心', 'trades'), button([icon('refresh'), '刷新'], render)),
+    box('actions', Object.entries(tabs).map(([key, name]) =>
+      h('a', {href:'#' + key, class:'btn', 'aria-current':key === active ? 'page' : null}, name))),
     note('对方操作后，请刷新查看最新进度。'), rows);
 }
 
@@ -754,14 +788,14 @@ async function deals() {
   const recent = [...received.flatMap(page => page.items), ...offers.items];
   const summaries = new Map(recent.map(bid => [bid.offerId, bid.summary]));
   const bids = recent.filter(item => item.status !== 'ACCEPTED');
-  return dealPage(!contacts.length && link('添加联系方式，方便接受出价或确认预订。', 'account'),
-    !bids.length && !trades.items.length && box('state', glyph('other', 42), h('h2', null, '暂无近期出价或交易'),
+  return dealPage('deals', !contacts.length && link('添加联系方式，方便接受出价或确认预订。', 'account'),
+    !bids.length && !trades.items.length && box('state', icon('trades', 42), h('h2', null, '暂无近期出价或交易'),
       box('actions', link('去逛集市', 'market', 'btn'), link('去发布', 'sell', primary))),
     trades.items.map(item => tradeRow(item, contacts, summaries.get(item.offerId))),
     bids.map(item => offerRow(item, contacts)),
-    mine.items.length > 0 && h('h2', {class: 'section-title'}, '最近发布'),
+    mine.items.length > 0 && sectionHeading('tag', '最近发布'),
     mine.items.map(item => box('panel__status', link(item.title || '未命名商品', 'listing/' + item.listingId),
-      label(states[item.status]), link('收到的出价', 'incoming/' + item.listingId))));
+      label(states[item.status]), link([icon('offer'), '收到的出价'], 'incoming/' + item.listingId, 'offer-link'))));
 }
 
 async function historyPage(route, id, params) {
@@ -771,7 +805,7 @@ async function historyPage(route, id, params) {
     (trade ? '/trades/' : '/offers/') + (id || 'mine');
   const [contacts, result] = await Promise.all([request('/users/me/contacts'), request(endpoint + '?' + params)]);
   const page = single ? {items:[result]} : result;
-  return dealPage(!page.items.length && note('暂无记录'),
+  return dealPage(route, !page.items.length && box('state', icon(trade ? 'trades' : 'offer', 36), note('暂无记录')),
     page.items.map(item => trade ? tradeRow(item, contacts, item.listingAtAcceptance) : offerRow(item, contacts)),
     pager(page, id ? route + '/' + id : route, params));
 }
@@ -802,7 +836,7 @@ async function notifications(params) {
   const visible = page.items.filter(item => !kindFilter || noticeRoute(item).startsWith(kindFilter + '/')
     || (kindFilter === 'account' && noticeRoute(item) === 'account'));
   const tabs = [[null,'全部消息'],['true','未读'],['false','已读']];
-  return box('deals stack', box('panel__status', title('消息中心'), button('刷新', render)),
+  return box('deals stack', box('panel__status', title('消息中心', 'message'), button([icon('refresh'), '刷新'], render)),
     box('panel__status', box('chips', tabs.map(([key, text]) => link(text, 'notifications' + (key ? '?unread=' + key : ''),
       current === key ? primary : 'btn'))), field('本页分类', category)),
     !visible.length && box('state', icon('message', 34), kindFilter ? '本页暂无该分类消息' : current === 'true' ? '没有未读消息' : '暂无消息'),
@@ -811,7 +845,7 @@ async function notifications(params) {
       const kind = route.split('/')[0];
       return box('notice' + (item.readAt ? '' : ' unread'), label(names[kind]),
         link([h('strong', null, notices[item.type] || item.summary), note(time(item.createdAt))], route),
-        item.readAt ? note('已读') : button('标为已读', () => mutate('/notifications/' + item.notificationId + '/read', 'PUT')));
+        item.readAt ? note('已读') : button([icon('check', 16), '标为已读'], () => mutate('/notifications/' + item.notificationId + '/read', 'PUT')));
     })), pager(page, 'notifications', params));
 }
 
@@ -838,8 +872,10 @@ async function render() {
       if (page.items.length) inbox.append(h('span', {class:'unread-dot', 'aria-label':'有未读消息'}));
     }).catch(() => inbox.title = '暂时无法获取未读状态');
   }
+  const section = {mine:'account', favorites:'account', trade:'deals', trades:'deals', offer:'deals',
+    incoming:'deals', outgoing:'deals', edit:'sell'}[route] || route;
   for (const entry of nav.children) {
-    if (entry.hash === '#' + route) entry.setAttribute('aria-current', 'page');
+    if (entry.hash === '#' + section) entry.setAttribute('aria-current', 'page');
   }
   fill(main, box('state', '加载中…'));
   try {

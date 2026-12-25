@@ -18,6 +18,43 @@ async function contrast(page, name) {
   if (violations.length) failures.push([name, violations.length, ...violations.slice(0, 3)]);
 }
 
+// Keep account checks local even when the preview is served by a full stack.
+async function checkProfile(page, colorScheme) {
+  const url = new URL(base);
+  url.search = '';
+  url.hash = 'login';
+  const responses = {
+    '/auth/login': {expiresAt: new Date(Date.now() + 60000).toISOString()},
+    '/users/me': {displayName: '校园买家', email: 'buyer@example.invalid'},
+    '/users/me/contacts': [{channel: 'WECHAT', value: 'campus-demo'}],
+    '/users/me/risk': {count30Days: 1, threshold: 3},
+    '/suburbs': [], '/categories': [], '/notifications': {items: []}, '/favorites': {items: []}
+  };
+  await page.route('**/api/v1/**', route => {
+    const path = new URL(route.request().url()).pathname.slice('/api/v1'.length);
+    return route.fulfill({json: responses[path]});
+  });
+  await page.goto(url.href);
+  await page.fill('[name=email]', responses['/users/me'].email);
+  await page.fill('[name=password]', crypto.randomUUID());
+  await page.locator('.auth button').click();
+  await page.locator('.profile').waitFor();
+  await contrast(page, colorScheme + ' account');
+  const background = element => getComputedStyle(element).backgroundColor;
+  const brand = await page.locator('.search .btn').evaluate(background);
+  const saves = page.locator('.profile form button[type=submit]');
+  assert.equal(await saves.count(), 2);
+  for (const action of await saves.all()) assert.equal(await action.evaluate(background), brand);
+  assert.equal(await page.locator('.profile-links a svg').count(), 4);
+  await page.selectOption('[name=channel]', 'EMAIL');
+  assert.equal(await page.inputValue('[name=value]'), '');
+  await page.selectOption('[name=channel]', 'WECHAT');
+  assert.equal(await page.inputValue('[name=value]'), 'campus-demo');
+  await page.locator('.profile-links a[href="#favorites"]').click();
+  await page.getByText('还没有收藏商品').waitFor();
+  assert.equal(await page.locator('#nav [aria-current=page]').getAttribute('href'), '#account');
+}
+
 try {
   for (const colorScheme of ['dark', 'light']) {
     const page = await browser.newPage({colorScheme, viewport: {width: 1440, height: 968}});
@@ -90,10 +127,11 @@ try {
     await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     const reduced = await page.evaluate(() => window.motion);
     if (reduced.length) failures.push([colorScheme, 'Unexpected reduced motion', reduced]);
+    await checkProfile(page, colorScheme);
     await page.close();
   }
   assert.deepEqual(failures, []);
-  console.log('PASS storefront contrast, navigation, filters, gallery and reduced motion in dark and light modes');
+  console.log('PASS storefront contrast, profile, navigation, filters, gallery and reduced motion in dark and light modes');
 } finally {
   await browser.close();
 }

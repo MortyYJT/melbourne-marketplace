@@ -115,16 +115,16 @@ svg { flex-shrink: 0; }
 .sample-mark, .count, .magnify { position: absolute; background: #111b; color: white; font-size: 12px; padding: 2px 8px; border-radius: 6px; }
 .sample-mark { top: 9px; left: 9px; padding: 1px 6px; font-size: 11px; letter-spacing: .03em; border-radius: 4px; }
 .card .badge { background: var(--bg); }
-/* The listing and editor share the same action, icon and price styles as the market. */
+/* The search and page actions share the same red in each theme. */
 .listing-heading, .crumbs, .crumbs a, .sample-info strong, .facts dt, .photo-heading, .photo-caption {
   display: flex; align-items: center; gap: 8px;
 }
 .panel .listing-heading, .listing-heading { font-size: 18px; font-weight: 650; line-height: 1.5; }
 .listing-heading svg, .sample-info strong svg, .seller-icon { color: var(--action); }
-:is(.detail, .editor) .btn--primary:not(:disabled) {
+:is(#main, .dialog) .btn--primary:not(:disabled) {
   background: var(--brand); border-color: var(--brand); color: white;
 }
-:is(.detail, .editor) .btn--primary:not(:disabled):hover {
+:is(#main, .dialog) .btn--primary:not(:disabled):hover {
   background: var(--brand-hover); border-color: var(--brand-hover);
 }
 .crumbs { color: var(--ink-3); padding-block: 0; gap: 14px; }
@@ -181,8 +181,10 @@ svg { flex-shrink: 0; }
 .seller .badge { margin-left: auto; background: var(--panel); color: var(--ink-2); }
 .auth, .narrow, .deals, .profile { margin-inline: auto; }
 .auth { margin-top: 4vh; max-width: 440px; padding: 34px; background: var(--bg); border-radius: var(--r-box); }
-.page-title, .section-title { margin: 0; padding: 0; line-height: 1.4; font-size: 24px; }
-.section-title { margin-top: 12px; font-size: 19px; }
+.page-title {
+  display: flex; align-items: center; gap: 10px; max-width: none;
+  margin: 0; padding: 0; line-height: 1.4; font-size: 24px;
+}
 .panel__status { min-height: 42px; flex-wrap: wrap; }
 .deals { max-width: 880px; }
 .deal, .panel { background: var(--bg); border: 0; padding: 24px; gap: 14px; }
@@ -264,17 +266,52 @@ details[open] > summary { margin-bottom: 12px; }
 @media (max-height: 810px) {
   .preview-pane { position: static; }
 }
-.profile-links { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
-.profile-links a { display: flex; align-items: center; justify-content: center; gap: 12px; padding: 24px 8px; border-radius: var(--r-box); background: var(--bg); font-weight: 600; }
-.profile-links svg { color: var(--action); }
-.profile-links a:hover { background: var(--action-soft); }
-.profile-settings { grid-template-columns: 1fr 1fr; }
-.profile-settings > .panel { align-content: start; }
+.profile-header, .identity, .profile-location, .contact-hint, .profile-links a {
+  display: flex; align-items: center; gap: 8px;
+}
+.profile-header {
+  gap: 28px; justify-content: space-between; padding: 24px 30px;
+  border-radius: var(--r-box); background: var(--bg);
+}
+.identity { min-width: 0; gap: 16px; }
+.identity .seller-icon { width: 62px; height: 62px; flex-shrink: 0; }
+.identity-copy { min-width: 0; display: grid; gap: 2px; }
+.identity-copy strong { font-size: 21px; line-height: 1.4; }
+.profile-location { gap: 4px; color: var(--ink-2); font-size: 14px; }
+.profile-links { display: grid; grid-template-columns: repeat(4, 1fr); flex: 0 0 55%; gap: 8px; }
+.profile-links a {
+  flex-direction: column; padding: 10px 4px; font-size: 15px; font-weight: 550;
+  border-radius: var(--r-control); white-space: nowrap;
+}
+.profile-links svg, .page-title svg, .state > svg { color: var(--action); }
+.profile-links a:hover, .profile-links a:focus-visible, .deals a[aria-current] {
+  background: var(--action-soft); color: var(--action); border-color: transparent;
+}
+.profile-settings { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; }
+.profile-settings .panel { display: flex; flex-direction: column; }
+.profile-settings .btn--primary { margin-top: auto; align-self: flex-end; min-width: 136px; }
+.profile .btn--quiet { color: var(--ink-2); }
+.profile .btn--quiet:hover { color: var(--action); background: var(--action-soft); }
+.contact-fields, .contact-row { display: grid; align-items: center; gap: 12px; }
+.contact-fields { grid-template-columns: minmax(112px, 32%) minmax(0, 1fr); }
+.contact-row { grid-template-columns: auto 1fr auto; background: var(--panel); border-radius: var(--r-control); padding: 6px 8px 6px 12px; font-size: 14px; }
+.contact-row .btn { min-height: 34px; padding-inline: 8px; }
+.contact-hint { color: var(--ink-3); align-items: start; }
+.contact-hint svg { margin-top: 3px; }
+.history { grid-template-columns: auto 1fr auto; gap: 14px 28px; align-items: center; }
+.history > .muted { grid-row: 2; }
+.history > .muted, .history details[open] { grid-column: 1 / -1; }
+.history summary { font-size: 14px; color: var(--ink-2); }
+.history summary:hover { color: var(--action); }
+.history .actions { flex-wrap: wrap; }
+.history strong { font-size: 15px; }
+.offer-link, .refresh { display: inline-flex; align-items: center; gap: 6px; }
 .progress { display: flex; padding: 0; list-style: none; margin: 8px 0; }
 .progress li { flex: 1; font-size: 14px; padding: 9px 0 0; text-align: center; color: var(--ink-3); border-top: 4px solid var(--line); }
 .progress li + li { margin-left: 4px; }
 .progress .done { border-color: var(--action); color: var(--action); }
-.progress .now { font-weight: 650; color: var(--ink); border-color: #ffce30; }
+.progress .done svg { display: inline-block; vertical-align: text-bottom; margin-right: 5px; }
+.progress .now { font-weight: 650; color: var(--ink); border-color: var(--brand); background: var(--action-soft); padding-bottom: 8px; }
 .deadline { margin-left: auto; font-size: 14px; font-variant-numeric: tabular-nums; color: var(--timer-text); background: var(--timer-bg); padding: 5px 10px; border-radius: 7px; }
 .closed, .deal .summary { padding: 14px; background: var(--panel); border-radius: 10px; }
 .summary .head { gap: 4px; }
@@ -294,8 +331,15 @@ details[open] > summary { margin-bottom: 12px; }
 .unread strong::before { margin-right: 8px; }
 @media (max-width: 55rem) {
   .editor, .profile-settings { grid-template-columns: 1fr; }
-  .profile-links { grid-template-columns: repeat(2, 1fr); }
+  .profile-header { flex-direction: column; align-items: stretch; gap: 14px; padding: 18px; }
+  .history { grid-template-columns: 1fr; }
+  .history > .muted { grid-row: auto; }
   .preview-pane { position: static; }
+}
+
+@media (max-width: 26rem) {
+  .profile-links { grid-template-columns: repeat(2, 1fr); }
+  .contact-fields { grid-template-columns: 1fr; }
 }
 
 /* Keep the masthead and category controls still when replacing results. */
