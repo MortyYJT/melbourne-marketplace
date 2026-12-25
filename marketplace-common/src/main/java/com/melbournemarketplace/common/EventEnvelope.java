@@ -16,38 +16,70 @@ import java.util.UUID;
 public final class EventEnvelope {
     private EventEnvelope() {}
 
-    static final class Invalid extends RuntimeException {}
+    public static final class Invalid extends RuntimeException {}
 
     public record ReservationCheck(UUID eventId, UUID listingId, UUID tradeId, long expectedVersion,
                                    Instant deadline, String correlationId) {}
 
-    public static ReservationCheck reservationCheck(ObjectMapper json, String key, byte[] body) {
+    private static JsonNode timedEnvelope(ObjectMapper json, String key, byte[] body, String type) {
+        require(body != null);
         try {
             var root = json.reader().with(DeserializationFeature.FAIL_ON_READING_DUP_TREE_KEY,
                     DeserializationFeature.FAIL_ON_TRAILING_TOKENS).readTree(body);
+            require(root != null && root.isObject());
             fields(root, "eventId", "eventType", "schemaVersion", "aggregateType", "aggregateId", "aggregateVersion",
                     "occurredAt", "correlationId", "node", "generation", "dueAt", "payload");
             require(uuid(root, "eventId").equals(key));
-            oneOf(root, "eventType", "ReservationExpiryCheck");
+            oneOf(root, "eventType", type);
             require(number(root, "schemaVersion") == 1);
-            oneOf(root, "aggregateType", "TRADE");
             number(root, "aggregateVersion");
             time(root, "occurredAt");
             var trace = root.path("correlationId").textValue();
             require(trace != null && trace.matches("[A-Za-z0-9._-]{1,64}"));
-            oneOf(root, "node", "RESERVATION_EXPIRE");
-            var payload = root.path("payload");
-            fields(payload, "tradeId", "listingId", "expectedVersion", "dueAt");
-            var trade = uuid(payload, "tradeId");
-            require(trade.equalsIgnoreCase(uuid(root, "aggregateId")));
-            var version = number(payload, "expectedVersion");
-            require(number(root, "generation") == version);
-            require(root.path("dueAt").equals(payload.path("dueAt")));
-            return new ReservationCheck(UUID.fromString(key), UUID.fromString(uuid(payload, "listingId")),
-                    UUID.fromString(trade), version, time(payload, "dueAt"), trace);
-        } catch (IOException | DateTimeParseException invalid) {
+            require(root.path("dueAt").equals(root.path("payload").path("dueAt")));
+            return root;
+        } catch (IOException invalid) {
             throw new Invalid();
         }
+    }
+
+    public static ReservationCheck reservationCheck(ObjectMapper json, String key, byte[] body) {
+        var root = timedEnvelope(json, key, body, "ReservationExpiryCheck");
+        oneOf(root, "aggregateType", "TRADE");
+        oneOf(root, "node", "RESERVATION_EXPIRE");
+        var payload = root.path("payload");
+        fields(payload, "tradeId", "listingId", "expectedVersion", "dueAt");
+        var trade = uuid(payload, "tradeId");
+        require(trade.equalsIgnoreCase(uuid(root, "aggregateId")));
+        var version = number(payload, "expectedVersion");
+        require(number(root, "generation") == version);
+        return new ReservationCheck(UUID.fromString(key), UUID.fromString(uuid(payload, "listingId")),
+                UUID.fromString(trade), version, time(payload, "dueAt"), root.path("correlationId").textValue());
+    }
+
+    public static ReminderDue reminder(ObjectMapper json, String key, byte[] body) {
+        var root = timedEnvelope(json, key, body, "ReminderDue");
+        var payload = root.path("payload");
+        var node = reminderNode(payload);
+        oneOf(root, "node", node);
+        var type = oneOf(root, "aggregateType", payload.path("subjectType").textValue());
+        var subject = uuid(payload, "subjectId");
+        require(subject.equalsIgnoreCase(uuid(root, "aggregateId")));
+        var generation = number(payload, "generation");
+        require(number(root, "generation") == generation);
+        // A listing event carries its read version separately from its expiry generation.
+        if (type.equals("TRADE")) require(number(root, "aggregateVersion") == generation);
+        var due = time(payload, "dueAt");
+        var until = payload.has("validUntil") ? time(payload, "validUntil") : null;
+        require(until == null || until.isAfter(due));
+        return new ReminderDue(UUID.fromString(key), type, UUID.fromString(subject), node, generation, due, until);
+    }
+
+    private static String reminderNode(JsonNode p) {
+        fields(p, "subjectType", "subjectId", "node", "generation", "dueAt", "validUntil");
+        var type = oneOf(p, "subjectType", "LISTING", "TRADE");
+        return type.equals("LISTING") ? oneOf(p, "node", "LISTING_LAST_3D")
+                : oneOf(p, "node", "RESERVATION_LAST_2H", "RESERVED_DAY_3", "RESERVED_DAY_7", "COMPLETION_LAST_24H");
     }
 
     static String encode(ObjectMapper json, Claim claim) {
@@ -68,7 +100,7 @@ public final class EventEnvelope {
             require(root.has("dueAt") == (claim.deliverAt() != null));
             root.set("payload", payload);
             return json.writeValueAsString(root);
-        } catch (JsonProcessingException | DateTimeParseException invalid) {
+        } catch (JsonProcessingException invalid) {
             throw new Invalid();
         }
     }
@@ -124,11 +156,8 @@ public final class EventEnvelope {
                 timed(claim, p, root, "RESERVATION_EXPIRE", number(p, "expectedVersion"));
             }
             case "ReminderDue" -> {
-                fields(p, "subjectType", "subjectId", "node", "generation", "dueAt", "validUntil");
-                var type = oneOf(p, "subjectType", "LISTING", "TRADE");
-                identity(claim, type, p, "subjectId");
-                var node = type.equals("LISTING") ? oneOf(p, "node", "LISTING_LAST_3D")
-                        : oneOf(p, "node", "RESERVATION_LAST_2H", "RESERVED_DAY_3", "RESERVED_DAY_7", "COMPLETION_LAST_24H");
+                var node = reminderNode(p);
+                identity(claim, p.path("subjectType").textValue(), p, "subjectId");
                 if (p.has("validUntil")) time(p, "validUntil");
                 timed(claim, p, root, node, number(p, "generation"));
             }
@@ -177,7 +206,11 @@ public final class EventEnvelope {
     private static Instant time(JsonNode p, String field) {
         var value = p.path(field).asText();
         require(value.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})"));
-        return OffsetDateTime.parse(value).toInstant();
+        try {
+            return OffsetDateTime.parse(value).toInstant();
+        } catch (DateTimeParseException invalid) {
+            throw new Invalid();
+        }
     }
 
     private static void require(boolean valid) {
